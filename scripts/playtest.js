@@ -105,12 +105,24 @@ const scenarios = {
     await page.waitForTimeout(1500);
     const r = await page.evaluate(() => ({on: document.body.classList.contains("in-afterlife"), text: document.getElementById("afterlife-objective").textContent}));
     await page.screenshot({path: path.join(out, "afterlife-link.png")});
+    // Standing still, the corpse must still move (head, arms, legs): two frames of the player area differ.
+    // Record the atlas slices drawn: each figure is drawn in bands (head, arms, legs) whose source/offsets change over time.
+    const grab = () => page.evaluate(() => new Promise(done => {
+      const draw = CanvasRenderingContext2D.prototype.drawImage, calls = [];
+      CanvasRenderingContext2D.prototype.drawImage = function (img, ...rest) {
+        if (rest.length === 8 && /assets\/characters\/.*_game\.png/.test(img.src ?? img.dataset?.atlas ?? "")) calls.push([(img.src ?? img.dataset.atlas).split("/").pop(), ...rest.map(Math.round)].join());
+        return draw.call(this, img, ...rest);
+      };
+      requestAnimationFrame(() => requestAnimationFrame(() => { CanvasRenderingContext2D.prototype.drawImage = draw; done(calls); }));
+    }));
+    const first = await grab(); await page.waitForTimeout(700); const second = await grab();
+    const moving = first.length >= 3 && second.length >= 3 && first.join("|") !== second.join("|");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
     const after = await page.evaluate(() => ({title: !document.getElementById("hero").hidden, out: !document.body.classList.contains("in-afterlife"),
       save: localStorage.getItem("last-shelter-control-save-v1") ?? ""}));
-    return {pass: r.on && /Bite/.test(r.text) && after.title && after.out && after.save === before,
-      notes: "death game open: " + r.on + " (" + r.text + "), Escape back to title: " + after.title + ", save untouched: " + (after.save === before)};
+    return {pass: r.on && /Bite/.test(r.text) && moving && after.title && after.out && after.save === before,
+      notes: "death game open: " + r.on + " (" + r.text + "), idle body animates: " + moving + ", Escape back to title: " + after.title + ", save untouched: " + (after.save === before)};
   },
   async boot(page) {
     const title = await page.evaluate(() => document.title);

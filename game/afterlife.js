@@ -10,27 +10,27 @@ const Afterlife = (() => {
     chardonnay:{title:"Echoes of Life — Chardonnay", objective:"Follow the clink of glass. Get close and Grab the bottle.", opening:"Chardonnay. The only word that survived.", limit:64, reach:20, end:"The bottle slips. Glass scatters. You stare."}
   };
   const jokes = {
-    crow:{walk:["Mind the bird. It has seniority.","You can still hear it judging your footwork.","Nevermore, it says. It means more. Of you.","Hitchcock warned everyone about birds. Nobody warned the birds about you.","Something wet hits the floor. It used to be part of your face."],
+    crow:{walk:["Mind the bird. It has seniority.","Nevermore, it says. It means more. Of you.","You can still hear it judging your footwork.","Hitchcock warned everyone about birds. Nobody warned the birds about you.","Something wet hits the floor. It used to be part of your face."],
       miss:"You bite the air. Somewhere above you, a bird takes notes.", late:"The crow wins on points. It disputes the score anyway."},
-    rot:{walk:["A knee makes a noise knees aren’t supposed to make.","The rest of you files a complaint against the knee.","Thriller lied. Nobody here can dance. Nobody here has two knees.","You are the walking dead now. Less walking every minute.","A finger drops off. You leave it. It was never your favourite."],
+    rot:{walk:["A knee makes a noise knees aren’t supposed to make.","Thriller lied. Nobody here can dance. Nobody here has two knees.","The rest of you files a complaint against the knee.","You are the walking dead now. Less walking every minute.","A finger drops off. You leave it. It was never your favourite."],
       miss:"You bite nothing. Finally, something you can digest.", late:"You’ve expired again. The date on the packet was optimistic."},
-    horde:{walk:["You hear a crowd. Nobody has volunteered to lead.","The moaning sounds rehearsed. Probably a team-building exercise.","Night of the Living Dead was a documentary. You were just late to the premiere.","Old instinct says the shopping centre. Romero would be proud.","World War Z had better climbing. This lot can’t manage a kerb."],
+    horde:{walk:["You hear a crowd. Nobody has volunteered to lead.","Night of the Living Dead was a documentary. You were just late to the premiere.","The moaning sounds rehearsed. Probably a team-building exercise.","Old instinct says the shopping centre. Romero would be proud.","World War Z had better climbing. This lot can’t manage a kerb."],
       miss:"You reach out. The group chat stays silent.", late:"You missed the horde. They said they’d wait. They didn’t."},
-    brains:{walk:["You’d settle for leftovers. It’s been a long morning.","The footsteps get louder. The service may be picking up.","BRAAAINS. The classics never go out of style.","Somewhere a man with a cricket bat wants you in a shed. Keep moving.","You smell coffee, sweat and fear. Brunch has notes."],
+    brains:{walk:["You’d settle for leftovers. It’s been a long morning.","BRAAAINS. The classics never go out of style.","The footsteps get louder. The service may be picking up.","Somewhere a man with a cricket bat wants you in a shed. Keep moving.","You smell coffee, sweat and fear. Brunch has notes."],
       miss:"You bite the air. There’s a small charge for cutlery.", late:"The kitchen is closed. Apparently so are you."},
-    trapped:{walk:["Freedom smells like damp carpet.","The emergency exit leads to another emergency.","Resident: you. Evil: also you. The sequel is just this room.","Twenty-eight days later and you still can’t work a door.","Your fingernails are in the frame. Some of them stayed."],
+    trapped:{walk:["Freedom smells like damp carpet.","Resident: you. Evil: also you. The sequel is just this room.","The emergency exit leads to another emergency.","Twenty-eight days later and you still can’t work a door.","Your fingernails are in the frame. Some of them stayed."],
       miss:"You wave at the handle. The handle doesn’t wave back.", late:"Please leave the property as you found it. They mean the latch."},
-    chardonnay:{walk:["You remember it pairs well with fish. You don’t remember what fish is.","The bouquet has notes of dust and a locked cellar.","Go to the pub, wait for all this to blow over. Good plan. Still a good plan.","You were in a wine club. Now the wine club is in you.","Red wine stains. So do you."],
+    chardonnay:{walk:["You remember it pairs well with fish. You don’t remember what fish is.","Go to the pub, wait for all this to blow over. Good plan. Still a good plan.","The bouquet has notes of dust and a locked cellar.","You were in a wine club. Now the wine club is in you.","Red wine stains. So do you."],
       miss:"You reach for a glass. Nobody here knows what a measure is.", late:"Last orders. Nobody remembered to ring the bell."}
   };
   // The infected sprite that plays your corpse in each game (the most worn-out ones on purpose).
   const bodies = {crow:"crawler",rot:"limping",horde:"missing_left_arm",brains:"runner",trapped:"missing_right_forearm",chardonnay:"elderly_female"};
   // Rot sheds parts on a schedule; the other bodies lose one thing along the way.
-  const shedding = {rot:[[14,"finger","A finger stays behind. It waves goodbye on its own."],[28,"ear","Your left ear leaves without a word. Van Gogh would understand."],
-    [42,"jaw","Your jaw hangs by a thread. You can still moan. Priorities."]],
-    crow:[[20,"eye","The crow took an eye. It left you the other as a tip."]],brains:[[24,"tooth","A tooth comes loose. You have spares. Most of them are in other people."]],
-    horde:[[30,"hand","Your hand stays behind at a doorway. It waves to the horde for you."]],trapped:[[22,"nail","A fingernail stays in the latch. Proof you were here."]],
-    chardonnay:[[26,"tooth","A tooth falls into a glass. Bouquet: iron."]]};
+  const shedding = {rot:[[5,"finger","A finger stays behind. It waves goodbye on its own."],[11,"ear","Your left ear leaves without a word. Van Gogh would understand."],
+    [18,"jaw","Your jaw hangs by a thread. You can still moan. Priorities."]],
+    crow:[[7,"eye","The crow took an eye. It left you the other as a tip."]],brains:[[6,"tooth","A tooth comes loose. You have spares. Most of them are in other people."]],
+    horde:[[9,"hand","Your hand stays behind at a doorway. It waves to the horde for you."]],trapped:[[8,"nail","A fingernail stays in the latch. Proof you were here."]],
+    chardonnay:[[9,"tooth","A tooth falls into a glass. Bouquet: iron."]]};
   const normal = ["crow","rot","horde","brains","trapped"];
   const steps = [[0,1],[1,0],[0,-1],[-1,0]];
   const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -119,7 +119,7 @@ const Afterlife = (() => {
   }
 
   function range(session) {
-    const base = session.blind ? 1.2 : session.id === "rot" ? Math.max(1.55,4.25-session.clock*.053) : 4;
+    const base = session.blind ? 1.5 : session.id === "rot" ? Math.max(1.9,5.3-session.clock*.066) : 5;
     // A failed run closes the dark in on the body instead of cutting straight to the summary.
     if (session.result === "failure") return Math.max(.7,base*(1-(session.clock-session.endedAt)/2.6));
     return base;
@@ -298,7 +298,7 @@ const Afterlife = (() => {
       s.messageUntil = s.clock+3.5;
       burst(s,player,"blood",6);
     }
-    if (!s.result && s.jokeIndex < jokes[id].walk.length && s.walked >= 5+6*s.jokeIndex &&
+    if (!s.result && s.jokeIndex < jokes[id].walk.length && s.walked >= 3+3.5*s.jokeIndex &&
         s.clock >= s.messageUntil && !ready(s) && !s.locked) {
       s.message = jokes[id].walk[s.jokeIndex++];
       s.messageUntil = s.clock+3;

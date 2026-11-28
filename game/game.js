@@ -38,7 +38,7 @@
   let navigation = read(navigationKey) === "discover" ? "discover" : "locations";
   const mapAction = /^(mark-|station-|pindestination-|pinedit-|pinremove-|pinhere$|pincancel$)/;
   const introKey = "clonez-introduction-complete";
-  let lesson = null, afterlife = null, afterlifeResult = "";
+  let lesson = null, afterlife = null, afterlifeResult = "", afterlifeDemo = false;
   let dialogView = null, lastTap = null, deathShown = false, savedText = read(storageKey);
   let bagFilter = "", bagTab = "all", bagPane = "nearby", bagSource = "", storeSource = "";
   let expandedView = false, changingView = false, pinDraft = null, craftIngredient = null;
@@ -282,6 +282,12 @@
   }
 
   function endAfterlife() {
+    if (afterlifeDemo) {                               // test link: back to the title, nothing was saved
+      afterlifeDemo = false;
+      afterlife = null;
+      resetInput();
+      return titleScreen();
+    }
     afterlifeResult = Afterlife.summary(afterlife) || (afterlife ? "you stopped moving." : "");
     afterlife = null;
     resetInput();
@@ -2793,6 +2799,20 @@
   showStartDetail();
   syncSound();
   updateDisplayMode();
+  // Test link: ?afterlife=crow|rot|horde|brains|trapped|chardonnay plays that death game in a throwaway town.
+  // The real run stays in the menu, so nothing is saved or replaced.
+  try {
+    const wanted = new URLSearchParams(location.search).get("afterlife");
+    if (wanted && Object.hasOwn(Afterlife.games, wanted)) {
+      const town = Sim.create(Math.floor(Math.random()*1000000000), "survival", "carer");
+      afterlife = Afterlife.start(town, Math.random(), Math.random(), wanted);
+      afterlifeDemo = true;
+      $("hero").hidden = true;
+      const wake = () => { wakeSound(); removeEventListener("pointerdown",wake); removeEventListener("keydown",wake); };
+      addEventListener("pointerdown",wake);
+      addEventListener("keydown",wake);
+    }
+  } catch { afterlife = null; afterlifeDemo = false; }
   updateHud();
   requestAnimationFrame(frame);
 })();

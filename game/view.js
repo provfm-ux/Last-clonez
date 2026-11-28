@@ -2889,6 +2889,17 @@ const View = (() => {
       c.fillStyle = "#ededed";
       c.fillRect(lx-3,ly-10,6,3);
     }
+    // Footprints: the next few steps of the guide path, fading out ahead, so the way round scenery is visible.
+    if (session.guidePath?.length && !session.result && !session.blind) {
+      for (const [i,step] of session.guidePath.entries()) {
+        if (Math.hypot(step.x-player.x,step.y-player.y) > radius*.9) break;
+        const [fx,fy] = project(step.x,step.y), lit = (session.clock*2.2-i*.35)%2 < .4;
+        const side = (i%2 ? 4 : -4)*scale, w = Math.max(3,Math.round(5*scale)), h = Math.max(2,Math.round(3*scale));
+        c.fillStyle = lit ? "#efe2c8" : i < 3 ? "#c0392f" : "#8a2a22";
+        c.fillRect(Math.round(fx+side-w/2),fy-h,w,h);                       // sole
+        c.fillRect(Math.round(fx+side-w/2+1),fy-h-Math.round(3*scale),w-2,Math.max(1,h-1));   // toes
+      }
+    }
     if (session.pathHint && !session.result && !Afterlife.ready(session)) {
       const [sx,sy] = project(session.pathHint.x,session.pathHint.y);
       const length = Math.hypot(sx-x,sy-y);

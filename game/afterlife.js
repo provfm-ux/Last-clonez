@@ -114,7 +114,7 @@ const Afterlife = (() => {
     const trap = room?.toLowerCase().includes("bath") || cabin && variation < .35 ? "bathroom" :
       !cabin && variation < .5 ? "car" : "storage room";
     return {id,world,clock:0,player:{...route[0]},origin:route[0],target:{...target},latch,trap,route,decoy,
-      opposite:variation < .5 ? -1 : 1, drift:variation < .5 ? .10 : .16, vx:0,vy:0,
+      opposite:variation < .5 ? -1 : 1, drift:variation < .5 ? .07 : .11, vx:0,vy:0,
       blind:false,crowGone:false,animal:id === "rot" && variation < .5,locked:id === "trapped",loose:variation < .3,attempts:0,
       fakeLabel:id === "horde" ? "An abandoned radio. Finally, a programme for the dead." : id === "rot" ? "A plastic bag. It has better circulation than you." :
         ["A mannequin. At least someone has a proper outfit.","A cabbage. You weren’t this healthy when you were alive.","A plastic head. The lights are on in there, too."][Math.floor(variation*6)%3],
@@ -254,9 +254,21 @@ const Afterlife = (() => {
     const previous = {x:player.x,y:player.y};
     const lunge = s.lunge && s.clock < s.lunge.until ? 2.6 : 0;
     const next = {x:player.x+(s.vx+(lunge && s.lunge.dx*lunge))*dt,y:player.y+(s.vy+(lunge && s.lunge.dy*lunge))*dt};
-    const clear = p => (!s.locked || distance(p,origin) <= 2.12) && open(world,p);
+    // The body is a little slimmer than the route checks (.13 vs .18), so it squeezes past furniture corners.
+    const clear = p => (!s.locked || distance(p,origin) <= 2.12) && World.clear(world,p.x,p.y,.13);
     if (clear({x:next.x,y:player.y})) player.x = next.x;
     if (clear({x:player.x,y:next.y})) player.y = next.y;
+    const step = Math.hypot(next.x-previous.x,next.y-previous.y), went = distance(player,previous);
+    if (length && step > 1e-4 && went < step*.6 && s.pathHint) {
+      // Blocked by scenery: slide round it along the guide path instead of grinding against it,
+      // as long as the push is not pointing away from the path.
+      const gx = s.pathHint.x-player.x, gy = s.pathHint.y-player.y, g = Math.hypot(gx,gy) || 1;
+      if (((next.x-previous.x)*gx+(next.y-previous.y)*gy)/(step*g) > -.25) {
+        const left = step-went, slide = {x:player.x+gx/g*left,y:player.y+gy/g*left};
+        if (clear({x:slide.x,y:player.y})) player.x = slide.x;
+        if (clear({x:player.x,y:slide.y})) player.y = slide.y;
+      }
+    }
 
     if (id === "crow" && !s.crowGone) {
       if (distance(player,origin) >= 1.6) {
@@ -317,6 +329,7 @@ const Afterlife = (() => {
       const reachable = local.find(p => key(world,p) === key(world,destination));
       const path = reachable ? pathTo(reachable) : [];
       s.pathHint = path[1] ?? destination;
+      s.guidePath = path.slice(1,7).map(p => ({x:p.x,y:p.y}));   // a few steps ahead, drawn as footprints round the scenery
       s.nextGuide = s.clock+.55;
     }
     if (s.clock >= s.nextCue || !s.soundLabel) {

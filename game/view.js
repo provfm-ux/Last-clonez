@@ -2566,8 +2566,8 @@ const View = (() => {
   // Character atlases re-shaded for the death games: darker, desaturated and pulled towards the scene colour,
   // while blood (strongly red pixels) keeps more of its colour. One cached canvas per atlas and scene tone.
   const darkAtlases = new Map();
-  function darkAtlas(img, tone) {
-    const key = img.src + "|" + tone;
+  function darkAtlas(img, tone, mode = "dark") {
+    const key = img.src + "|" + tone + "|" + mode;
     if (darkAtlases.has(key)) return darkAtlases.get(key);
     let out = img;
     try {
@@ -2579,8 +2579,9 @@ const View = (() => {
       for (let i = 0; i < d.length; i += 4) {
         if (!d[i + 3]) continue;
         const r = d[i], gr = d[i + 1], b = d[i + 2], lum = (.299 * r + .587 * gr + .114 * b) / 255;
-        const blood = r > gr * 1.6 && r > b * 1.6 && r > 70;
-        const keep = blood ? .7 : .35, dark = blood ? .72 : .58;
+        if (mode === "edge") { d[i] = 236; d[i + 1] = 226; d[i + 2] = 206; continue; }   // pale rim for the outline
+        const blood = r > gr * 1.6 && r > b * 1.6 && r > 70, light = mode === "light";
+        const keep = blood ? .7 : light ? .65 : .35, dark = blood ? .72 : light ? .95 : .58;
         d[i] = ((r * keep + lum * tr * (1 - keep)) * dark);
         d[i + 1] = ((gr * keep + lum * tg * (1 - keep)) * dark);
         d[i + 2] = ((b * keep + lum * tb * (1 - keep)) * dark);
@@ -2593,7 +2594,7 @@ const View = (() => {
     return out;
   }
 
-  function afterlifeSprite(c, id, x, y, height, index, moving, clock, lying = 0, seed = 0, grab = false, tone = "") {
+  function afterlifeSprite(c, id, x, y, height, index, moving, clock, lying = 0, seed = 0, grab = false, tone = "", hero = false) {
     if (!charactersReady()) return false;
     const entry = charEntries.get(id), t = entry?.tiers.game;
     if (!t) return false;
@@ -2608,7 +2609,18 @@ const View = (() => {
     if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (baked ? walk.frames : 1)) return false;
     const z = height / 82, frame = baked ? Math.floor(clock * 7) % walk.frames : 0;
     const [cw,ch] = src.cell, [ax,ay] = src.anchor;
-    if (tone) img = darkAtlas(img, tone);
+    const plain = img;
+    if (tone) img = darkAtlas(plain, tone, hero ? "light" : "dark");
+    // Your own corpse gets a thin pale rim so it never sinks into the dark floor.
+    const edge = hero && tone ? darkAtlas(plain, tone, "edge") : null;
+    const rimmed = (draw) => {
+      if (edge && edge !== plain) {
+        c.globalAlpha = .55;
+        for (const [ox, oy] of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) draw(edge, ox, oy);
+        c.globalAlpha = 1;
+      }
+      draw(img, 0, 0);
+    };
     // Straight on, the reach pose hides the arms: turn to a diagonal, as the main game does.
     if (reaching && (index === 4 || index === 0)) index += seed % .5 < .25 ? -1 : 1, index = (index + 8) % 8;
     c.imageSmoothingEnabled = false;
@@ -2627,14 +2639,14 @@ const View = (() => {
         const sy = Math.round(ch * from), sh = Math.min(ch - sy, Math.round(ch * to) - sy + 1);
         const dw = Math.round(cw * z), dh = Math.round(sh * z);
         if (!turn) {
-          c.drawImage(img, index * cw, frame * ch + sy, cw, sh, Math.round(left + dx), Math.round(top + sy * z + dy), dw, dh);
+          rimmed((sheet, ox, oy) => c.drawImage(sheet, index * cw, frame * ch + sy, cw, sh, Math.round(left + dx + ox), Math.round(top + sy * z + dy + oy), dw, dh));
           continue;
         }
         const neckX = x + dx, neckY = top + (sy + sh) * z;
         c.save();
         c.translate(Math.round(neckX), Math.round(neckY + dy));
         c.rotate(turn);
-        c.drawImage(img, index * cw, frame * ch + sy, cw, sh, Math.round(left - x), -dh, dw, dh);
+        rimmed((sheet, ox, oy) => c.drawImage(sheet, index * cw, frame * ch + sy, cw, sh, Math.round(left - x + ox), -dh + oy, dw, dh));
         c.restore();
       }
       return true;
@@ -2764,7 +2776,8 @@ const View = (() => {
       const [sx,sy] = project(a.x,a.y), facing = afterlifeDirection(key,a.vx ?? 0,a.vy ?? 0);
       const seed = typeof key === "string" ? key.length*.137 : ((a.x*12.9898+a.y*78.233)%1+1)%1;
       const grab = key === "player" && session.gesture?.until > session.clock && session.gesture.kind !== "groan";
-      return afterlifeSprite(c,who,sx,sy,bodyHeight,facing,moving,session.clock,lying,seed,grab,rim);
+      const hero = key === "player";
+      return afterlifeSprite(c,who,sx,sy,hero ? Math.round(bodyHeight*1.22) : bodyHeight,facing,moving,session.clock,lying,seed,grab,rim,hero);
     };
     for (const z of world.enemies) if (z.hp > 0 && visible(z)) {
       if (!real(z,characterFor(z,false),Boolean(z.moving))) figure(z,"#595959",1);
@@ -2817,6 +2830,14 @@ const View = (() => {
     const [x,y] = project(player.x,player.y);
     const fallen = session.result === "failure" ? Math.max(.25,1-(session.clock-session.endedAt)*.6) : 1;
     const walking = fallen === 1 && Math.hypot(session.vx,session.vy) > .15;
+    {
+      const pulse = 1+Math.sin(session.clock*3)*.08;
+      c.strokeStyle = "#b3322a";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.ellipse(x,y,halfW*.55*scale*pulse,halfH*.55*scale*pulse,0,0,Math.PI*2);
+      c.stroke();
+    }
     if (!real({...player,vx:session.vx,vy:session.vy},session.body ?? "walker",walking,1-fallen,"player"))
       figure(player,"#ddd",0,"zombie",walking,fallen);
     // Flies: four specks orbiting the head, more of them as the body runs out of time.
@@ -2886,7 +2907,12 @@ const View = (() => {
     const c = mainCtx, game = Afterlife.games[session.id], left = Afterlife.remaining(session);
     // Phones: the stick and the Bite/Grab/Groan buttons cover the bottom, so the bar and cards sit under the objective panel.
     const compact = width < 560;
-    const barW = Math.min(260,width-48), bx = Math.round((width-barW)/2), by = Math.round(compact ? height*.2 : height-28);
+    let below = height*.2;
+    if (compact) try {
+      const panel = document.getElementById("afterlife-tools")?.getBoundingClientRect(), box = mainCtx.canvas.getBoundingClientRect();
+      if (panel?.height) below = panel.bottom - box.top + 22;
+    } catch {}
+    const barW = Math.min(260,width-48), bx = Math.round((width-barW)/2), by = Math.round(compact ? below : height-28);
     const share = Math.max(0,Math.min(1,left/game.limit)), urgent = !session.result && left <= 10;
     if (urgent) {
       const edge = Math.round(10+(10-left)*2);
@@ -2909,7 +2935,7 @@ const View = (() => {
     const card = (title, line, alpha, tone) => {
       if (alpha <= 0) return;
       c.globalAlpha = Math.min(1,alpha);
-      const cy = Math.round(height*(compact ? .31 : .74));
+      const cy = Math.round(compact ? by+64 : height*.74);
       c.fillStyle = "#050505e0";
       c.fillRect(0,cy-30,width,line ? 58 : 44);
       c.fillStyle = tone;

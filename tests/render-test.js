@@ -302,6 +302,12 @@ check("afterlife draws a small field without filters or gradient passes",
   !limited.createRadialGradient && !limited.createLinearGradient);
 shadow.clock = 1;
 const intro = per(() => View.renderAfterlife(shadow));
+shadow.blind = false;
+const clean = per(() => View.renderAfterlife(shadow));
+shadow.trail = [0,1,2,3].map(i => ({x:shadow.player.x+i*.2,y:shadow.player.y,at:shadow.clock}));
+shadow.drops = [{x:shadow.player.x,y:shadow.player.y,part:"ear",at:0}];
+const gory = per(() => View.renderAfterlife(shadow));
+check("afterlife draws the blood trail and dropped parts with plain rects", gory.fillRect >= clean.fillRect+8 && !gory.createLinearGradient);
 check("afterlife draws its decay clock and title card as plain text", (intro.fillText || 0) >= 3 && (limited.fillText || 0) >= 2);
 const borough = Sim.create(17,"training","carer",7,undefined,"southbank");
 View.prepare(borough.world);

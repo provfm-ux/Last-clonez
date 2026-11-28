@@ -641,6 +641,17 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("the last ten seconds are announced and a timeout closes the light",
     warned && fading.result === "failure" && Afterlife.range(fading) < 1 && Afterlife.remaining(fading) === 0 &&
     /gave out after 58 s/.test(Afterlife.summary(fading)) && Afterlife.summary(null) === "");
+  // v0.36: each death game plays a worn-out infected sprite, bleeds a trail and sheds body parts on a schedule.
+  check("every death game names a corpse sprite and has pop-culture walk lines",
+    Object.keys(Afterlife.games).every(id => Afterlife.bodies[id]) && Afterlife.start(dead,.3,.42).body === "limping");
+  const leaking = Afterlife.start(dead,.3,.42);
+  for (let i=0;i<450;i++) {
+    const hint = leaking.pathHint ?? leaking.target, dx = hint.x-leaking.player.x, dy = hint.y-leaking.player.y;
+    Afterlife.tick(leaking,.1,{x:dx,y:dy});
+    if (leaking.result) break;
+  }
+  check("the rotting body leaves blood and drops its finger, ear and jaw",
+    leaking.trail.length > 3 && leaking.trail.length <= 48 && leaking.drops.map(d => d.part).join() === "finger,ear,jaw");
 }
 {
   const {Chronicle,Afterlife} = context;

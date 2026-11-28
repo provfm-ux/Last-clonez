@@ -125,6 +125,30 @@ const scenarios = {
     return {pass: r.on && /Bite/.test(r.text) && moving && outlined && after.title && after.out && after.save === before,
       notes: "death game open: " + r.on + " (" + r.text + "), idle body animates: " + moving + ", player outlined: " + outlined + ", Escape back to title: " + after.title + ", save untouched: " + (after.save === before)};
   },
+  async "afterlife-small-screens"(page) { // the objective panel must never cover your body (small phone, landscape phone)
+    const rows = [];
+    for (const [w, h] of [[375, 667], [844, 390], [390, 844]]) {
+      await page.setViewportSize({width: w, height: h});
+      await page.goto(origin + "index.html?afterlife=trapped");
+      await page.waitForFunction(() => typeof Sim !== "undefined");
+      await page.waitForTimeout(1800);
+      const r = await page.evaluate(() => new Promise(done => {
+        const draw = CanvasRenderingContext2D.prototype.drawImage, ys = [];
+        CanvasRenderingContext2D.prototype.drawImage = function (img, ...rest) {
+          if (rest.length === 8 && this.globalAlpha < 1) ys.push(rest[5]);   // the player's rim rows: destination y in canvas pixels
+          return draw.call(this, img, ...rest);
+        };
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          CanvasRenderingContext2D.prototype.drawImage = draw;
+          const canvas = document.querySelector("canvas"), box = canvas.getBoundingClientRect(), dpr = canvas.width / box.width;
+          const panel = document.getElementById("afterlife-tools").getBoundingClientRect();
+          done({head: ys.length ? Math.min(...ys) / dpr : null, panel: panel.bottom - box.top});
+        }));
+      }));
+      rows.push({size: w + "x" + h, ...r, ok: r.head !== null && r.head >= r.panel});
+    }
+    return {pass: rows.every(r => r.ok), notes: rows.map(r => r.size + " head " + Math.round(r.head) + " / panel " + Math.round(r.panel) + (r.ok ? " ok" : " COVERED")).join(", ")};
+  },
   async boot(page) {
     const title = await page.evaluate(() => document.title);
     return {pass: /Last CloneZ/i.test(title), notes: "Title: " + title};

@@ -2667,6 +2667,15 @@ const View = (() => {
     hand:["1.1.1.","1.1.1.","11111.","122211",".1221."], nail:["11","13"]
   };
 
+  // Bottom of the DOM objective panel in canvas pixels (0 when it is hidden): the field and cards keep clear of it.
+  function afterlifePanelBottom() {
+    try {
+      const panel = document.getElementById("afterlife-tools")?.getBoundingClientRect(), box = mainCtx.canvas.getBoundingClientRect();
+      if (panel?.height) return Math.max(0, panel.bottom - box.top);
+    } catch {}
+    return 0;
+  }
+
   function renderAfterlife(session) {
     if (!size.width) resize();
     if (afterlifeSession !== session) { afterlifeFacing.clear(); afterlifeSession = session; }
@@ -2677,13 +2686,18 @@ const View = (() => {
     c.fillStyle = "#080808";
     c.fillRect(0,0,width,height);
     const radius = Afterlife.range(session);
-    const scale = Math.min(1.3,width/380);
+    const scale = Math.min(1.3,width/380,height/300);   // short screens (landscape phones) zoom out instead of hiding the body
+    const compact = width < 560, panelBottom = afterlifePanelBottom();
+    const unitHeight = Math.round((compact ? 48 : 66)*scale/1.1), heroHeight = Math.round(unitHeight*1.22);
+    // Put your feet low enough that the whole body sits in the free space under the panel (and the phone decay bar).
+    const freeTop = panelBottom + (compact ? 44 : 8), floor = height - (compact ? 16 : 58);   // desktop/landscape: clear of the decay bar at the bottom
+    const feetY = Math.round(Math.min(floor, Math.max(height*.55, freeTop + heroHeight + 14)));
     const shaking = session.clock < session.shakeUntil ? session.shake*(session.shakeUntil-session.clock)/.25 : 0;
     const jx = shaking ? Math.round(Math.sin(session.clock*91)*Math.min(6,shaking)) : 0;
     const jy = shaking ? Math.round(Math.cos(session.clock*77)*Math.min(4,shaking*.7)) : 0;
     const project = (x,y) => {
       const [px,py] = p(x-player.x,y-player.y);
-      return [Math.round(width*.5+px*scale)+jx,Math.round(height*.55+py*scale)+jy];
+      return [Math.round(width*.5+px*scale)+jx,Math.round(feetY+py*scale)+jy];
     };
     const props = [];
     const reach = Math.ceil(radius);
@@ -2753,7 +2767,7 @@ const View = (() => {
       c.moveTo(rx-halfW*.62*scale*grow,ry); c.lineTo(rx,ry-halfH*.62*scale*grow);
       c.lineTo(rx+halfW*.62*scale*grow,ry); c.lineTo(rx,ry+halfH*.62*scale*grow); c.closePath(); c.stroke();
     }
-    const bodyHeight = Math.round((width < 560 ? 48 : 66)*scale/1.1), near = a => Math.hypot(a.x-player.x,a.y-player.y) < radius;
+    const bodyHeight = unitHeight, near = a => Math.hypot(a.x-player.x,a.y-player.y) < radius;
     for (const drip of session.trail ?? []) {
       if (!near(drip)) continue;
       const [tx,ty] = project(drip.x,drip.y), age = session.clock-drip.at;
@@ -2894,19 +2908,15 @@ const View = (() => {
         c.restore();
       }
     }
-    afterlifeOverlay(session,width,height);
+    afterlifeOverlay(session,width,height,{panelBottom,bodyTop:feetY-heroHeight-12,bodyBottom:feetY+14,compact});
   }
 
   // Cheap canvas HUD for the death games: decay bar, opening title card and closing result card.
-  function afterlifeOverlay(session, width, height) {
+  function afterlifeOverlay(session, width, height, layout) {
     const c = mainCtx, game = Afterlife.games[session.id], left = Afterlife.remaining(session);
     // Phones: the stick and the Bite/Grab/Groan buttons cover the bottom, so the bar and cards sit under the objective panel.
-    const compact = width < 560;
-    let below = height*.2;
-    if (compact) try {
-      const panel = document.getElementById("afterlife-tools")?.getBoundingClientRect(), box = mainCtx.canvas.getBoundingClientRect();
-      if (panel?.height) below = panel.bottom - box.top + 22;
-    } catch {}
+    const {compact,panelBottom,bodyTop,bodyBottom} = layout;
+    const below = panelBottom ? panelBottom + 22 : height*.2;
     const barW = Math.min(260,width-48), bx = Math.round((width-barW)/2), by = Math.round(compact ? below : height-28);
     const share = Math.max(0,Math.min(1,left/game.limit)), urgent = !session.result && left <= 10;
     if (urgent) {
@@ -2930,7 +2940,10 @@ const View = (() => {
     const card = (title, line, alpha, tone) => {
       if (alpha <= 0) return;
       c.globalAlpha = Math.min(1,alpha);
-      const cy = Math.round(compact ? by+64 : height*.74);
+      // The card goes in the larger gap above or below your body, never across it.
+      const top = compact ? by + 12 : panelBottom + 8, bottom = compact ? height - 8 : by - 18;
+      const above = bodyTop - top, under = bottom - bodyBottom;
+      const cy = Math.round(under >= 62 || under >= above ? bodyBottom + 30 + Math.max(0, (under - 62) * .3) : bodyTop - 32);
       c.fillStyle = "#050505e0";
       c.fillRect(0,cy-30,width,line ? 58 : 44);
       c.fillStyle = tone;

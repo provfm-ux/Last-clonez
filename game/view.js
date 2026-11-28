@@ -1940,8 +1940,7 @@ const View = (() => {
     return true;
   }
 
-  function drawCharacter(a, isPlayer, x, y, scale, direction, stride, clock, reachSide = 0) {
-    charHand = null;
+  function charactersReady() {
     if (charState < 0 || charTier === "off" || typeof Image !== "function" || typeof fetch !== "function") return false;
     if (charState === 0) {
       charState = 1;
@@ -1954,7 +1953,12 @@ const View = (() => {
       } catch { charState = -1; }
       return false;
     }
-    if (charState !== 2) return false;
+    return charState === 2;
+  }
+
+  function drawCharacter(a, isPlayer, x, y, scale, direction, stride, clock, reachSide = 0) {
+    charHand = null;
+    if (!charactersReady()) return false;
     const entry = charEntries.get(characterFor(a, isPlayer)), t = entry?.tiers[charTier];
     if (!t) return false;
     // Reaching (infected winding up, swinging or holding the player): arms out. Straight on (S, N) the diagonal towards the victim.
@@ -2555,8 +2559,50 @@ const View = (() => {
     return sprite;
   }
 
+  // Death games reuse the real character atlases (game tier): the corpse you play, the horde, the victim.
+  // index: 0..7 = N NE E SE S SW W NW on screen. lying rotates the figure onto the floor (a fallen victim).
+  const afterlifeFacing = new Map();
+  let afterlifeSession = null;
+  function afterlifeSprite(c, id, x, y, height, index, moving, clock, lying = 0) {
+    if (!charactersReady()) return false;
+    const entry = charEntries.get(id), t = entry?.tiers.game;
+    if (!t) return false;
+    const walk = moving && !lying ? entry.walk?.game : null, walkImg = walk && charImage(walk.file);
+    const baked = Boolean(walkImg && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
+    const src = baked ? walk : t, img = baked ? walkImg : charImage(t.file);
+    if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (baked ? walk.frames : 1)) return false;
+    const z = height / 82, frame = baked ? Math.floor(clock * 7) % walk.frames : 0;
+    const [cw,ch] = src.cell, [ax,ay] = src.anchor;
+    c.imageSmoothingEnabled = false;
+    if (!lying) {
+      const bob = moving && !baked ? -Math.abs(Math.sin(clock * 9)) * 2 : 0;
+      c.drawImage(img, index * cw, frame * ch, cw, ch, Math.round(x - ax * z), Math.round(y - ay * z + bob), Math.round(cw * z), Math.round(ch * z));
+      return true;
+    }
+    c.save();
+    c.translate(Math.round(x), Math.round(y));
+    c.rotate(-Math.PI / 2 * lying);
+    c.drawImage(img, index * cw, 0, cw, ch, -Math.round(ax * z), -Math.round(ay * z), Math.round(cw * z), Math.round(ch * z));
+    c.restore();
+    return true;
+  }
+  function afterlifeDirection(key, vx, vy) {
+    if (Math.hypot(vx, vy) > .12) {
+      const sx = vx - vy, sy = (vx + vy) / 2;
+      afterlifeFacing.set(key, ((Math.round(Math.atan2(sx, -sy) / (Math.PI / 4)) % 8) + 8) % 8);
+    }
+    return afterlifeFacing.get(key) ?? 4;
+  }
+  // Tiny pixel props for the body parts left on the floor.
+  const afterlifeParts = {
+    finger:["..11..",".1221.","..22..","..22..","..33.."], ear:[".111..","1221..","12.21.",".1221.","..11.."],
+    jaw:["1....1","12..21","122221",".3333."], eye:[".11.",".1221","12321",".122.",".11."], tooth:["111","1.1","1.1"],
+    hand:["1.1.1.","1.1.1.","11111.","122211",".1221."], nail:["11","13"]
+  };
+
   function renderAfterlife(session) {
     if (!size.width) resize();
+    if (afterlifeSession !== session) { afterlifeFacing.clear(); afterlifeSession = session; }
     const {width,height,dpr} = size, {player,world,target,decoy,id} = session;
     const c = mainCtx, art = afterlifeArt[id];
     const [ground,fringe,grain,rim] = art.ground;
@@ -2640,7 +2686,27 @@ const View = (() => {
       c.moveTo(rx-halfW*.62*scale*grow,ry); c.lineTo(rx,ry-halfH*.62*scale*grow);
       c.lineTo(rx+halfW*.62*scale*grow,ry); c.lineTo(rx,ry+halfH*.62*scale*grow); c.closePath(); c.stroke();
     }
-    for (const z of world.enemies) if (z.hp > 0 && visible(z)) figure(z,"#595959",1);
+    const bodyHeight = width < 560 ? 48 : 66, near = a => Math.hypot(a.x-player.x,a.y-player.y) < radius;
+    for (const drip of session.trail ?? []) {
+      if (!near(drip)) continue;
+      const [tx,ty] = project(drip.x,drip.y), age = session.clock-drip.at;
+      c.fillStyle = age < 4 ? "#7d1712" : "#4a0f0c";
+      c.fillRect(tx-2+(Math.round(drip.x*7)%3),ty-1,3,2);
+    }
+    for (const drop of session.drops ?? []) {
+      if (!near(drop)) continue;
+      const [dx,dy] = project(drop.x,drop.y);
+      c.fillStyle = "#4a0f0c";
+      c.fillRect(dx-5,dy-1,10,3);
+      afterlifePixels(c,afterlifeParts[drop.part] ?? afterlifeParts.nail,dx-4,dy-8,["#2c0c0a","#b58a76","#d9d2c2"],2);
+    }
+    const real = (a,who,moving,lying = 0,key = a) => {
+      const [sx,sy] = project(a.x,a.y), facing = afterlifeDirection(key,a.vx ?? 0,a.vy ?? 0);
+      return afterlifeSprite(c,who,sx,sy,bodyHeight,facing,moving,session.clock,lying);
+    };
+    for (const z of world.enemies) if (z.hp > 0 && visible(z)) {
+      if (!real(z,characterFor(z,false),Boolean(z.moving))) figure(z,"#595959",1);
+    }
     if (visible(decoy)) {
       const [x,y] = project(decoy.x,decoy.y);
       if (id === "brains" && session.fakeLabel.startsWith("A mannequin.")) figure(decoy,"#666666",0,"mannequin");
@@ -2663,18 +2729,41 @@ const View = (() => {
         c.fillStyle = "#ababab";
         c.fillRect(x-6,y-5,10,4); c.fillRect(x+3,y-7,4,4); c.fillRect(x-10,y-3,5,1);
       } else {
-        figure(target,id === "horde" ? "#999999" : "#cdcdcd",0,id === "horde" ? "zombie" : "human",true);
+        const fed = session.result === "success" && (id === "brains" || id === "rot");
+        if (fed) {
+          // The meal goes down and stays down: a pool spreads under it while the card shows.
+          const [vx,vy] = project(target.x,target.y), pool = Math.min(1,(session.clock-session.endedAt)/1.8);
+          c.fillStyle = "#4f0d0a";
+          c.beginPath();
+          c.ellipse(vx+6,vy,6+pool*22,3+pool*10,0,0,Math.PI*2);
+          c.fill();
+        }
+        const fall = fed ? Math.min(1,(session.clock-session.endedAt)*2.5) : 0;
+        const victim = id === "horde" ? "walker" : id === "crow" ? "limping" : id === "trapped" ? "construction" :
+          session.variation < .5 ? "survivor_female" : "survivor_male";
+        const step = {vx:Math.sin(session.clock*1.6),vy:-Math.sin(session.clock*1.6)};
+        if (!real({...target,...step},victim,!fed,fall,"target"))
+          figure(target,id === "horde" ? "#999999" : "#cdcdcd",0,id === "horde" ? "zombie" : "human",true);
         if (id === "horde") {
-          for (const [dx,dy] of [[.45,0],[-.35,.55]]) {
-            const shadow = {x:target.x+dx,y:target.y+dy};
-            if (visible(shadow)) figure(shadow,"#727272",-1);
+          for (const [dx,dy,who] of [[.45,0,"obese_male"],[-.35,.55,"elderly_female"],[.6,.7,"police"],[-.6,-.2,"missing_right_forearm"]]) {
+            const shadow = {x:target.x+dx,y:target.y+dy,vx:.3,vy:.3};
+            if (visible(shadow) && !real(shadow,who,true,0,who)) figure(shadow,"#727272",-1);
           }
         }
       }
     }
     const [x,y] = project(player.x,player.y);
     const fallen = session.result === "failure" ? Math.max(.25,1-(session.clock-session.endedAt)*.6) : 1;
-    figure(player,"#ddd",0,"zombie",fallen === 1 && Math.hypot(session.vx,session.vy) > .15,fallen);
+    const walking = fallen === 1 && Math.hypot(session.vx,session.vy) > .15;
+    if (!real({...player,vx:session.vx,vy:session.vy},session.body ?? "walker",walking,1-fallen,"player"))
+      figure(player,"#ddd",0,"zombie",walking,fallen);
+    // Flies: four specks orbiting the head, more of them as the body runs out of time.
+    const flies = 2+Math.round(2*(1-Afterlife.remaining(session)/Afterlife.games[id].limit));
+    c.fillStyle = "#151515";
+    for (let i=0;i<flies;i++) {
+      const a = session.clock*(5+i)+i*1.7;
+      c.fillRect(Math.round(x+Math.cos(a)*(10+i*3)),Math.round(y-bodyHeight*.85+Math.sin(a*1.3)*6),2,2);
+    }
     for (const b of session.bursts) {
       const t = session.clock-b.at;
       if (t < 0 || t > 1.6) continue;
@@ -2735,6 +2824,12 @@ const View = (() => {
     const c = mainCtx, game = Afterlife.games[session.id], left = Afterlife.remaining(session);
     const barW = Math.min(260,width-48), bx = Math.round((width-barW)/2), by = Math.round(height-28);
     const share = Math.max(0,Math.min(1,left/game.limit)), urgent = !session.result && left <= 10;
+    if (urgent) {
+      const edge = Math.round(10+(10-left)*2);
+      c.fillStyle = Math.floor(session.clock*2)%2 ? "#5a0d0a66" : "#5a0d0a40";
+      c.fillRect(0,0,width,edge); c.fillRect(0,height-edge,width,edge);
+      c.fillRect(0,edge,edge,height-edge*2); c.fillRect(width-edge,edge,edge,height-edge*2);
+    }
     c.fillStyle = "#000000b0";
     c.fillRect(bx-4,by-15,barW+8,26);
     c.fillStyle = "#262626";

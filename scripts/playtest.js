@@ -98,6 +98,20 @@ async function framesPerSecond(page, seconds = 3) {
 }
 
 const scenarios = {
+  async "afterlife-link"(page) { // the ?afterlife= test link opens a death game without touching the save
+    const before = await page.evaluate(() => localStorage.getItem("last-shelter-control-save-v1") ?? "");
+    await page.goto(origin + "index.html?afterlife=brains");
+    await page.waitForFunction(() => typeof Sim !== "undefined");
+    await page.waitForTimeout(1500);
+    const r = await page.evaluate(() => ({on: document.body.classList.contains("in-afterlife"), text: document.getElementById("afterlife-objective").textContent}));
+    await page.screenshot({path: path.join(out, "afterlife-link.png")});
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => ({title: !document.getElementById("hero").hidden, out: !document.body.classList.contains("in-afterlife"),
+      save: localStorage.getItem("last-shelter-control-save-v1") ?? ""}));
+    return {pass: r.on && /Bite/.test(r.text) && after.title && after.out && after.save === before,
+      notes: "death game open: " + r.on + " (" + r.text + "), Escape back to title: " + after.title + ", save untouched: " + (after.save === before)};
+  },
   async boot(page) {
     const title = await page.evaluate(() => document.title);
     return {pass: /Last CloneZ/i.test(title), notes: "Title: " + title};

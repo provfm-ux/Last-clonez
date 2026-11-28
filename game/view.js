@@ -2667,13 +2667,20 @@ const View = (() => {
     hand:["1.1.1.","1.1.1.","11111.","122211",".1221."], nail:["11","13"]
   };
 
-  // Bottom of the DOM objective panel in canvas pixels (0 when it is hidden): the field and cards keep clear of it.
-  function afterlifePanelBottom() {
+  // What the page lays over the canvas, in canvas CSS pixels: the bottom of the objective panel, and the top of
+  // whatever touch control (stick, Bite, Grab, Groan) sits in the centre column where your body is drawn.
+  function afterlifeCover(width) {
+    const cover = {panel: 0, controls: Infinity};
     try {
-      const panel = document.getElementById("afterlife-tools")?.getBoundingClientRect(), box = mainCtx.canvas.getBoundingClientRect();
-      if (panel?.height) return Math.max(0, panel.bottom - box.top);
+      const box = mainCtx.canvas.getBoundingClientRect(), mid = box.left + width / 2;
+      const panel = document.getElementById("afterlife-tools")?.getBoundingClientRect();
+      if (panel?.height) cover.panel = Math.max(0, panel.bottom - box.top);
+      for (const id of ["move-stick", "touch-attack", "touch-use", "touch-shove"]) {
+        const el = document.getElementById(id), r = el && !el.hidden && el.offsetParent ? el.getBoundingClientRect() : null;
+        if (r?.height && r.left < mid + 46 && r.right > mid - 46) cover.controls = Math.min(cover.controls, r.top - box.top);
+      }
     } catch {}
-    return 0;
+    return cover;
   }
 
   function renderAfterlife(session) {
@@ -2686,11 +2693,14 @@ const View = (() => {
     c.fillStyle = "#080808";
     c.fillRect(0,0,width,height);
     const radius = Afterlife.range(session);
-    const scale = Math.min(1.3,width/380,height/300);   // short screens (landscape phones) zoom out instead of hiding the body
-    const compact = width < 560, panelBottom = afterlifePanelBottom();
-    const unitHeight = Math.round((compact ? 48 : 66)*scale/1.1), heroHeight = Math.round(unitHeight*1.22);
-    // Put your feet low enough that the whole body sits in the free space under the panel (and the phone decay bar).
-    const freeTop = panelBottom + (compact ? 44 : 8), floor = height - (compact ? 16 : 58);   // desktop/landscape: clear of the decay bar at the bottom
+    const compact = width < 560, cover = afterlifeCover(width), panelBottom = cover.panel;
+    // Free band for your body: under the panel (and the phone decay bar), above the bottom bar or the touch controls.
+    const freeTop = panelBottom + (compact ? 44 : 8);
+    const floor = Math.min(height - (compact ? 16 : 58), cover.controls - 10);
+    // Short or crowded screens zoom out until the whole body fits that band, instead of hiding it.
+    const base = (compact ? 48 : 66)*1.22/1.1, fit = (floor - freeTop - 16)/base;
+    const scale = Math.max(.42, Math.min(1.3, width/380, height/300, fit));
+    const unitHeight = Math.round((compact ? 48 : 66)*scale/1.1), heroHeight = Math.round(unitHeight*1.22);   // desktop/landscape: clear of the decay bar at the bottom
     const feetY = Math.round(Math.min(floor, Math.max(height*.55, freeTop + heroHeight + 14)));
     const shaking = session.clock < session.shakeUntil ? session.shake*(session.shakeUntil-session.clock)/.25 : 0;
     const jx = shaking ? Math.round(Math.sin(session.clock*91)*Math.min(6,shaking)) : 0;

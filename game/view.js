@@ -2563,7 +2563,37 @@ const View = (() => {
   // index: 0..7 = N NE E SE S SW W NW on screen. lying rotates the figure onto the floor (a fallen victim).
   const afterlifeFacing = new Map();
   let afterlifeSession = null;
-  function afterlifeSprite(c, id, x, y, height, index, moving, clock, lying = 0, seed = 0, grab = false) {
+  // Character atlases re-shaded for the death games: darker, desaturated and pulled towards the scene colour,
+  // while blood (strongly red pixels) keeps more of its colour. One cached canvas per atlas and scene tone.
+  const darkAtlases = new Map();
+  function darkAtlas(img, tone) {
+    const key = img.src + "|" + tone;
+    if (darkAtlases.has(key)) return darkAtlases.get(key);
+    let out = img;
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+      const g = canvas.getContext("2d");
+      g.drawImage(img, 0, 0);
+      const pix = g.getImageData(0, 0, canvas.width, canvas.height), d = pix.data, [tr, tg, tb] = hexRgb(tone);
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue;
+        const r = d[i], gr = d[i + 1], b = d[i + 2], lum = (.299 * r + .587 * gr + .114 * b) / 255;
+        const blood = r > gr * 1.6 && r > b * 1.6 && r > 70;
+        const keep = blood ? .7 : .35, dark = blood ? .72 : .58;
+        d[i] = ((r * keep + lum * tr * (1 - keep)) * dark);
+        d[i + 1] = ((gr * keep + lum * tg * (1 - keep)) * dark);
+        d[i + 2] = ((b * keep + lum * tb * (1 - keep)) * dark);
+      }
+      g.putImageData(pix, 0, 0);
+      canvas.dataset.atlas = img.src;
+      out = canvas;
+    } catch { /* A tainted or missing atlas keeps its own colours. */ }
+    darkAtlases.set(key, out);
+    return out;
+  }
+
+  function afterlifeSprite(c, id, x, y, height, index, moving, clock, lying = 0, seed = 0, grab = false, tone = "") {
     if (!charactersReady()) return false;
     const entry = charEntries.get(id), t = entry?.tiers.game;
     if (!t) return false;
@@ -2573,10 +2603,12 @@ const View = (() => {
     const lift = !moving && !lying && (grab || (clock * .45 + seed) % 1 < .38);
     const reach = lift ? entry.reach?.game : null, reachImg = reach && charImage(reach.file);
     const reaching = Boolean(reachImg && reachImg.naturalWidth === reach.cell[0] * 8 && reachImg.naturalHeight === reach.cell[1]);
-    const src = baked ? walk : reaching ? reach : t, img = baked ? walkImg : reaching ? reachImg : charImage(t.file);
+    const src = baked ? walk : reaching ? reach : t;
+    let img = baked ? walkImg : reaching ? reachImg : charImage(t.file);
     if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (baked ? walk.frames : 1)) return false;
     const z = height / 82, frame = baked ? Math.floor(clock * 7) % walk.frames : 0;
     const [cw,ch] = src.cell, [ax,ay] = src.anchor;
+    if (tone) img = darkAtlas(img, tone);
     // Straight on, the reach pose hides the arms: turn to a diagonal, as the main game does.
     if (reaching && (index === 4 || index === 0)) index += seed % .5 < .25 ? -1 : 1, index = (index + 8) % 8;
     c.imageSmoothingEnabled = false;
@@ -2638,13 +2670,13 @@ const View = (() => {
     c.fillStyle = "#080808";
     c.fillRect(0,0,width,height);
     const radius = Afterlife.range(session);
-    const scale = Math.min(1.1,width/440);
+    const scale = Math.min(1.3,width/380);
     const shaking = session.clock < session.shakeUntil ? session.shake*(session.shakeUntil-session.clock)/.25 : 0;
     const jx = shaking ? Math.round(Math.sin(session.clock*91)*Math.min(6,shaking)) : 0;
     const jy = shaking ? Math.round(Math.cos(session.clock*77)*Math.min(4,shaking*.7)) : 0;
     const project = (x,y) => {
       const [px,py] = p(x-player.x,y-player.y);
-      return [Math.round(width*.5+px*scale)+jx,Math.round(height*.51+py*scale)+jy];
+      return [Math.round(width*.5+px*scale)+jx,Math.round(height*.55+py*scale)+jy];
     };
     const props = [];
     const reach = Math.ceil(radius);
@@ -2714,7 +2746,7 @@ const View = (() => {
       c.moveTo(rx-halfW*.62*scale*grow,ry); c.lineTo(rx,ry-halfH*.62*scale*grow);
       c.lineTo(rx+halfW*.62*scale*grow,ry); c.lineTo(rx,ry+halfH*.62*scale*grow); c.closePath(); c.stroke();
     }
-    const bodyHeight = width < 560 ? 48 : 66, near = a => Math.hypot(a.x-player.x,a.y-player.y) < radius;
+    const bodyHeight = Math.round((width < 560 ? 48 : 66)*scale/1.1), near = a => Math.hypot(a.x-player.x,a.y-player.y) < radius;
     for (const drip of session.trail ?? []) {
       if (!near(drip)) continue;
       const [tx,ty] = project(drip.x,drip.y), age = session.clock-drip.at;
@@ -2732,7 +2764,7 @@ const View = (() => {
       const [sx,sy] = project(a.x,a.y), facing = afterlifeDirection(key,a.vx ?? 0,a.vy ?? 0);
       const seed = typeof key === "string" ? key.length*.137 : ((a.x*12.9898+a.y*78.233)%1+1)%1;
       const grab = key === "player" && session.gesture?.until > session.clock && session.gesture.kind !== "groan";
-      return afterlifeSprite(c,who,sx,sy,bodyHeight,facing,moving,session.clock,lying,seed,grab);
+      return afterlifeSprite(c,who,sx,sy,bodyHeight,facing,moving,session.clock,lying,seed,grab,rim);
     };
     for (const z of world.enemies) if (z.hp > 0 && visible(z)) {
       if (!real(z,characterFor(z,false),Boolean(z.moving))) figure(z,"#595959",1);

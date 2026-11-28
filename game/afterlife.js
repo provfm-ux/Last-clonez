@@ -119,7 +119,7 @@ const Afterlife = (() => {
   }
 
   function range(session) {
-    const base = session.blind ? 1.2 : session.id === "rot" ? Math.max(1.55,4.25-session.clock*.053) : 4;
+    const base = session.blind ? 1.5 : session.id === "rot" ? Math.max(1.9,5.3-session.clock*.066) : 5;
     // A failed run closes the dark in on the body instead of cutting straight to the summary.
     if (session.result === "failure") return Math.max(.7,base*(1-(session.clock-session.endedAt)/2.6));
     return base;

@@ -110,7 +110,7 @@ const scenarios = {
     const grab = () => page.evaluate(() => new Promise(done => {
       const draw = CanvasRenderingContext2D.prototype.drawImage, calls = [];
       CanvasRenderingContext2D.prototype.drawImage = function (img, ...rest) {
-        if (rest.length === 8 && /assets\/characters\/.*_game\.png/.test(img.src ?? "")) calls.push([img.src.split("/").pop(), ...rest.map(Math.round)].join());
+        if (rest.length === 8 && /assets\/characters\/.*_game\.png/.test(img.src ?? img.dataset?.atlas ?? "")) calls.push([(img.src ?? img.dataset.atlas).split("/").pop(), ...rest.map(Math.round)].join());
         return draw.call(this, img, ...rest);
       };
       requestAnimationFrame(() => requestAnimationFrame(() => { CanvasRenderingContext2D.prototype.drawImage = draw; done(calls); }));

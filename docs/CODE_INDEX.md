@@ -40,8 +40,8 @@ place:58 | clearCell:61 | add:65 | nextWave:121 | create:125 | restore:131
 ## game/soundscape.js (281 lines)
 setVolumes:11 | makeBuffer:38 | decodeRecording:148 | preload:158 | bankFor:171 | zombieClip:184 | playZombie:195 | play:222 | output:241 | stop:268
 
-## game/afterlife.js (343 lines)
-search:43 | pathTo:57 | start:63 | range:121 | heat:130 | jolt:134 | burst:138 | summary:144 | finish:150 | objective:163 | ready:170 | screenInput:177 | action:183 | tick:227
+## game/afterlife.js (349 lines)
+search:43 | pathTo:57 | start:63 | range:127 | heat:136 | jolt:140 | burst:144 | summary:150 | finish:156 | objective:169 | ready:176 | screenInput:183 | action:189 | tick:233
 
 ## game/field-stories.js (253 lines)
 place:184

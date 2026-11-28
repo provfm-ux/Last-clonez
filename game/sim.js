@@ -1355,17 +1355,25 @@ const Sim = (() => {
     return true;
   }
 
+  // Touch driving uses pedals: the stick only steers, Gas accelerates, Brake slows down and, held at a standstill,
+  // reverses. Keyboard and tap-to-drive keep the old controls (input.pedals is unset). Not saved: brake hold time.
+  const brakeHeld = new WeakMap();
   function updateVehicle(s, dt, input) {
     const p = s.player, car = vehicle(s);
     if (!car || car.hp <= 0) { exitVehicle(s, true); return; }
-    const manual = Boolean(input.x || input.y);
+    const pedals = Boolean(input.pedals), steer = Boolean(input.x || input.y);
+    const before = brakeHeld.get(s) ?? 0;   // keeps counting once reversing, so the car does not stop again at speed
+    const held = pedals && input.brake && (p.driveSpeed < .3 || before > .6) ? before + dt : 0;
+    brakeHeld.set(s, held);
+    const reverse = held > .6;
+    const manual = steer || pedals && (input.throttle || reverse);
     const moving = manual || p.path.length > 0;
     const surface = World.tileAt(s.world, p.x, p.y)?.surface;
     const footing = surface === "sand" ? .64 : surface === "field" ? .78 : 1;
-    const strength = manual ? Math.min(1, Math.hypot(input.x, input.y)) : 1;
+    const strength = pedals ? (input.throttle && !input.brake ? 1 : reverse ? .45 : 0) : manual ? Math.min(1, Math.hypot(input.x, input.y)) : 1;
     const desired = moving && car.fuel > 0 ? (input.run || s.dash ? 6.2 : 4.6) * footing * strength * (car.hp < 45 ? .7 : 1) : 0;
     const crashSpeed = p.driveSpeed;
-    p.driveSpeed += clamp(desired - p.driveSpeed, -8 * dt, 4.5 * dt);
+    p.driveSpeed += clamp(desired - p.driveSpeed, (pedals && input.brake && !reverse ? -16 : -8) * dt, 4.5 * dt);
     const beforeX = p.x, beforeY = p.y;
     let wantsToMove = car.fuel > 0 && moving;
     if (car.fuel <= 0) {
@@ -1374,10 +1382,11 @@ const Sim = (() => {
       p.moving = false;
     } else if (manual) {
       p.path = [];
-      const target = Math.atan2(input.y - input.x * .5, input.x * .5 + input.y);
       const heading = car.heading ?? (car.axis === "x" ? Math.PI : -Math.PI / 2);
+      // Pedals without the stick keep the current heading (forward on Gas, straight back on a held Brake).
+      const target = steer ? Math.atan2(input.y - input.x * .5, input.x * .5 + input.y) : heading + (reverse ? Math.PI : 0);
       const delta = Math.atan2(Math.sin(target - heading), Math.cos(target - heading));
-      const backing = Math.abs(delta) > Math.PI * .55;
+      const backing = reverse || Math.abs(delta) > Math.PI * .55;
       const turn = backing ? delta - Math.sign(delta) * Math.PI : delta;
       // Turn radius is tied to wheel travel, including while reversing.
       const traction = Math.max(.4, Math.cos(turn));

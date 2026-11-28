@@ -294,6 +294,28 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("carro: volante não roda a carroçaria quando o carro está bloqueado",
     car.heading === heading && p.x === blocked.x && p.y === blocked.y);
 }
+// Touch pedals: the stick only steers; Gas accelerates along the heading; Brake stops hard and, held, reverses.
+{ const s = fresh("training"), p = s.player, car = s.world.objects.find(o => o.kind === "car");
+  Object.assign(p, {x: car.x, y: car.y}); Sim.enterVehicle(s, car);
+  const start = {x: p.x, y: p.y}, pedal = extra => ({x: 0, y: 0, run: false, pedals: true, throttle: false, brake: false, ...extra});
+  for (let i = 0; i < 20; i++) Sim.tick(s, .05, pedal({x: 1, y: 0}));
+  check("pedais: o manípulo sozinho não acelera o carro", p.driveSpeed < .01 && Sim.distance(start, p) < .01, p.driveSpeed.toFixed(2));
+  const heading = car.heading ?? 0, before = {x: p.x, y: p.y};
+  for (let i = 0; i < 12; i++) Sim.tick(s, .05, pedal({throttle: true}));
+  const ahead = (p.x - before.x) * Math.cos(car.heading) + (p.y - before.y) * Math.sin(car.heading);
+  check("pedais: Gas acelera na direção do carro", p.driveSpeed > 1.5 && ahead > .3, "velocidade " + p.driveSpeed.toFixed(2) + ", avanço " + ahead.toFixed(2));
+  const fast = p.driveSpeed;
+  Sim.tick(s, .1, pedal({brake: true}));
+  check("pedais: Brake trava mais depressa do que largar o Gas", fast - p.driveSpeed >= 1.5, (fast - p.driveSpeed).toFixed(2));
+  for (let i = 0; i < 10; i++) Sim.tick(s, .05, pedal({brake: true}));
+  const stop = {x: p.x, y: p.y}, facing = car.heading;
+  for (let i = 0; i < 40; i++) Sim.tick(s, .05, pedal({brake: true}));
+  const back = (p.x - stop.x) * Math.cos(facing) + (p.y - stop.y) * Math.sin(facing);
+  check("pedais: Brake mantido com o carro parado faz marcha-atrás", back < -.2 && Number.isFinite(heading), back.toFixed(2));
+  const keyboard = {x: p.x, y: p.y};
+  for (let i = 0; i < 12; i++) Sim.tick(s, .05, {x: Math.cos(car.heading) - Math.sin(car.heading) * 0, y: 0, run: false});
+  check("pedais: o teclado continua a conduzir sem pedais", Sim.distance(keyboard, p) > .1 || p.driveSpeed > 0);
+}
 { let worst = 140, any = 0;
   for (const dir of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const s = fresh("survival"), p = s.player, car = s.world.objects.find(o => o.kind === "car");

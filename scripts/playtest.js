@@ -125,6 +125,41 @@ const scenarios = {
     return {pass: r.on && /Bite/.test(r.text) && moving && outlined && after.title && after.out && after.save === before,
       notes: "death game open: " + r.on + " (" + r.text + "), idle body animates: " + moving + ", player outlined: " + outlined + ", Escape back to title: " + after.title + ", save untouched: " + (after.save === before)};
   },
+  async "car-pedals"(page) { // touch driving: Gas and Brake pedals instead of Attack and Use, Exit on Shove
+    const phone = await page.context().browser().newContext({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true, deviceScaleFactor: 2});
+    page = await phone.newPage();
+    await page.route(origin + "**", route => {
+      const file = path.join(root, decodeURIComponent(new URL(route.request().url()).pathname));
+      if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
+      route.fulfill({status: 200, contentType: types[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file)});
+    });
+    await page.goto(origin + "index.html");
+    await page.waitForFunction(() => typeof Sim !== "undefined" && document.getElementById("start-btn"));
+    await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...rest) => { window.__state = s; return tick(s, ...rest); }; });
+    await startCampaign(page);
+    await page.evaluate(() => { pt.calm(); const s = pt.s(), car = s.world.objects.find(o => o.kind === "car" && o.hp > 0);
+      Object.assign(s.player, {x: car.x, y: car.y, path: []}); car.fuel = 80; Sim.enterVehicle(s, car); });
+    await page.waitForTimeout(400);
+    const labels = await page.evaluate(() => ["touch-attack-label", "touch-use-label", "touch-shove-label"].map(id => document.getElementById(id).textContent).join("/"));
+    const hold = async (id, ms) => {
+      const box = await page.locator("#" + id).boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.evaluate(([id, x, y]) => document.getElementById(id).dispatchEvent(new PointerEvent("pointerdown", {pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, bubbles: true})), [id, x, y]);
+      await page.waitForTimeout(ms);
+      await page.evaluate(([id, x, y]) => document.getElementById(id).dispatchEvent(new PointerEvent("pointerup", {pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, bubbles: true})), [id, x, y]);
+    };
+    const at = () => page.evaluate(() => ({x: pt.s().player.x, y: pt.s().player.y, speed: pt.s().player.driveSpeed, car: Boolean(pt.s().player.vehicle)}));
+    const a = await at();
+    await page.waitForTimeout(600);
+    const idle = await at();
+    await hold("touch-attack", 900);
+    const b = await at();
+    await hold("touch-use", 500);
+    const c = await at();
+    await phone.close();
+    const moved = Math.hypot(b.x - a.x, b.y - a.y), parked = Math.hypot(idle.x - a.x, idle.y - a.y);
+    return {pass: labels === "Gas/Brake/Exit" && parked < .01 && moved > .4 && c.speed < .5 && c.car,
+      notes: "touch buttons in the car: " + labels + ", idle drift " + parked.toFixed(2) + ", Gas moved " + moved.toFixed(2) + " tiles, speed after Brake " + c.speed.toFixed(2)};
+  },
   async "afterlife-small-screens"(page) { // panel and touch controls never cover your body: small, landscape and rotated phones
     const rows = [];
     const probe = async label => {

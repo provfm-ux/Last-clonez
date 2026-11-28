@@ -2601,7 +2601,7 @@ const View = (() => {
     const walk = moving && !lying ? entry.walk?.game : null, walkImg = walk && charImage(walk.file);
     const baked = Boolean(walkImg && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
     // Standing still, the dead keep reaching: arms come up every few seconds (or at once on a bite or grab).
-    const lift = !moving && !lying && (grab || (clock * .45 + seed) % 1 < .38);
+    const lift = !moving && !lying && (grab || (clock * .22 + seed) % 1 < .3);   // arms come up now and then, and stay up a while
     const reach = lift ? entry.reach?.game : null, reachImg = reach && charImage(reach.file);
     const reaching = Boolean(reachImg && reachImg.naturalWidth === reach.cell[0] * 8 && reachImg.naturalHeight === reach.cell[1]);
     const src = baked ? walk : reaching ? reach : t;
@@ -2621,11 +2621,12 @@ const View = (() => {
       // to the head, so the rocking torso, swaying arms and lolling head never open a seam between parts.
       const left = x - ax * z, top = y - ay * z + (moving && !baked ? -Math.abs(Math.sin(clock * 9)) * 2 : 0);
       const drag = moving && !baked ? Math.sin(clock * 9) * 2.4 * z : 0;          // crawler / no walk cycle: arms and legs pull apart
-      const sway = moving ? 0 : Math.sin(clock * .9 + seed * 7) * 2.6 * z;          // the whole body rocks from the ankles
-      const arms = Math.sin(clock * 2.6 + seed * 9) * 2 * z;                         // shoulders and arms swing
-      const head = Math.sin(clock * 1.7 + seed * 6) * 3.2 * z + (Math.sin(clock * 7 + seed) > .93 ? 2.5 * z : 0);   // loll + twitch
-      const nod = Math.abs(Math.sin(clock * 1.1 + seed * 4)) * 2 * z;
-      const shuffle = moving ? 0 : Math.sin(clock * 1.4 + seed * 3) * 1.2 * z;
+      // Small, slow motions: alive enough to read as undead, calm enough that the sprite stays stable.
+      const sway = moving ? 0 : Math.sin(clock * .7 + seed * 7) * 1.1 * z;          // the whole body rocks from the ankles
+      const arms = Math.sin(clock * 1.6 + seed * 9) * .9 * z;                        // shoulders and arms swing
+      const head = Math.sin(clock * 1.1 + seed * 6) * 1.4 * z;                       // slow loll
+      const nod = Math.abs(Math.sin(clock * .8 + seed * 4)) * .8 * z;
+      const shuffle = moving ? 0 : Math.sin(clock * 1 + seed * 3) * .5 * z;
       const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
       const bend = t => sway * (1 - t) + arms * smooth(.62, .4, t) * smooth(.12, .3, t) + head * smooth(.3, .08, t)
         + shuffle * smooth(.6, .85, t) * smooth(1, .9, t) + drag * (.5 - t) * 2;
@@ -2655,10 +2656,20 @@ const View = (() => {
   }
   function afterlifeDirection(key, vx, vy) {
     if (Math.hypot(vx, vy) > .12) {
-      const sx = vx - vy, sy = (vx + vy) / 2;
-      afterlifeFacing.set(key, ((Math.round(Math.atan2(sx, -sy) / (Math.PI / 4)) % 8) + 8) % 8);
+      const sx = vx - vy, sy = (vx + vy) / 2, angle = Math.atan2(sx, -sy) / (Math.PI / 4);
+      const now = afterlifeFacing.get(key);
+      // Turn only when the heading is well past the edge of the current direction, so it never flickers between two.
+      const off = now === undefined ? 9 : Math.abs(((angle - now) % 8 + 12) % 8 - 4);
+      if (off > .75) afterlifeFacing.set(key, ((Math.round(angle) % 8) + 8) % 8);
     }
     return afterlifeFacing.get(key) ?? 4;
+  }
+  // Walking or standing, with a gap between the two speeds so the walk cycle does not flicker on and off.
+  const afterlifeWalking = new Map();
+  function afterlifeStride(key, speed) {
+    const was = afterlifeWalking.get(key) ?? false, now = was ? speed > .08 : speed > .25;
+    afterlifeWalking.set(key, now);
+    return now;
   }
   // Tiny pixel props for the body parts left on the floor.
   const afterlifeParts = {
@@ -2685,7 +2696,7 @@ const View = (() => {
 
   function renderAfterlife(session) {
     if (!size.width) resize();
-    if (afterlifeSession !== session) { afterlifeFacing.clear(); afterlifeSession = session; }
+    if (afterlifeSession !== session) { afterlifeFacing.clear(); afterlifeWalking.clear(); afterlifeSession = session; }
     const {width,height,dpr} = size, {player,world,target,decoy,id} = session;
     const c = mainCtx, art = afterlifeArt[id];
     const [ground,fringe,grain,rim] = art.ground;
@@ -2848,7 +2859,7 @@ const View = (() => {
     }
     const [x,y] = project(player.x,player.y);
     const fallen = session.result === "failure" ? Math.max(.25,1-(session.clock-session.endedAt)*.6) : 1;
-    const walking = fallen === 1 && Math.hypot(session.vx,session.vy) > .15;
+    const walking = afterlifeStride("player",fallen === 1 ? Math.hypot(session.vx,session.vy) : 0);
     {
       const pulse = 1+Math.sin(session.clock*3)*.08;
       c.strokeStyle = "#b3322a";

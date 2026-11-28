@@ -2613,42 +2613,37 @@ const View = (() => {
     if (tone) img = darkAtlas(plain, tone, hero ? "light" : "dark");
     // Your own corpse gets a thin pale rim so it never sinks into the dark floor.
     const edge = hero && tone ? darkAtlas(plain, tone, "edge") : null;
-    const rimmed = (draw) => {
-      if (edge && edge !== plain) {
-        c.globalAlpha = .55;
-        for (const [ox, oy] of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) draw(edge, ox, oy);
-        c.globalAlpha = 1;
-      }
-      draw(img, 0, 0);
-    };
     // Straight on, the reach pose hides the arms: turn to a diagonal, as the main game does.
     if (reaching && (index === 4 || index === 0)) index += seed % .5 < .25 ? -1 : 1, index = (index + 8) % 8;
     c.imageSmoothingEnabled = false;
     if (!lying) {
-      // Three bands move on their own: the head lolls and nods, the arms sway, the legs shuffle or drag.
+      // The body bends instead of breaking: thin rows follow one smooth offset curve from the feet (planted)
+      // to the head, so the rocking torso, swaying arms and lolling head never open a seam between parts.
       const left = x - ax * z, top = y - ay * z + (moving && !baked ? -Math.abs(Math.sin(clock * 9)) * 2 : 0);
-      const drag = moving && !baked ? Math.sin(clock * 9) * 2 * z : 0;
-      const sway = moving ? 0 : Math.sin(clock * .9 + seed * 7) * 2.2 * z;   // the whole upper body rocks while it stands
-      const parts = [
-        [0, .27, sway * 1.6 + Math.sin(clock * 1.9 + seed * 6) * 3 * z, Math.abs(Math.sin(clock * 1.1 + seed * 4)) * 2.5 * z,
-          Math.sin(clock * 1.3 + seed * 5) * .3 + (Math.sin(clock * 7 + seed) > .93 ? .25 : 0)],
-        [.27, .6, sway + Math.sin(clock * 2.6 + seed * 9) * 2.4 * z - drag, 0, 0],
-        [.6, 1, moving ? drag : Math.sin(clock * 1.4 + seed * 3) * 1.6 * z, 0, 0]
-      ];
-      for (const [from, to, dx, dy, turn] of parts) {
-        const sy = Math.round(ch * from), sh = Math.min(ch - sy, Math.round(ch * to) - sy + 1);
-        const dw = Math.round(cw * z), dh = Math.round(sh * z);
-        if (!turn) {
-          rimmed((sheet, ox, oy) => c.drawImage(sheet, index * cw, frame * ch + sy, cw, sh, Math.round(left + dx + ox), Math.round(top + sy * z + dy + oy), dw, dh));
-          continue;
-        }
-        const neckX = x + dx, neckY = top + (sy + sh) * z;
-        c.save();
-        c.translate(Math.round(neckX), Math.round(neckY + dy));
-        c.rotate(turn);
-        rimmed((sheet, ox, oy) => c.drawImage(sheet, index * cw, frame * ch + sy, cw, sh, Math.round(left - x + ox), -dh + oy, dw, dh));
-        c.restore();
+      const drag = moving && !baked ? Math.sin(clock * 9) * 2.4 * z : 0;          // crawler / no walk cycle: arms and legs pull apart
+      const sway = moving ? 0 : Math.sin(clock * .9 + seed * 7) * 2.6 * z;          // the whole body rocks from the ankles
+      const arms = Math.sin(clock * 2.6 + seed * 9) * 2 * z;                         // shoulders and arms swing
+      const head = Math.sin(clock * 1.7 + seed * 6) * 3.2 * z + (Math.sin(clock * 7 + seed) > .93 ? 2.5 * z : 0);   // loll + twitch
+      const nod = Math.abs(Math.sin(clock * 1.1 + seed * 4)) * 2 * z;
+      const shuffle = moving ? 0 : Math.sin(clock * 1.4 + seed * 3) * 1.2 * z;
+      const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+      const bend = t => sway * (1 - t) + arms * smooth(.62, .4, t) * smooth(.12, .3, t) + head * smooth(.3, .08, t)
+        + shuffle * smooth(.6, .85, t) * smooth(1, .9, t) + drag * (.5 - t) * 2;
+      const step = 3, dw = Math.round(cw * z), rows = [];
+      for (let sy = 0; sy < ch; sy += step) {
+        const sh = Math.min(step, ch - sy), t = (sy + sh / 2) / ch;
+        rows.push([sy, sh, Math.round(left + bend(t)), Math.round(top + sy * z + nod * smooth(.32, .1, t))]);
       }
+      const pass = (sheet, ox, oy) => {
+        for (const [sy, sh, dx, dy] of rows)
+          c.drawImage(sheet, index * cw, frame * ch + sy, cw, sh, dx + ox, dy + oy, dw, Math.ceil(sh * z) + 1);
+      };
+      if (edge && edge !== plain) {                    // whole outline first, so no rim row paints over the body
+        c.globalAlpha = .55;
+        for (const [ox, oy] of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) pass(edge, ox, oy);
+        c.globalAlpha = 1;
+      }
+      pass(img, 0, 0);
       return true;
     }
     c.save();

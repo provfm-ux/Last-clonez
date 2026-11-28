@@ -650,6 +650,20 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     Afterlife.tick(leaking,.1,{x:dx,y:dy});
     if (leaking.result) break;
   }
+  // v0.40: pushing straight at the goal through scenery slides round it along the guide path instead of grinding.
+  let grind = 0;
+  for (const seed of [1,2,3]) {
+    const town = Sim.create(seed*7919,"survival","carer"), run = Afterlife.start(town,.5,.42,"horde");
+    for (let i=0;i<30*90 && !run.result;i++) {
+      const goal = Math.hypot(run.target.x-run.player.x,run.target.y-run.player.y) < 9 ? run.target : run.pathHint ?? run.target;
+      const dx = goal.x-run.player.x, dy = goal.y-run.player.y, before = {...run.player};
+      Afterlife.tick(run,1/30,{x:dx,y:dy});
+      if (Sim.distance(before,run.player) < .5*Math.hypot(run.vx,run.vy)/30) grind += 1/30;
+    }
+  }
+  check("scenery does not trap a player aiming at the goal", grind/3 < .6, (grind/3).toFixed(1) + " s blocked per run");
+  check("the guide keeps a few footprints ahead", Afterlife.start(dead,.64,.42).guidePath === undefined && (() => {
+    const g = Afterlife.start(dead,.64,.42); Afterlife.tick(g,.1,idle); return g.guidePath.length >= 2; })());
   check("the rotting body leaves blood and drops its finger, ear and jaw",
     leaking.trail.length > 3 && leaking.trail.length <= 48 && leaking.drops.map(d => d.part).join() === "finger,ear,jaw");
 }

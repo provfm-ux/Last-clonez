@@ -125,6 +125,53 @@ const scenarios = {
     return {pass: r.on && /Bite/.test(r.text) && moving && outlined && after.title && after.out && after.save === before,
       notes: "death game open: " + r.on + " (" + r.text + "), idle body animates: " + moving + ", player outlined: " + outlined + ", Escape back to title: " + after.title + ", save untouched: " + (after.save === before)};
   },
+  async "afterlife-small-screens"(page) { // panel and touch controls never cover your body: small, landscape and rotated phones
+    const rows = [];
+    const probe = async label => {
+      const r = await page.evaluate(() => new Promise(done => {
+        const draw = CanvasRenderingContext2D.prototype.drawImage, ys = [];
+        CanvasRenderingContext2D.prototype.drawImage = function (img, ...rest) {
+          if (rest.length === 8 && this.globalAlpha < 1) ys.push(rest[5]);   // the player's rim rows: destination y, canvas CSS pixels
+          return draw.call(this, img, ...rest);
+        };
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          CanvasRenderingContext2D.prototype.drawImage = draw;
+          const box = document.querySelector("canvas").getBoundingClientRect(), mid = box.left + box.width / 2;
+          let controls = Infinity;
+          for (const id of ["move-stick", "touch-attack", "touch-use", "touch-shove"]) {
+            const el = document.getElementById(id);
+            if (!el || el.hidden || !el.offsetParent) continue;
+            const c = el.getBoundingClientRect();
+            if (c.left < mid + 30 && c.right > mid - 30) controls = Math.min(controls, c.top - box.top);
+          }
+          done({head: ys.length ? Math.min(...ys) : null, feet: ys.length ? Math.max(...ys) : null, controls,
+            panel: document.getElementById("afterlife-tools").getBoundingClientRect().bottom - box.top});
+        }));
+      }));
+      rows.push({label, ...r, ok: r.head !== null && r.head >= r.panel && r.feet < r.controls});
+    };
+    // A touch phone shows the stick and the Bite/Grab/Groan buttons: open the link in a touch context.
+    const phone = await page.context().browser().newContext({viewport: {width: 375, height: 667}, hasTouch: true, isMobile: true, deviceScaleFactor: 2});
+    page = await phone.newPage();
+    await page.route(origin + "**", route => {
+      const file = path.join(root, decodeURIComponent(new URL(route.request().url()).pathname));
+      if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
+      route.fulfill({status: 200, contentType: types[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file)});
+    });
+    for (const [w, h] of [[320, 568], [844, 390], [390, 844]]) {
+      await page.setViewportSize({width: w, height: h});
+      await page.goto(origin + "index.html?afterlife=trapped");
+      await page.waitForFunction(() => typeof Sim !== "undefined");
+      await page.waitForTimeout(1800);
+      await probe(w + "x" + h);
+      await page.setViewportSize({width: h, height: w});   // turn the phone
+      await page.waitForTimeout(700);
+      await probe(w + "x" + h + " turned");
+    }
+    await phone.close();
+    return {pass: rows.every(r => r.ok), notes: rows.map(r => r.label + ": head " + Math.round(r.head) + " / panel " + Math.round(r.panel) +
+      (r.controls < Infinity ? " / controls " + Math.round(r.controls) : "") + (r.ok ? " ok" : " COVERED")).join(", ")};
+  },
   async boot(page) {
     const title = await page.evaluate(() => document.title);
     return {pass: /Last CloneZ/i.test(title), notes: "Title: " + title};

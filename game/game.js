@@ -39,6 +39,7 @@
   const mapAction = /^(mark-|station-|pindestination-|pinedit-|pinremove-|pinhere$|pincancel$)/;
   const introKey = "clonez-introduction-complete";
   let lesson = null, afterlife = null, afterlifeResult = "", afterlifeDemo = false;
+  const pedal = {gas: false, brake: false};          // touch driving: Gas and Brake held down
   let dialogView = null, lastTap = null, deathShown = false, savedText = read(storageKey);
   let bagFilter = "", bagTab = "all", bagPane = "nearby", bagSource = "", storeSource = "";
   let expandedView = false, changingView = false, pinDraft = null, craftIngredient = null;
@@ -803,11 +804,14 @@
     $("roof-toggle").setAttribute("aria-label", state.roofsHidden ? "Show roofs" : "Hide roofs");
     $("move-stick").hidden = !active();
     $("touch-controls").hidden = !active();
-    $("touch-attack").hidden = !active() || Boolean(car);
+    $("touch-attack").hidden = !active();
     $("touch-run").hidden = Boolean(car);
     $("touch-run").setAttribute("aria-pressed", String(touchRun));
-    $("touch-shove-label").textContent = car ? "Brake" : "Shove";
-    $("touch-shove-icon").setAttribute("href", car ? "#brake" : "#shove");
+    $("touch-attack-label").textContent = car ? "Gas" : "Attack";
+    $("touch-attack-icon").setAttribute("href", car ? "#arrow" : "#aim");
+    $("touch-shove-label").textContent = car ? "Exit" : "Shove";
+    $("touch-shove-icon").setAttribute("href", car ? "#exit" : "#shove");
+    if (!car) { pedal.gas = pedal.brake = false; }
     const destination = Sim.destination(state);
     $("destination-label").textContent = destination ? destination.name + " · " + Math.round(Sim.distance(state.player,destination)) + " m" : "Choose destination";
     $("zoom-label").textContent = (state.zoom || 1).toFixed(2).replace(/0$/,"") + "×";
@@ -822,7 +826,7 @@
     $("attack-btn").classList.toggle("ready", attackReady);
     const touchReady = state.difficultyOptions?.aim && state.difficultyOptions.aim !== "off" ?
       active() && p.cooldown <= 0 && Boolean(Sim.touchAttackTarget(state)) && !Sim.weaponProblem(state) : attackReady;
-    $("touch-attack").classList.toggle("ready", touchReady);
+    $("touch-attack").classList.toggle("ready", !car && touchReady);
     $("sneak-btn").disabled = !active() || Boolean(car);
     const choices = active() && !car ? nearbyObjects() : [];
     const o = choices[0], talk = !car && canTalk();
@@ -832,9 +836,14 @@
     const multiple = choices.length + Number(talk) > 1 && !taskTarget(o);
     const context = car ? (exit ? "Cross" : "Exit") : multiple ? "Nearby" : o ? interactionLabel(o) : talk ? "Talk" : track ? "Tracks" : "Use";
     $("context-label").textContent = bat ? "Take bat" : context;
-    $("touch-use-label").textContent = bat ? "Take bat" : car || track ? context : "Use";
-    $("touch-use-icon").setAttribute("href", !bat && (exit || o?.action === "travel") ? "#map" : car ? "#exit" : "#search");
-    $("touch-use").classList.toggle("ready", Boolean(car || talk || o || track));
+    $("touch-use-label").textContent = car ? "Brake" : bat ? "Take bat" : track ? context : "Use";
+    $("touch-use-icon").setAttribute("href", car ? "#brake" : !bat && o?.action === "travel" ? "#map" : "#search");
+    $("touch-use").classList.toggle("ready", Boolean(!car && (talk || o || track)));
+    // Driving: Shove is the way out of the car (or across the signpost the car is at).
+    if (car) {
+      $("touch-shove-label").textContent = exit ? "Cross" : "Exit";
+      $("touch-shove-icon").setAttribute("href", exit ? "#map" : "#exit");
+    }
     setHtml("objectives", objectiveHtml());
     $("quest-count").textContent = objectives().filter(o => o.done).length + " / 4";
     setHtml("radio-log", state.messages.filter(m => m?.lang === "en" && typeof m.text === "string").slice(-3).reverse().map(m => '<p' + (m.danger ? ' class="danger"' : "") + "><time>" + time(m.time) + "</time><span>" + esc(m.text) + "</span></p>").join(""));
@@ -2547,9 +2556,32 @@
     else Sim.shove(state);
   }
 
-  bindTap($("touch-use"), () => afterlife ? afterlifeAction("grab") : nearbyAction(true));
-  bindTap($("touch-attack"), () => afterlife ? afterlifeAction("bite") : strike(Sim.touchAttackTarget(state)));
-  bindTap($("touch-shove"), () => afterlife ? afterlifeAction("groan") : shoveOrBrake());
+  // In a vehicle the touch Attack and Use buttons become Gas and Brake pedals (held), and Shove becomes Exit.
+  for (const [id, key] of [["touch-attack", "gas"], ["touch-use", "brake"]]) {
+    const element = $(id);
+    element.addEventListener("pointerdown", event => {
+      if (!state.player.vehicle || !active() || dialog.open || afterlife) return;
+      pedal[key] = true;
+      element.classList.add("held");
+      element.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) element.addEventListener(type, () => {
+      pedal[key] = false;
+      element.classList.remove("held");
+    });
+  }
+  const touchExit = () => {
+    if (!state.player.vehicle) return false;
+    const exit = nearbyExit();
+    if (exit) objectPanel(exit);
+    else { Sim.exitVehicle(state); updateHud(); save(); }
+    return true;
+  };
+
+  bindTap($("touch-use"), () => afterlife ? afterlifeAction("grab") : state.player.vehicle ? null : nearbyAction(true));
+  bindTap($("touch-attack"), () => afterlife ? afterlifeAction("bite") : state.player.vehicle ? null : strike(Sim.touchAttackTarget(state)));
+  bindTap($("touch-shove"), () => afterlife ? afterlifeAction("groan") : touchExit() || shoveOrBrake());
   bindTap($("touch-run"), () => {
     touchRun = !touchRun;
     if (touchRun) state.quiet = false;
@@ -2684,6 +2716,8 @@
         y: stick.y || Number(keys.has("s") || keys.has("arrowdown")) - Number(keys.has("w") || keys.has("arrowup")),
         run: keys.has("shift") || (touchRun && stick.pointer !== null)
       };
+      // Touch driving: the stick steers, the Gas and Brake buttons are pedals held down.
+      if (state.player.vehicle && $("touch-controls").offsetParent) Object.assign(input, {pedals: true, throttle: pedal.gas, brake: pedal.brake});
       const steps = Math.max(1, Math.ceil(delta / .03));
       if (afterlife) {
         const movement = Afterlife.screenInput(input);

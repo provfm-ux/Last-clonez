@@ -599,7 +599,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
     user-select:none; -webkit-user-select:none;
   }
   .touch-controls .icon { width:17px; height:17px; color:#c6c7a3; }
-  .touch-controls button:active, .touch-controls button[aria-pressed="true"] { background:#3a4935; border-color:#a7bf96; }
+  .touch-controls button:active, .touch-controls button[aria-pressed="true"], .touch-controls button.held { background:#3a4935; border-color:#a7bf96; }
   .touch-controls[hidden], .touch-controls button[hidden] { display:none; }
   #touch-attack { background:#642f24; border-color:#a56c53; color:#fff3dd; }
   #touch-attack .icon { color:inherit; }

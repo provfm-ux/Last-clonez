@@ -110,19 +110,20 @@ const scenarios = {
     const grab = () => page.evaluate(() => new Promise(done => {
       const draw = CanvasRenderingContext2D.prototype.drawImage, calls = [];
       CanvasRenderingContext2D.prototype.drawImage = function (img, ...rest) {
-        if (rest.length === 8 && /assets\/characters\/.*_game\.png/.test(img.src ?? img.dataset?.atlas ?? "")) calls.push([(img.src ?? img.dataset.atlas).split("/").pop(), ...rest.map(Math.round)].join());
+        if (rest.length === 8 && /assets\/characters\/.*_game\.png/.test(img.src ?? img.dataset?.atlas ?? "")) calls.push([(img.src ?? img.dataset.atlas).split("/").pop(), this.globalAlpha < 1 ? "rim" : "", ...rest.map(Math.round)].join());
         return draw.call(this, img, ...rest);
       };
       requestAnimationFrame(() => requestAnimationFrame(() => { CanvasRenderingContext2D.prototype.drawImage = draw; done(calls); }));
     }));
     const first = await grab(); await page.waitForTimeout(700); const second = await grab();
     const moving = first.length >= 3 && second.length >= 3 && first.join("|") !== second.join("|");
+    const outlined = first.some(call => call.split(",")[1] === "rim");   // your own body is drawn with a pale rim
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
     const after = await page.evaluate(() => ({title: !document.getElementById("hero").hidden, out: !document.body.classList.contains("in-afterlife"),
       save: localStorage.getItem("last-shelter-control-save-v1") ?? ""}));
-    return {pass: r.on && /Bite/.test(r.text) && moving && after.title && after.out && after.save === before,
-      notes: "death game open: " + r.on + " (" + r.text + "), idle body animates: " + moving + ", Escape back to title: " + after.title + ", save untouched: " + (after.save === before)};
+    return {pass: r.on && /Bite/.test(r.text) && moving && outlined && after.title && after.out && after.save === before,
+      notes: "death game open: " + r.on + " (" + r.text + "), idle body animates: " + moving + ", player outlined: " + outlined + ", Escape back to title: " + after.title + ", save untouched: " + (after.save === before)};
   },
   async boot(page) {
     const title = await page.evaluate(() => document.title);

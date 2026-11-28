@@ -592,9 +592,9 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const rolls = {crow:.1,rot:.3,horde:.5,brains:.64,trapped:.86,chardonnay:.02};
   for (const [id,roll] of Object.entries(rolls)) {
     const losing = Afterlife.start(dead,roll,.42);
-    for (let i=0;i<800;i++) Afterlife.tick(losing,.1,idle);
+    for (let i=0;i<1300;i++) Afterlife.tick(losing,.1,idle);
     check("afterlife timeout: " + id, losing.id === id && losing.result === "failure" &&
-      losing.finishAt >= 30 && losing.finishAt <= 90 && (id !== "crow" || losing.blind));
+      losing.finishAt >= 30 && losing.finishAt <= 130 && (id !== "crow" || losing.blind));
     const winning = Afterlife.start(dead,roll,.42);
     if (winning.locked) {
       Object.assign(winning.player,winning.latch);
@@ -625,7 +625,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const feel = Afterlife.start(dead,.64,.42);
   const far = Afterlife.heat(feel);
   Object.assign(feel.player,feel.route.at(-3));
-  check("afterlife heat rises as the body nears its goal", Afterlife.heat(feel) > far && Afterlife.remaining(feel) === 62);
+  check("afterlife heat rises as the body nears its goal", Afterlife.heat(feel) > far && Afterlife.remaining(feel) === 120);
   const before = {...feel.player};
   Afterlife.action(feel,"bite");
   Afterlife.tick(feel,.1,idle);
@@ -635,17 +635,17 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("a successful bite sprays blood and names the game in the summary",
     feel.result === "success" && feel.bursts.some(b => b.kind === "blood") && Afterlife.summary(feel).startsWith("Braaaains!"));
   const fading = Afterlife.start(dead,.3,.42);
-  for (let i=0;i<500;i++) Afterlife.tick(fading,.1,idle);
+  for (let i=0;i<1150;i++) Afterlife.tick(fading,.1,idle);
   const warned = fading.warned;
   for (let i=0;i<120;i++) Afterlife.tick(fading,.1,idle);
   check("the last ten seconds are announced and a timeout closes the light",
     warned && fading.result === "failure" && Afterlife.range(fading) < 1 && Afterlife.remaining(fading) === 0 &&
-    /gave out after 58 s/.test(Afterlife.summary(fading)) && Afterlife.summary(null) === "");
+    /gave out after 120 s/.test(Afterlife.summary(fading)) && Afterlife.summary(null) === "");
   // v0.36: each death game plays a worn-out infected sprite, bleeds a trail and sheds body parts on a schedule.
   check("every death game names a corpse sprite and has pop-culture walk lines",
     Object.keys(Afterlife.games).every(id => Afterlife.bodies[id]) && Afterlife.start(dead,.3,.42).body === "limping");
   const leaking = Afterlife.start(dead,.3,.42);
-  for (let i=0;i<450;i++) {
+  for (let i=0;i<1150;i++) {
     const hint = leaking.pathHint ?? leaking.target, dx = hint.x-leaking.player.x, dy = hint.y-leaking.player.y;
     Afterlife.tick(leaking,.1,{x:dx,y:dy});
     if (leaking.result) break;

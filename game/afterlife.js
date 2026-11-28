@@ -2,12 +2,12 @@
 
 const Afterlife = (() => {
   const games = {
-    crow:{title:"The Crow", objective:"Move away from the crow, then follow the scraping sound.", opening:"Flapping. Apparently you are on the breakfast menu.", limit:58, reach:22, end:"The crow leaves a poor review. Too much running."},
-    rot:{title:"Rotting Away", objective:"Find the heartbeat and Bite before your body gives out.", opening:"Something nearby is breathing. Show-off.", limit:58, reach:17, end:"You found a pulse. Yours is still on back order."},
-    horde:{title:"Find the Horde", objective:"Follow the moans and move with the horde when you reach it.", opening:"A moan carries through the dark. Finally, a networking event.", limit:72, reach:20, end:"You’ve found your people. Nobody remembered your name."},
-    brains:{title:"Braaaains!", objective:"Follow the footsteps to a person. Get close and Bite.", opening:"You miss taking a packed lunch.", limit:62, reach:22, end:"Brunch. The service was just as bad as you remembered."},
-    trapped:{title:"Trapped", objective:"Follow the rattle. Grab the handle, then follow the sound outside.", opening:"You remember doors. This one remembers you.", limit:58, reach:21, end:"Out at last. The building still says Push."},
-    chardonnay:{title:"Echoes of Life — Chardonnay", objective:"Follow the clink of glass. Get close and Grab the bottle.", opening:"Chardonnay. The only word that survived.", limit:64, reach:20, end:"The bottle slips. Glass scatters. You stare."}
+    crow:{title:"The Crow", objective:"Move away from the crow, then follow the scraping sound.", opening:"Flapping. Apparently you are on the breakfast menu.", limit:120, reach:48, end:"The crow leaves a poor review. Too much running."},
+    rot:{title:"Rotting Away", objective:"Find the heartbeat and Bite before your body gives out.", opening:"Something nearby is breathing. Show-off.", limit:120, reach:37, end:"You found a pulse. Yours is still on back order."},
+    horde:{title:"Find the Horde", objective:"Follow the moans and move with the horde when you reach it.", opening:"A moan carries through the dark. Finally, a networking event.", limit:120, reach:44, end:"You’ve found your people. Nobody remembered your name."},
+    brains:{title:"Braaaains!", objective:"Follow the footsteps to a person. Get close and Bite.", opening:"You miss taking a packed lunch.", limit:120, reach:48, end:"Brunch. The service was just as bad as you remembered."},
+    trapped:{title:"Trapped", objective:"Follow the rattle. Grab the handle, then follow the sound outside.", opening:"You remember doors. This one remembers you.", limit:120, reach:46, end:"Out at last. The building still says Push."},
+    chardonnay:{title:"Echoes of Life — Chardonnay", objective:"Follow the clink of glass. Get close and Grab the bottle.", opening:"Chardonnay. The only word that survived.", limit:120, reach:44, end:"The bottle slips. Glass scatters. You stare."}
   };
   const jokes = {
     crow:{walk:["Mind the bird. It has seniority.","Nevermore, it says. It means more. Of you.","You can still hear it judging your footwork.","Hitchcock warned everyone about birds. Nobody warned the birds about you.","Something wet hits the floor. It used to be part of your face."],
@@ -26,11 +26,11 @@ const Afterlife = (() => {
   // The infected sprite that plays your corpse in each game (the most worn-out ones on purpose).
   const bodies = {crow:"crawler",rot:"limping",horde:"missing_left_arm",brains:"runner",trapped:"missing_right_forearm",chardonnay:"elderly_female"};
   // Rot sheds parts on a schedule; the other bodies lose one thing along the way.
-  const shedding = {rot:[[5,"finger","A finger stays behind. It waves goodbye on its own."],[11,"ear","Your left ear leaves without a word. Van Gogh would understand."],
-    [18,"jaw","Your jaw hangs by a thread. You can still moan. Priorities."]],
-    crow:[[7,"eye","The crow took an eye. It left you the other as a tip."]],brains:[[6,"tooth","A tooth comes loose. You have spares. Most of them are in other people."]],
-    horde:[[9,"hand","Your hand stays behind at a doorway. It waves to the horde for you."]],trapped:[[8,"nail","A fingernail stays in the latch. Proof you were here."]],
-    chardonnay:[[9,"tooth","A tooth falls into a glass. Bouquet: iron."]]};
+  const shedding = {rot:[[8,"finger","A finger stays behind. It waves goodbye on its own."],[25,"ear","Your left ear leaves without a word. Van Gogh would understand."],
+    [45,"jaw","Your jaw hangs by a thread. You can still moan. Priorities."]],
+    crow:[[12,"eye","The crow took an eye. It left you the other as a tip."]],brains:[[14,"tooth","A tooth comes loose. You have spares. Most of them are in other people."]],
+    horde:[[16,"hand","Your hand stays behind at a doorway. It waves to the horde for you."]],trapped:[[12,"nail","A fingernail stays in the latch. Proof you were here."]],
+    chardonnay:[[15,"tooth","A tooth falls into a glass. Bouquet: iron."]]};
   const normal = ["crow","rot","horde","brains","trapped"];
   const steps = [[0,1],[1,0],[0,-1],[-1,0]];
   const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -65,15 +65,21 @@ const Afterlife = (() => {
     const death = centre(state.player);
     const {reach} = games[id];
     let cells = open(world,death) ? search(world,death,reach) : [];
-    // If death left the body boxed in by furniture, find a usable patch of the same map.
-    if (!cells.some(p => p.depth >= 10)) {
+    // If death left the body boxed in (furniture, a small shelter), find a patch of the same map with room
+    // for a long walk: the games last up to two minutes. Candidates are open outdoor tiles spread over the map.
+    const enough = Math.round(reach*.7), deepest = list => list.at(-1)?.depth ?? 0;
+    if (deepest(cells) < enough) {
       const start = search(world,world.start,reach);
-      if ((start.at(-1)?.depth ?? 0) > (cells.at(-1)?.depth ?? 0)) cells = start;
+      if (deepest(start) > deepest(cells)) cells = start;
     }
-    if (!cells.some(p => p.depth >= 10)) {
-      const spare = world.tiles.find(t => !t.building && !t.solid && steps.every(([dx,dy]) =>
+    if (deepest(cells) < enough) {
+      const spare = world.tiles.filter(t => !t.building && !t.solid && steps.every(([dx,dy]) =>
         open(world,{x:t.x+.5+dx,y:t.y+.5+dy})));
-      if (spare) cells = search(world,{x:spare.x,y:spare.y},reach);
+      for (let i=0;i<8 && spare.length && deepest(cells) < enough;i++) {
+        const t = spare[Math.floor(((variation+i*.618)%1)*spare.length)];
+        const tried = search(world,{x:t.x,y:t.y},reach);
+        if (deepest(tried) > deepest(cells)) cells = tried;
+      }
     }
     const goal = cells.filter(p => p.depth === cells.at(-1).depth);
     let target = goal[Math.floor(variation*goal.length)];
@@ -119,7 +125,7 @@ const Afterlife = (() => {
   }
 
   function range(session) {
-    const base = session.blind ? 1.5 : session.id === "rot" ? Math.max(1.9,5.3-session.clock*.066) : 5;
+    const base = session.blind ? 1.5 : session.id === "rot" ? Math.max(1.9,5.3-session.clock*.032) : 5;   // rot: the light shrinks over the 2 minutes
     // A failed run closes the dark in on the body instead of cutting straight to the summary.
     if (session.result === "failure") return Math.max(.7,base*(1-(session.clock-session.endedAt)/2.6));
     return base;
@@ -237,7 +243,7 @@ const Afterlife = (() => {
       s.cues.push({...player,kind:"heartbeat",muffled:true});
     }
     const length = Math.hypot(input.x,input.y);
-    const slow = id === "rot" ? Math.max(.55,1-s.clock*.007) : 1;
+    const slow = id === "rot" ? Math.max(.55,1-s.clock*.0035) : 1;
     const speed = (1.12 + .22*Math.sin(s.clock*8))*slow;
     const ease = Math.min(1,dt*6);
     // A consistent drag and turn bias makes the body awkward without dropping inputs.
@@ -298,7 +304,7 @@ const Afterlife = (() => {
       s.messageUntil = s.clock+3.5;
       burst(s,player,"blood",6);
     }
-    if (!s.result && s.jokeIndex < jokes[id].walk.length && s.walked >= 3+3.5*s.jokeIndex &&
+    if (!s.result && s.jokeIndex < jokes[id].walk.length && s.walked >= 4+7*s.jokeIndex &&
         s.clock >= s.messageUntil && !ready(s) && !s.locked) {
       s.message = jokes[id].walk[s.jokeIndex++];
       s.messageUntil = s.clock+3;
@@ -307,7 +313,7 @@ const Afterlife = (() => {
     if (s.clock >= s.nextGuide) {
       const from = s.locked ? s.latch : s.target;
       const destination = from;
-      const local = search(world,player,34);
+      const local = search(world,player,80);
       const reachable = local.find(p => key(world,p) === key(world,destination));
       const path = reachable ? pathTo(reachable) : [];
       s.pathHint = path[1] ?? destination;

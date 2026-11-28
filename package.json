@@ -12,7 +12,8 @@
     "build": "node scripts/build.js",
     "serve": "npx --yes serve game",
     "test:campaign": "node tests/campaign-e2e.js",
-    "sim:combat": "node scripts/combat-sim.js"
+    "sim:combat": "node scripts/combat-sim.js",
+    "playtest:walkthrough": "node scripts/walkthrough.js"
   },
   "engines": {
     "node": ">=20"

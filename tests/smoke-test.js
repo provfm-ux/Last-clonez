@@ -567,10 +567,10 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
 {
   const {Afterlife} = context;
   const s = fresh("training");
-  check("only infected deaths qualify for the default 60% chance",
-    s.rules.afterlifeChance === 60 && !Afterlife.eligible(s,0));
+  check("only infected deaths qualify for the default 95% chance",
+    s.rules.afterlifeChance === 95 && !Afterlife.eligible(s,0));
   s.player.exposure = 4;
-  check("afterlife probability boundary", Afterlife.eligible(s,.5999) && !Afterlife.eligible(s,.60));
+  check("afterlife probability boundary", Afterlife.eligible(s,.9499) && !Afterlife.eligible(s,.95));
   s.rules.afterlifeChance = 0;
   check("zero chance disables the afterlife", !Afterlife.eligible(s,0));
   s.rules.afterlifeChance = 100;
@@ -621,6 +621,26 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   for (let i=0;i<20;i++) Afterlife.tick(walking,.03,{x:x+y*twist,y:y-x*twist});
   check("responsive movement with fixed drag bias", Sim.distance(walking.player,next) < .6);
   check("afterlife leaves the human run unchanged", unchanged === JSON.stringify(Sim.snapshot(dead)));
+  // v0.35: death games show a decay clock, warn before the end, react to bites and report the outcome.
+  const feel = Afterlife.start(dead,.64,.42);
+  const far = Afterlife.heat(feel);
+  Object.assign(feel.player,feel.route.at(-3));
+  check("afterlife heat rises as the body nears its goal", Afterlife.heat(feel) > far && Afterlife.remaining(feel) === 62);
+  const before = {...feel.player};
+  Afterlife.action(feel,"bite");
+  Afterlife.tick(feel,.1,idle);
+  check("a bite lunges the body forward and shakes the view", Sim.distance(before,feel.player) > .1 && feel.shake > 0);
+  Object.assign(feel.player,feel.target);
+  Afterlife.action(feel,"bite");
+  check("a successful bite sprays blood and names the game in the summary",
+    feel.result === "success" && feel.bursts.some(b => b.kind === "blood") && Afterlife.summary(feel).startsWith("Braaaains!"));
+  const fading = Afterlife.start(dead,.3,.42);
+  for (let i=0;i<500;i++) Afterlife.tick(fading,.1,idle);
+  const warned = fading.warned;
+  for (let i=0;i<120;i++) Afterlife.tick(fading,.1,idle);
+  check("the last ten seconds are announced and a timeout closes the light",
+    warned && fading.result === "failure" && Afterlife.range(fading) < 1 && Afterlife.remaining(fading) === 0 &&
+    /gave out after 58 s/.test(Afterlife.summary(fading)) && Afterlife.summary(null) === "");
 }
 {
   const {Chronicle,Afterlife} = context;

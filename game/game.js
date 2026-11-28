@@ -38,7 +38,7 @@
   let navigation = read(navigationKey) === "discover" ? "discover" : "locations";
   const mapAction = /^(mark-|station-|pindestination-|pinedit-|pinremove-|pinhere$|pincancel$)/;
   const introKey = "clonez-introduction-complete";
-  let lesson = null, afterlife = null;
+  let lesson = null, afterlife = null, afterlifeResult = "";
   let dialogView = null, lastTap = null, deathShown = false, savedText = read(storageKey);
   let bagFilter = "", bagTab = "all", bagPane = "nearby", bagSource = "", storeSource = "";
   let expandedView = false, changingView = false, pinDraft = null, craftIngredient = null;
@@ -257,6 +257,7 @@
     save();
     close(false);
     deathOfferUntil = null;
+    afterlifeResult = "";
     afterlife = Afterlife.start(state);
     updateHud();
   }
@@ -266,6 +267,7 @@
     show("Your story ends here", "<p>" + esc(state.player.name) + " survived until day " + day() + " at " + time(state.minutes) +
       " and killed " + state.kills + " infected.</p>" +
       "<p>Cause of death: " + esc(state.deathCause || "unknown causes") + ".</p>" +
+      (afterlifeResult ? "<p>After death: " + esc(afterlifeResult) + "</p>" : "") +
       (assistsOn() ? "<p>Assists on</p>" : "") +
       '<div class="item-actions death-actions">' + button("Back to main menu", "new", false, "primary") +
       button("Playtest report", "playtest") + button("Export save", "export") + "</div>", "dead");
@@ -273,12 +275,14 @@
   }
 
   function skipAfterlife() {
+    afterlifeResult = "";
     state.afterlifePending = false;
     save();
     deathSummary();
   }
 
   function endAfterlife() {
+    afterlifeResult = Afterlife.summary(afterlife) || (afterlife ? "you stopped moving." : "");
     afterlife = null;
     resetInput();
     updateHud();
@@ -2713,6 +2717,7 @@
     }
     if (state.mode === "dead" && !deathShown && !afterlife) {
       deathShown = true;
+      afterlifeResult = "";
       save();
       if (state.afterlifePending) {
         deathOfferUntil = now + afterlifeOfferMs;

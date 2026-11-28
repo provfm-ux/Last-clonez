@@ -300,6 +300,9 @@ const blind = per(() => View.renderAfterlife(shadow));
 check("afterlife draws a small field without filters or gradient passes",
   limited.fill <= 60 && blind.fill < limited.fill &&
   !limited.createRadialGradient && !limited.createLinearGradient);
+shadow.clock = 1;
+const intro = per(() => View.renderAfterlife(shadow));
+check("afterlife draws its decay clock and title card as plain text", (intro.fillText || 0) >= 3 && (limited.fillText || 0) >= 2);
 const borough = Sim.create(17,"training","carer",7,undefined,"southbank");
 View.prepare(borough.world);
 const districtDraw = per(() => View.render(borough,0,.016));

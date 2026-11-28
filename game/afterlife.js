@@ -105,13 +105,37 @@ const Afterlife = (() => {
       fakeLabel:id === "horde" ? "An abandoned radio. Finally, a programme for the dead." : id === "rot" ? "A plastic bag. It has better circulation than you." :
         ["A mannequin. At least someone has a proper outfit.","A cabbage. You weren’t this healthy when you were alive.","A plastic head. The lights are on in there, too."][Math.floor(variation*6)%3],
       message:id === "trapped" ? "A " + trap + ". You remember doors. This one remembers you." : games[id].opening,
-      messageUntil:4,nextCue:0,nextGuide:0,ambientAt:1.1,cues:[],pathHint:null,walked:0,jokeIndex:0,nextMiss:0};
+      messageUntil:4,nextCue:0,nextGuide:0,ambientAt:1.1,cues:[],pathHint:null,walked:0,jokeIndex:0,nextMiss:0,
+      span:Math.max(1,distance(route[0],target)),warned:false,shakeUntil:0,shake:0,bursts:[],lunge:null};
   }
 
   function range(session) {
-    if (session.blind) return 1.2;
-    if (session.id === "rot") return Math.max(1.55,4.25-session.clock*.053);
-    return 4;
+    const base = session.blind ? 1.2 : session.id === "rot" ? Math.max(1.55,4.25-session.clock*.053) : 4;
+    // A failed run closes the dark in on the body instead of cutting straight to the summary.
+    if (session.result === "failure") return Math.max(.7,base*(1-(session.clock-session.endedAt)/2.6));
+    return base;
+  }
+
+  // Seconds left before the body gives out, and how near the goal is (0 far, 1 on top of it).
+  const remaining = s => Math.max(0,games[s.id].limit-(s.result ? s.endedAt : s.clock));
+  function heat(s) {
+    const goal = s.locked ? s.latch : s.target;
+    return Math.max(0,Math.min(1,1-(distance(s.player,goal)-1)/Math.max(2,s.span)));
+  }
+  function jolt(s, power, time = .25) {
+    s.shake = Math.max(s.clock < s.shakeUntil ? s.shake : 0,power);
+    s.shakeUntil = s.clock+time;
+  }
+  function burst(s, at, kind, count) {
+    for (let i=0;i<count;i++) {
+      const a = i/count*Math.PI*2+(i%3)*.4, v = .9+i%4*.35;
+      s.bursts.push({x:at.x,y:at.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,lift:1.2+i%5*.3,at:s.clock,kind});
+    }
+  }
+  function summary(s) {
+    if (!s?.result) return "";
+    const time = Math.round(s.endedAt) + " s";
+    return games[s.id].title + (s.result === "success" ? ": finished in " + time + "." : ": the body gave out after " + time + ".");
   }
 
   function finish(session, success, message) {
@@ -119,6 +143,12 @@ const Afterlife = (() => {
     session.message = message ?? (success ? games[session.id].end : "The last sound fades.");
     session.messageUntil = Infinity;
     session.finishAt = Math.min(games[session.id].limit+4,Math.max(30,session.clock+4));
+    session.endedAt = session.clock;
+    const feast = session.id === "brains" || session.id === "rot";
+    if (success) {
+      burst(session,session.target,feast ? "blood" : session.id === "chardonnay" ? "glass" : "dust",feast ? 14 : 10);
+      jolt(session,feast ? 5 : 3,.35);
+    } else jolt(session,2,.5);
   }
 
   function objective(s) {
@@ -146,37 +176,57 @@ const Afterlife = (() => {
     s.gesture = {kind,until:s.clock+.45};
     const {id,player,target} = s;
     const close = distance(player,target) < 1.25;
+    if (kind === "bite") {
+      // The body throws itself forward a little: a bite reads as an attack, not a button press.
+      const aim = close || !s.pathHint ? target : s.pathHint, d = distance(player,aim) || 1;
+      s.lunge = {dx:(aim.x-player.x)/d,dy:(aim.y-player.y)/d,until:s.clock+.3};
+    }
     if (s.locked && distance(player,s.latch) < 1.2 && kind !== "groan") {
       s.attempts++;
       if (kind === "grab" || s.attempts >= 2) {
         s.locked = false;
         s.message = s.loose ? "It was never locked. In your defence, you are dead." : "The latch gives. A devastating blow to the lock industry.";
         s.messageUntil = s.clock+3;
+        burst(s,s.latch,"dust",8);
+        jolt(s,4);
       } else {
         s.message = "Teeth slide off the handle. The handbook did say Grab.";
         s.messageUntil = s.clock+3;
+        jolt(s,2);
       }
     } else if (close && ((id === "brains" || id === "rot") && kind === "bite" || id === "chardonnay" && kind !== "groan")) {
       finish(s,true);
     } else if (s.decoy && distance(player,s.decoy) < 1.3 && kind !== "groan") {
       s.message = s.fakeLabel;
       s.messageUntil = s.clock+3;
+      burst(s,s.decoy,"dust",6);
+      jolt(s,2);
       s.decoy = null;
     } else if (kind === "groan") {
       s.cues.push({...player,kind:"near"});
       s.nextCue = 0;
-    } else if (s.clock >= s.nextMiss) {
-      s.message = ready(s) === "bite" ? "Bite now." : jokes[id].miss;
-      s.messageUntil = s.clock+2.5;
-      s.nextMiss = s.clock+5;
+    } else {
+      if (kind === "bite") jolt(s,1.5,.15);
+      if (s.clock >= s.nextMiss) {
+        s.message = ready(s) === "bite" ? "Bite now." : jokes[id].miss;
+        s.messageUntil = s.clock+2.5;
+        s.nextMiss = s.clock+5;
+      }
     }
   }
 
   function tick(s, dt, input) {
     s.clock += dt;
+    if (s.bursts.length && s.clock-s.bursts[0].at > 1.6) s.bursts = s.bursts.filter(b => s.clock-b.at <= 1.6);
     if (s.result) return s.clock >= s.finishAt;
     const {id,player,world,origin} = s;
     if (s.clock >= games[id].limit) { finish(s,false,jokes[id].late); return false; }
+    if (!s.warned && games[id].limit-s.clock <= 10) {
+      s.warned = true;
+      s.message = id === "rot" ? "Something important just fell off. Ten seconds." : "The body is giving out. Ten seconds.";
+      s.messageUntil = s.clock+3;
+      s.cues.push({...player,kind:"heartbeat",muffled:true});
+    }
     const length = Math.hypot(input.x,input.y);
     const slow = id === "rot" ? Math.max(.55,1-s.clock*.007) : 1;
     const speed = (1.12 + .22*Math.sin(s.clock*8))*slow;
@@ -187,7 +237,8 @@ const Afterlife = (() => {
     s.vx += (x-s.vx)*ease;
     s.vy += (y-s.vy)*ease;
     const previous = {x:player.x,y:player.y};
-    const next = {x:player.x+s.vx*dt,y:player.y+s.vy*dt};
+    const lunge = s.lunge && s.clock < s.lunge.until ? 2.6 : 0;
+    const next = {x:player.x+(s.vx+(lunge && s.lunge.dx*lunge))*dt,y:player.y+(s.vy+(lunge && s.lunge.dy*lunge))*dt};
     const clear = p => (!s.locked || distance(p,origin) <= 2.12) && open(world,p);
     if (clear({x:next.x,y:player.y})) player.x = next.x;
     if (clear({x:player.x,y:next.y})) player.y = next.y;
@@ -249,7 +300,8 @@ const Afterlife = (() => {
       const vertical = point.x-player.x+point.y-player.y;
       const direction = Math.abs(horizontal) > Math.abs(vertical)*.55 ? horizontal < 0 ? "left" : "right" :
         vertical < 0 ? "above" : "below";
-      s.soundLabel = kind === "wings" ? "Wings overhead" : ready(s) ? label+" nearby" : label+" "+direction;
+      const near = heat(s), strength = near > .75 ? " · very close" : near > .45 ? " · closer" : " · faint";
+      s.soundLabel = kind === "wings" ? "Wings overhead" : ready(s) ? label+" nearby" : label+" "+direction+strength;
       s.cues.push({...point,kind});
       s.pulseAt = s.clock;
       s.nextCue = s.clock+(s.blind ? 1.1 : 1.85);
@@ -263,5 +315,5 @@ const Afterlife = (() => {
     return false;
   }
 
-  return {games,eligible,choose,start,range,objective,ready,screenInput,action,tick};
+  return {games,eligible,choose,start,range,remaining,heat,summary,objective,ready,screenInput,action,tick};
 })();

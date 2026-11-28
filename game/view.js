@@ -2565,9 +2565,12 @@ const View = (() => {
     c.fillRect(0,0,width,height);
     const radius = Afterlife.range(session);
     const scale = Math.min(1.1,width/440);
+    const shaking = session.clock < session.shakeUntil ? session.shake*(session.shakeUntil-session.clock)/.25 : 0;
+    const jx = shaking ? Math.round(Math.sin(session.clock*91)*Math.min(6,shaking)) : 0;
+    const jy = shaking ? Math.round(Math.cos(session.clock*77)*Math.min(4,shaking*.7)) : 0;
     const project = (x,y) => {
       const [px,py] = p(x-player.x,y-player.y);
-      return [Math.round(width*.5+px*scale),Math.round(height*.51+py*scale)];
+      return [Math.round(width*.5+px*scale)+jx,Math.round(height*.51+py*scale)+jy];
     };
     const props = [];
     const reach = Math.ceil(radius);
@@ -2614,17 +2617,29 @@ const View = (() => {
       afterlifePixels(c,detail,x-detail[0].length,y-detail.length*2,["#101010",ground,grain,rim],2);
     }
     const visible = a => a && Math.hypot(a.x-player.x,a.y-player.y) < radius && World.sees(world,player.x,player.y,a.x,a.y);
-    const figure = (a,color,lean = 0,role = "zombie",moving = false) => {
+    const figure = (a,color,lean = 0,role = "zombie",moving = false,squash = 1) => {
       const [x,y] = project(a.x,a.y);
       const step = moving ? Math.floor(session.clock*7)%3 : 1;
       const unit = width < 560 ? 2 : 3;
       const sprite = afterlifePortrait(role,["#101010",grain,color,rim,"#f4ede1"],step);
+      const tall = Math.max(unit*3,Math.round(sprite.height*unit*squash));
       c.fillStyle = "#050505";
       c.fillRect(x-8,y-2,16,4);
       c.fillRect(x-5,y+2,11,2);
       c.imageSmoothingEnabled = false;
-      c.drawImage(sprite,x-Math.floor(sprite.width*unit/2)+lean,y-sprite.height*unit,sprite.width*unit,sprite.height*unit);
+      c.drawImage(sprite,x-Math.floor(sprite.width*unit/2)+lean,y-tall,sprite.width*unit,tall);
     };
+    // Pulsing floor ring under whatever can be bitten or grabbed right now.
+    const ready = Afterlife.ready(session);
+    if (ready) {
+      const goal = session.locked ? session.latch : target;
+      const [rx,ry] = project(goal.x,goal.y), grow = 1+Math.sin(session.clock*9)*.12;
+      c.strokeStyle = ready === "bite" ? "#c23a32" : "#f1f1f1";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(rx-halfW*.62*scale*grow,ry); c.lineTo(rx,ry-halfH*.62*scale*grow);
+      c.lineTo(rx+halfW*.62*scale*grow,ry); c.lineTo(rx,ry+halfH*.62*scale*grow); c.closePath(); c.stroke();
+    }
     for (const z of world.enemies) if (z.hp > 0 && visible(z)) figure(z,"#595959",1);
     if (visible(decoy)) {
       const [x,y] = project(decoy.x,decoy.y);
@@ -2658,7 +2673,17 @@ const View = (() => {
       }
     }
     const [x,y] = project(player.x,player.y);
-    figure(player,"#ddd",0,"zombie",Math.hypot(session.vx,session.vy) > .15);
+    const fallen = session.result === "failure" ? Math.max(.25,1-(session.clock-session.endedAt)*.6) : 1;
+    figure(player,"#ddd",0,"zombie",fallen === 1 && Math.hypot(session.vx,session.vy) > .15,fallen);
+    for (const b of session.bursts) {
+      const t = session.clock-b.at;
+      if (t < 0 || t > 1.6) continue;
+      const [bx,by] = project(b.x+b.vx*t*.55,b.y+b.vy*t*.55);
+      const rise = Math.round((b.lift*t-1.6*t*t)*28);
+      c.fillStyle = b.kind === "blood" ? t < .5 ? "#a3241f" : "#5e1713" : b.kind === "glass" ? "#e6e6d8" : rim;
+      const size = b.kind === "blood" ? 3 : 2;
+      c.fillRect(bx,by-14-Math.max(-10,rise),size,size);
+    }
     if (id === "crow" && !session.crowGone) {
       const flutter = Math.sin(session.clock*13)*5;
       const up = Math.sin(session.clock*13) > 0;
@@ -2695,12 +2720,58 @@ const View = (() => {
         c.lineWidth = 6;
         c.beginPath();
         c.moveTo(-5,-6); c.lineTo(3,0); c.lineTo(-5,6); c.stroke();
-        c.strokeStyle = session.clock-session.pulseAt < .55 ? "#fff" : "#b5b5b5";
-        c.lineWidth = 2.5;
+        const warmth = Afterlife.heat(session);
+        c.strokeStyle = session.clock-session.pulseAt < .55 ? warmth > .75 ? "#ff8a7a" : "#fff" : "#b5b5b5";
+        c.lineWidth = 2.5+warmth*1.5;
         c.stroke();
         c.restore();
       }
     }
+    afterlifeOverlay(session,width,height);
+  }
+
+  // Cheap canvas HUD for the death games: decay bar, opening title card and closing result card.
+  function afterlifeOverlay(session, width, height) {
+    const c = mainCtx, game = Afterlife.games[session.id], left = Afterlife.remaining(session);
+    const barW = Math.min(260,width-48), bx = Math.round((width-barW)/2), by = Math.round(height-28);
+    const share = Math.max(0,Math.min(1,left/game.limit)), urgent = !session.result && left <= 10;
+    c.fillStyle = "#000000b0";
+    c.fillRect(bx-4,by-15,barW+8,26);
+    c.fillStyle = "#262626";
+    c.fillRect(bx,by,barW,6);
+    c.fillStyle = urgent ? (Math.floor(session.clock*4)%2 ? "#d0372e" : "#7c1a15") : session.id === "rot" ? "#8e9a64" : "#bdbdbd";
+    c.fillRect(bx,by,Math.round(barW*share),6);
+    c.font = "700 10px monospace";
+    c.textAlign = "left";
+    c.fillStyle = urgent ? "#ff8a7a" : "#9c9c9c";
+    c.fillText(session.id === "rot" ? "BODY" : "DECAY",bx,by-4);
+    c.textAlign = "right";
+    c.fillText(Math.ceil(left) + "s",bx+barW,by-4);
+    const card = (title, line, alpha, tone) => {
+      if (alpha <= 0) return;
+      c.globalAlpha = Math.min(1,alpha);
+      const cy = Math.round(height*.74);
+      c.fillStyle = "#050505e0";
+      c.fillRect(0,cy-30,width,line ? 58 : 44);
+      c.fillStyle = tone;
+      c.fillRect(0,cy-30,width,2);
+      c.textAlign = "center";
+      c.font = "800 " + (width < 560 ? 18 : 24) + "px monospace";
+      c.fillStyle = "#f2f2f2";
+      c.fillText(title,width/2,cy);
+      if (line) {
+        c.font = "600 11px monospace";
+        c.fillStyle = "#a9a9a9";
+        c.fillText(line,width/2,cy+18);
+      }
+      c.globalAlpha = 1;
+    };
+    if (session.result) {
+      const won = session.result === "success";
+      card(won ? "YOU ROSE AGAIN" : "YOU ROT IN PLACE", Afterlife.summary(session), (session.clock-session.endedAt-.6)*2,
+        won ? "#c23a32" : "#555");
+    } else if (session.clock < 2.6) card(game.title.toUpperCase(),"Infected · " + game.limit + " seconds of movement left",(2.6-session.clock)*1.5,"#c23a32");
+    c.textAlign = "left";
   }
 
   function render(state, clock, dt) {

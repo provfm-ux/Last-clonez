@@ -2563,20 +2563,48 @@ const View = (() => {
   // index: 0..7 = N NE E SE S SW W NW on screen. lying rotates the figure onto the floor (a fallen victim).
   const afterlifeFacing = new Map();
   let afterlifeSession = null;
-  function afterlifeSprite(c, id, x, y, height, index, moving, clock, lying = 0) {
+  function afterlifeSprite(c, id, x, y, height, index, moving, clock, lying = 0, seed = 0, grab = false) {
     if (!charactersReady()) return false;
     const entry = charEntries.get(id), t = entry?.tiers.game;
     if (!t) return false;
     const walk = moving && !lying ? entry.walk?.game : null, walkImg = walk && charImage(walk.file);
     const baked = Boolean(walkImg && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
-    const src = baked ? walk : t, img = baked ? walkImg : charImage(t.file);
+    // Standing still, the dead keep reaching: arms come up every few seconds (or at once on a bite or grab).
+    const lift = !moving && !lying && (grab || (clock * .45 + seed) % 1 < .38);
+    const reach = lift ? entry.reach?.game : null, reachImg = reach && charImage(reach.file);
+    const reaching = Boolean(reachImg && reachImg.naturalWidth === reach.cell[0] * 8 && reachImg.naturalHeight === reach.cell[1]);
+    const src = baked ? walk : reaching ? reach : t, img = baked ? walkImg : reaching ? reachImg : charImage(t.file);
     if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (baked ? walk.frames : 1)) return false;
     const z = height / 82, frame = baked ? Math.floor(clock * 7) % walk.frames : 0;
     const [cw,ch] = src.cell, [ax,ay] = src.anchor;
+    // Straight on, the reach pose hides the arms: turn to a diagonal, as the main game does.
+    if (reaching && (index === 4 || index === 0)) index += seed % .5 < .25 ? -1 : 1, index = (index + 8) % 8;
     c.imageSmoothingEnabled = false;
     if (!lying) {
-      const bob = moving && !baked ? -Math.abs(Math.sin(clock * 9)) * 2 : 0;
-      c.drawImage(img, index * cw, frame * ch, cw, ch, Math.round(x - ax * z), Math.round(y - ay * z + bob), Math.round(cw * z), Math.round(ch * z));
+      // Three bands move on their own: the head lolls and nods, the arms sway, the legs shuffle or drag.
+      const left = x - ax * z, top = y - ay * z + (moving && !baked ? -Math.abs(Math.sin(clock * 9)) * 2 : 0);
+      const drag = moving && !baked ? Math.sin(clock * 9) * 2 * z : 0;
+      const sway = moving ? 0 : Math.sin(clock * .9 + seed * 7) * 2.2 * z;   // the whole upper body rocks while it stands
+      const parts = [
+        [0, .27, sway * 1.6 + Math.sin(clock * 1.9 + seed * 6) * 3 * z, Math.abs(Math.sin(clock * 1.1 + seed * 4)) * 2.5 * z,
+          Math.sin(clock * 1.3 + seed * 5) * .3 + (Math.sin(clock * 7 + seed) > .93 ? .25 : 0)],
+        [.27, .6, sway + Math.sin(clock * 2.6 + seed * 9) * 2.4 * z - drag, 0, 0],
+        [.6, 1, moving ? drag : Math.sin(clock * 1.4 + seed * 3) * 1.6 * z, 0, 0]
+      ];
+      for (const [from, to, dx, dy, turn] of parts) {
+        const sy = Math.round(ch * from), sh = Math.min(ch - sy, Math.round(ch * to) - sy + 1);
+        const dw = Math.round(cw * z), dh = Math.round(sh * z);
+        if (!turn) {
+          c.drawImage(img, index * cw, frame * ch + sy, cw, sh, Math.round(left + dx), Math.round(top + sy * z + dy), dw, dh);
+          continue;
+        }
+        const neckX = x + dx, neckY = top + (sy + sh) * z;
+        c.save();
+        c.translate(Math.round(neckX), Math.round(neckY + dy));
+        c.rotate(turn);
+        c.drawImage(img, index * cw, frame * ch + sy, cw, sh, Math.round(left - x), -dh, dw, dh);
+        c.restore();
+      }
       return true;
     }
     c.save();
@@ -2702,7 +2730,9 @@ const View = (() => {
     }
     const real = (a,who,moving,lying = 0,key = a) => {
       const [sx,sy] = project(a.x,a.y), facing = afterlifeDirection(key,a.vx ?? 0,a.vy ?? 0);
-      return afterlifeSprite(c,who,sx,sy,bodyHeight,facing,moving,session.clock,lying);
+      const seed = typeof key === "string" ? key.length*.137 : ((a.x*12.9898+a.y*78.233)%1+1)%1;
+      const grab = key === "player" && session.gesture?.until > session.clock && session.gesture.kind !== "groan";
+      return afterlifeSprite(c,who,sx,sy,bodyHeight,facing,moving,session.clock,lying,seed,grab);
     };
     for (const z of world.enemies) if (z.hp > 0 && visible(z)) {
       if (!real(z,characterFor(z,false),Boolean(z.moving))) figure(z,"#595959",1);

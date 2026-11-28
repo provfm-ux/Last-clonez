@@ -2884,7 +2884,9 @@ const View = (() => {
   // Cheap canvas HUD for the death games: decay bar, opening title card and closing result card.
   function afterlifeOverlay(session, width, height) {
     const c = mainCtx, game = Afterlife.games[session.id], left = Afterlife.remaining(session);
-    const barW = Math.min(260,width-48), bx = Math.round((width-barW)/2), by = Math.round(height-28);
+    // Phones: the stick and the Bite/Grab/Groan buttons cover the bottom, so the bar and cards sit under the objective panel.
+    const compact = width < 560;
+    const barW = Math.min(260,width-48), bx = Math.round((width-barW)/2), by = Math.round(compact ? height*.2 : height-28);
     const share = Math.max(0,Math.min(1,left/game.limit)), urgent = !session.result && left <= 10;
     if (urgent) {
       const edge = Math.round(10+(10-left)*2);
@@ -2907,7 +2909,7 @@ const View = (() => {
     const card = (title, line, alpha, tone) => {
       if (alpha <= 0) return;
       c.globalAlpha = Math.min(1,alpha);
-      const cy = Math.round(height*.74);
+      const cy = Math.round(height*(compact ? .31 : .74));
       c.fillStyle = "#050505e0";
       c.fillRect(0,cy-30,width,line ? 58 : 44);
       c.fillStyle = tone;

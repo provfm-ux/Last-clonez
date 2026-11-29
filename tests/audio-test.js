@@ -12,7 +12,7 @@ async function run() {
   const ctx = {
     state:"running", destination:{},
     async decodeAudioData(bytes) { decoded.push(bytes.byteLength); return {recorded:bytes.byteLength}; },
-    createBuffer(channel,length) { const channelData = new Float32Array(length); return {getChannelData:() => channelData}; },
+    createBuffer(channel,length,rate) { const channelData = new Float32Array(length); return {rate,getChannelData:() => channelData}; },
     createBufferSource() {
       const source = {...node(),playbackRate:{value:1},start(when) { this.when = when; sources.push(this); },stop() { this.stopped = true; }};
       return source;
@@ -76,6 +76,24 @@ async function run() {
     assert.equal(samples.at(-1) < .005 && samples.at(-1) > -.005,true,kind);
     sources.at(-1).onended();
   }
+  const takeOf = kind => { const buffer = play(kind); sources.at(-1).onended(); return buffer; };
+  for (const kind of ["stepHard","strike","glassSmash"]) {
+    const seen = new Set();
+    let previous = takeOf(kind);
+    seen.add(previous);
+    for (let index = 0; index < 24; index++) {
+      const next = takeOf(kind);
+      assert.notEqual(next,previous,kind+" never repeats the same take twice in a row");
+      seen.add(next); previous = next;
+    }
+    assert.ok(seen.size >= 3,kind+" rotates through several takes");
+    const [a,b] = [...seen].map(buffer => buffer.getChannelData(0));
+    assert.ok(a.some((value,index) => Math.abs(value-b[index]) > 1e-3),kind+" takes differ");
+  }
+  assert.equal(takeOf("glassSmash").rate,32000,"sharp cues are baked at 32 kHz");
+  assert.equal(takeOf("glassSmash").getChannelData(0).length,Math.ceil(.53*32000));
+  assert.equal(takeOf("tension").rate,16000,"drones stay at 16 kHz");
+  assert.equal(takeOf("tension"),takeOf("tension"),"single-take cues reuse one buffer");
   audio.play(ctx,{kind:"doorSlam",x:1,y:0,delay:.5},{x:0,y:0});
   assert.equal(sources.at(-1).when,.5,"delayed cue starts later");
   sources.at(-1).onended();

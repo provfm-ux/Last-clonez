@@ -2,6 +2,14 @@
 
 const Soundscape = (() => {
   const buffers = new WeakMap(), playing = new WeakMap(), sampleRate = 16000, tau = 2 * Math.PI;
+  // Sharp transients (glass, steps, hits) are baked at a higher rate so their crack and air survive; drones stay at 16 kHz.
+  const crispRate = 32000;
+  const crisp = new Set(["twig","tin","wings","glass","doorOpen","doorClose","windowSlide","glassSmash","pry","hammer",
+    "stepSoft","stepHard","strike","shot","crash","idolClick","doorSlam","tapSocial"]);
+  // Cues heard over and over get several baked takes (same recipe, different noise seed) so repeats stop sounding identical.
+  const takes = {stepSoft:4,stepHard:4,strike:4,shot:3,crash:3,hammer:3,pry:3,glassSmash:3,doorOpen:3,doorClose:3,
+    windowSlide:3,twig:3};
+  const lastTake = new WeakMap();
   const recordings = new WeakMap(), zombieBanks = new WeakMap();
   const maxVoices = 10;
   // Volume groups (audio-design): one 0..1 slider per group, applied squared so the whole slider travel is audible; 0 is silence.
@@ -35,15 +43,18 @@ const Soundscape = (() => {
   const tap = (t,at,decay) => t < at ? 0 : Math.exp(-(t-at)*decay);
   const breath = (t,length,rate) => Math.sin(Math.PI*Math.min(1,t/length)) ** 1.5 * (.69+.31*Math.sin(rate*t)**2);
 
-  function makeBuffer(ctx, kind) {
-    const config = configs[kind], buffer = ctx.createBuffer(1,Math.ceil(config.seconds*sampleRate),sampleRate);
+  function makeBuffer(ctx, kind, take = 0) {
+    const config = configs[kind], rate = crisp.has(kind) ? crispRate : sampleRate;
+    const buffer = ctx.createBuffer(1,Math.ceil(config.seconds*rate),rate);
     const output = buffer.getChannelData(0);
-    const rng = Level.seeded(kind.length * 137 + config.cut);
+    const rng = Level.seeded(kind.length * 137 + config.cut + take * 7919);
+    // The noise smoothing was tuned per 16 kHz sample; rescale it so the colour is the same at any rate.
+    const smooth = a => 1 - (1 - a) ** (sampleRate / rate), grainRate = smooth(.18), bodyRate = smooth(.055);
     let grain = 0, body = 0, previousNoise = 0;
     for (let i = 0; i < output.length; i++) {
-      const t = i/sampleRate, fuzz = 2*rng()-1;
-      grain += (fuzz-grain)*.18;
-      body += (grain-body)*.055;
+      const t = i/rate, fuzz = 2*rng()-1;
+      grain += (fuzz-grain)*grainRate;
+      body += (grain-body)*bodyRate;
       const edge = (fuzz-previousNoise)*.5, texture = grain-body;
       previousNoise = fuzz;
       const voice = .55*tone(63+9*Math.sin(t*4),t) + .16*tone(130+11*Math.cos(t*4),t) + .13*tone(197,t);
@@ -232,9 +243,19 @@ const Soundscape = (() => {
       let library = buffers.get(ctx);
       if (!library) { library = new Map(); buffers.set(ctx,library); }
       const recording = recordings.get(ctx)?.clips.get(cue.kind);
-      if (!recording && !library.has(cue.kind)) library.set(cue.kind,makeBuffer(ctx,cue.kind));
+      const count = recording ? 1 : takes[cue.kind] ?? 1;
+      let last = lastTake.get(ctx);
+      if (!last) { last = new Map(); lastTake.set(ctx,last); }
+      // Pick a different take than last time so back-to-back repeats always change.
+      const previous = last.get(cue.kind) ?? -1;
+      let take = count > 1 ? Math.floor(Math.random()*(count-1)) : 0;
+      if (count > 1 && take >= previous && previous >= 0) take++;
+      last.set(cue.kind,take);
+      const key = cue.kind + ":" + take;
+      if (!recording && !library.has(key)) library.set(key,makeBuffer(ctx,cue.kind,take));
       const step = cue.kind === "stepSoft" || cue.kind === "stepHard";
-      output(ctx,cue,listener,recording ?? library.get(cue.kind),config,step ? .90+Math.random()*.20 : 1);
+      const pitch = step ? .90+Math.random()*.20 : count > 1 ? .96+Math.random()*.08 : 1;
+      output(ctx,cue,listener,recording ?? library.get(key),config,pitch);
     } catch { /* The on-screen cue remains available without audio. */ }
   }
 

@@ -181,6 +181,64 @@ const Soundscape = (() => {
     return buffer;
   }
 
+  // Footsteps by surface: heel then toe, each surface its own texture. Loudness is set by the target peak.
+  const steps = {grass:{seconds:.2,peak:.21}, sand:{seconds:.2,peak:.23}, gravel:{seconds:.24,peak:.38},
+    concrete:{seconds:.16,peak:.42}, wood:{seconds:.22,peak:.44}, water:{seconds:.36,peak:.38}, puddle:{seconds:.3,peak:.4}};
+
+  function makeStep(ctx, surface, take) {
+    const {seconds,peak} = steps[surface], rate = crispRate;
+    const buffer = ctx.createBuffer(1,Math.ceil(seconds*rate),rate), output = buffer.getChannelData(0);
+    const rng = Level.seeded(surface.length*389 + take*7919 + 17);
+    const smooth = a => 1 - (1 - a) ** (sampleRate / rate), grainRate = smooth(.18), bodyRate = smooth(.055);
+    const heel = .008+.006*rng(), toe = heel+.045+.03*rng(), detune = .96+.08*rng();
+    // Water: a few droplets that chirp upward after the foot lands.
+    const drops = Array.from({length:4},() => ({at:heel+.02+.14*rng(), hz:650+900*rng(), level:.25+.3*rng()}));
+    const splash = t => {
+      let sum = 0;
+      for (const drop of drops) if (t >= drop.at) {
+        const since = t-drop.at;
+        sum += drop.level*Math.exp(-since*55)*Math.sin(tau*drop.hz*(since+3*since*since));
+      }
+      return sum;
+    };
+    let grain = 0, body = 0, previousNoise = 0, loudest = 0;
+    for (let i = 0; i < output.length; i++) {
+      const t = i/rate, fuzz = 2*rng()-1;
+      grain += (fuzz-grain)*grainRate;
+      body += (grain-body)*bodyRate;
+      const edge = (fuzz-previousNoise)*.5, texture = grain-body;
+      previousNoise = fuzz;
+      let sample = 0;
+      switch (surface) {
+        case "grass": // blades brushing, a soft muffled thud
+          sample = (.7*texture+.25*grain)*(tap(t,heel,26)+.7*tap(t,toe,30)) + .35*body*tap(t,heel,45); break;
+        case "sand": { // sparse grains crunching
+          const grains = rng() < .08 ? fuzz : 0;
+          sample = (.5*texture+.9*grains)*(tap(t,heel,30)+.7*tap(t,toe,34)) + .3*body*tap(t,heel,50); break;
+        }
+        case "gravel": { // dense bright stones shifting under the sole
+          const stones = rng() < .22 ? 2*edge : 0;
+          sample = (stones+.35*texture)*(tap(t,heel,22)+.8*tap(t,toe,24)) + .25*tone(120,t)*tap(t,heel,60); break;
+        }
+        case "concrete": // sharp heel click, a short scuff
+          sample = (.8*edge+.3*texture)*(tap(t,heel,110)+.7*tap(t,toe,120)) +
+            (.35*tone(150,t)+.3*body)*tap(t,heel,70) + .2*texture*tap(t,toe,40); break;
+        case "wood": // hollow boards: low thump and a short wooden ring
+          sample = (.45*tone(105,t)+.25*tone(187,t)+.4*body)*tap(t,heel,38) +
+            .3*modal(materials.wood,[heel,toe],t,detune) + .3*edge*tap(t,toe,120); break;
+        case "water": // wading: a wash of noise and droplets
+          sample = (.7*texture+.4*edge)*tap(t,heel,14) + .5*grain*tap(t,toe,18) + splash(t); break;
+        case "puddle": // hard ground under a thin layer of water
+          sample = .6*(.8*edge+.3*texture)*tap(t,heel,110) + .4*(.6*texture+.3*edge)*tap(t,heel,22) + .7*splash(t); break;
+      }
+      const fade = Math.max(0,Math.min(1,(seconds-t)*40));
+      output[i] = sample*fade;
+      loudest = Math.max(loudest,Math.abs(output[i]));
+    }
+    if (loudest > 0) for (let i = 0; i < output.length; i++) output[i] *= peak/loudest;
+    return buffer;
+  }
+
   async function decodeRecording(ctx, path) {
     if (path.startsWith("data:audio/")) {
       const bytes = Uint8Array.from(atob(path.split(",",2)[1]), c => c.charCodeAt(0));
@@ -277,9 +335,10 @@ const Soundscape = (() => {
       if (count > 1 && take >= previous && previous >= 0) take++;
       last.set(cue.kind,take);
       const material = materialFor(cue.kind,cue.material);
-      const key = cue.kind + ":" + material + ":" + take;
-      if (!recording && !library.has(key)) library.set(key,makeBuffer(ctx,cue.kind,take,material));
       const step = cue.kind === "stepSoft" || cue.kind === "stepHard";
+      const surface = step && Object.hasOwn(steps,cue.surface ?? "") ? cue.surface : "";
+      const key = surface ? "step:" + surface + ":" + take : cue.kind + ":" + material + ":" + take;
+      if (!recording && !library.has(key)) library.set(key,surface ? makeStep(ctx,surface,take) : makeBuffer(ctx,cue.kind,take,material));
       const pitch = step ? .90+Math.random()*.20 : count > 1 ? .96+Math.random()*.08 : 1;
       output(ctx,cue,listener,recording ?? library.get(key),config,pitch);
     } catch { /* The on-screen cue remains available without audio. */ }

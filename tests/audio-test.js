@@ -104,6 +104,22 @@ async function run() {
       assert.ok(peak > .05 && peak < 1 && Math.abs(samples.at(-1)) < .005,kind+" material take is clean");
     }
   }
+  const stepOn = (surface,kind = "stepHard") => { audio.play(ctx,{kind,x:0,y:0,surface},{x:0,y:0}); const b = sources.at(-1).buffer; sources.at(-1).onended(); return b; };
+  const stepPrints = [];
+  for (const surface of ["grass","sand","gravel","concrete","wood","water","puddle"]) {
+    const takesSeen = new Set();
+    for (let index = 0; index < 12; index++) {
+      const buffer = stepOn(surface,index % 2 ? "stepSoft" : "stepHard"), samples = buffer.getChannelData(0);
+      const peak = samples.reduce((max,value) => Math.max(max,Math.abs(value)),0);
+      assert.ok(peak > .15 && peak < .5 && Math.abs(samples.at(-1)) < .005 && buffer.rate === 32000,surface+" step is clean");
+      takesSeen.add(buffer);
+    }
+    assert.ok(takesSeen.size >= 3,surface+" steps rotate takes");
+    stepPrints.push([...takesSeen][0].getChannelData(0));
+  }
+  for (let a = 0; a < stepPrints.length; a++) for (let b = a+1; b < stepPrints.length; b++)
+    assert.ok(stepPrints[a].length !== stepPrints[b].length || stepPrints[a].some((v,i) => Math.abs(v-stepPrints[b][i]) > 1e-3),"surfaces differ");
+  assert.equal(stepOn("lava").getChannelData(0).length,Math.ceil(.15*32000),"unknown surface keeps the old step");
   assert.equal(struck("crash","jelly").getChannelData(0).length,struck("crash").getChannelData(0).length,"unknown material keeps the plain recipe");
   assert.equal(struck("glassSmash","metal").getChannelData(0).length,Math.ceil(.53*32000),"only impact recipes take a material");
   audio.play(ctx,{kind:"doorSlam",x:1,y:0,delay:.5},{x:0,y:0});

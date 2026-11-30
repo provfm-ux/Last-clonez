@@ -259,6 +259,15 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const slow = stepCount(.35), normal = stepCount(1);
   check("áudio: passos espaçam com movimento lento e param em repouso",
     stepCount(0) === 0 && slow > 0 && slow < normal, slow + "/" + normal);
+  const surfaces = new Set(), s = fresh("training");
+  Object.assign(s.player,findTile(s,t => [0,1,2,3,4,5].every(offset => World.clear(s.world,t.x+.5+.5*offset,t.y+.5-.5*offset))));
+  s.world.enemies = [];
+  for (let i = 0; i < 48; i++) {
+    Sim.tick(s,.033,{x:1,y:0,run:false});
+    for (const cue of s.sounds.splice(0)) if (cue.kind === "stepSoft" || cue.kind === "stepHard") surfaces.add(cue.surface);
+  }
+  check("áudio: cada passo diz em que chão pisa", surfaces.size > 0 &&
+    [...surfaces].every(x => ["grass","sand","gravel","concrete","wood","water","puddle"].includes(x)), [...surfaces].join());
 }
 
 { const s = fresh("training"), p = s.player, wall = findTile(s, t => t.solid === true);

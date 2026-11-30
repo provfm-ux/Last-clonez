@@ -2474,6 +2474,14 @@ const Sim = (() => {
     ["bat","torch","spear","carvedspear","broom","rollingpin"].includes(id) ? "wood" : id === "flintknife" ? "stone" :
     ["harpoon","pipe","axe","knife","machete","shovel","golfclub","foundrymaul","crowbar","hatchet","wrench","fryingpan"].includes(id) ? "metal" : "";
 
+  // Which footstep texture a ground surface plays (sound only, never saved). Hard ground holds puddles in the rain.
+  const stepSurfaces = {grass:"grass",field:"grass",sand:"sand",path:"gravel",rock:"gravel",cave:"gravel",
+    asphalt:"concrete",concrete:"concrete",rail:"concrete",tile:"wood",bridge:"wood",water:"water"};
+  const stepSurface = (s, surface) => {
+    const step = stepSurfaces[surface] ?? "concrete";
+    return step === "concrete" && s.weather === "Rain" ? "puddle" : step;
+  };
+
   const zombieVoices = new WeakMap();
 
   function hearZombie(s, role, zombie) {
@@ -3998,6 +4006,7 @@ const Sim = (() => {
         if (!s.sounds.length) {
           const soft = surface === "grass" || surface === "sand" || surface === "field";
           hear(s,soft ? "stepSoft" : "stepHard",p,s.quiet ? .38 : s.running ? 1.22 : .78);
+          s.sounds.at(-1).surface = stepSurface(s,surface);
         }
       }
       audibleStride.set(p,remaining);

@@ -1407,7 +1407,7 @@ const Sim = (() => {
         const damage = Math.round(crashSpeed * 5);
         car.hp = Math.max(0, car.hp - damage); p.driveSpeed = 0;
         noise(s, p.x, p.y, 14);
-        hear(s,"crash",p);
+        hear(s,"crash",p,1,0,"metal");
         if (damage >= 25 && !(p.fracture > 0) && s.world.rng() < .25) breakLeg(s, "The crash broke your leg.");
         s.effects.push({x: p.x, y: p.y, text: "CRASH −" + damage, color: "#e3a289", life: 1});
         if (car.hp > 0 && car.hp < 45 && !car.warnedSmoke) { car.warnedSmoke = true; notify(s, "The engine is smoking. Repair the vehicle soon.", true); }
@@ -1751,7 +1751,7 @@ const Sim = (() => {
     tool.condition = (tool.condition ?? 100) - rule.wear;
     cage.stage++;
     noise(s, cage.x, cage.y, 9);
-    hear(s, "hammer", cage);
+    hear(s, "hammer", cage, 1, 0, "metal");
     s.effects.push({x:cage.x, y:cage.y, text:cage.stage < rule.stages.length ? "CLANG" : "OPEN", color:"#c9d6ae", life:.8, impact:.3});
     notify(s, stage.done);
     if (cage.stage < rule.stages.length) return true;
@@ -2461,11 +2461,18 @@ const Sim = (() => {
     }
   }
 
-  function hear(s, kind, point, intensity = 1, delay = 0) {
+  function hear(s, kind, point, intensity = 1, delay = 0, material = "") {
     const zombieVoice = kind === "near" || kind === "distant" || kind === "horde";
-    s.sounds.push({kind,x:point.x,y:point.y,muffled:!lineOfSight(s,s.player,point),zombieVoice,intensity,...(delay ? {delay} : {})});
+    s.sounds.push({kind,x:point.x,y:point.y,muffled:!lineOfSight(s,s.player,point),zombieVoice,intensity,
+      ...(delay ? {delay} : {}),...(material ? {material} : {})});
     if (s.sounds.length > 5) s.sounds.shift();
   }
+
+  // What a struck object is made of, for the sound only (never saved).
+  const surfaceOf = o => o.material === "stone" ? "stone" : o.kind === "gate" ? "metal" : "wood";
+  const weaponMaterial = id =>
+    ["bat","torch","spear","carvedspear","broom","rollingpin"].includes(id) ? "wood" : id === "flintknife" ? "stone" :
+    ["harpoon","pipe","axe","knife","machete","shovel","golfclub","foundrymaul","crowbar","hatchet","wrench","fryingpan"].includes(id) ? "metal" : "";
 
   const zombieVoices = new WeakMap();
 
@@ -2935,7 +2942,7 @@ const Sim = (() => {
     o.open = !o.open;
     World.sync(s.world);
     noise(s, o.x, o.y, auto ? 1.2 : 2);
-    hear(s,o.kind === "window" ? "windowSlide" : o.open ? "doorOpen" : "doorClose",o,auto ? .75 : 1);
+    hear(s,o.kind === "window" ? "windowSlide" : o.open ? "doorOpen" : "doorClose",o,auto ? .75 : 1,0,surfaceOf(o));
     return true;
   }
 
@@ -2950,7 +2957,7 @@ const Sim = (() => {
     addXp(s, "crafting", 5);
     World.sync(s.world);
     noise(s, o.x, o.y, 5);
-    hear(s,"hammer",o);
+    hear(s,"hammer",o,1,0,"wood");
     notify(s, "Barricade reinforced. The noise may attract the infected.");
     return true;
   }
@@ -3641,7 +3648,7 @@ const Sim = (() => {
     else if (conditionBefore >= 20 && item.condition < 20) notify(s, "Your " + Data.items[item.id].name + " is nearly worn out. Repair it or switch weapons.", true);
     noise(s, p.x, p.y, w.noise);
     const hit = !w.firearm || s.world.rng() < aimChance(s, z);
-    hear(s,w.firearm ? "shot" : "strike",w.firearm ? p : z);
+    hear(s,w.firearm ? "shot" : "strike",w.firearm ? p : z,1,0,w.firearm ? "" : weaponMaterial(item.id));
     const matchup = Data.combatStyles[w.combat].damage[z.kind] ?? 1;
     const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1)) : 0;
     const counter = hit && (z.exposed ?? 0) > s.elapsed;  // a freshly shaken-off infected takes a counter hit
@@ -4147,7 +4154,7 @@ const Sim = (() => {
             if (o.hp <= 0) {
               Object.assign(o, {boards:0, open:true, hp:0, locked:false, latched:false, broken:true});
               World.sync(s.world);
-              hear(s,o.kind === "window" ? "glassSmash" : "crash",o);
+              hear(s,o.kind === "window" ? "glassSmash" : "crash",o,1,0,surfaceOf(o));
               z.bash = null;
               notify(s, o.name + " gave way.", true);
             }

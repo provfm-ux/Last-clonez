@@ -420,7 +420,8 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   p.bag.push(keyOf(door)); const ok = Sim.contextual(s, door);
   check("chaves: a chave certa destranca e abre", ok !== false && door.locked === false && door.open === true);
   check("áudio: só uma abertura bem-sucedida produz o som de porta", s.sounds.splice(0).map(cue => cue.kind).join() === "doorOpen");
-  check("áudio: fechar a porta tem um som próprio", Sim.door(s,door) && s.sounds.splice(0).map(cue => cue.kind).join() === "doorClose");
+  check("áudio: fechar e reabrir a porta dá o som de madeira", Sim.door(s,door) && Sim.door(s,door) &&
+    s.sounds.splice(0).map(cue => cue.kind + ":" + cue.material).join() === "doorClose:wood,doorOpen:wood");
   const window = s.world.objects.find(o => o.kind === "window" && o.active && !o.open && !o.boards);
   Object.assign(p,{x:window.x,y:window.y});
   check("áudio: partir o vidro produz um som uma única vez",
@@ -1985,6 +1986,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const tool = id => w.player.bag.find(i => i.id === id);
   Sim.dismantleCage(w, cage);
   check("ironworks.barricade passo 1: martelo tira os parafusos e gasta-se", cage.stage === 1 && tool("hammer").condition === 35);
+  check("áudio: martelar a jaula soa a metal", w.sounds.some(cue => cue.kind === "hammer" && cue.material === "metal"));
   Sim.dismantleCage(w, cage);
   check("ironworks.barricade passo 2: pé-de-cabra arranca as chapas", cage.stage === 2 && tool("crowbar").condition === 35);
   const saved = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(w))));

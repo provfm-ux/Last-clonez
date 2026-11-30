@@ -10,6 +10,26 @@ const Soundscape = (() => {
   const takes = {stepSoft:4,stepHard:4,strike:4,shot:3,crash:3,hammer:3,pry:3,glassSmash:3,doorOpen:3,doorClose:3,
     windowSlide:3,twig:3};
   const lastTake = new WeakMap();
+  // Modal impacts: a struck object rings at a few inharmonic resonances [Hz, level, decay per second].
+  // Wood thocks and dies fast, metal clangs and rings, stone is a dull short knock.
+  const materials = {
+    wood:{modes:[[190,1,24],[431,.62,31],[707,.41,42],[1183,.24,58]],ring:0},
+    metal:{modes:[[523,1,5],[1372,.72,6.5],[2251,.5,8],[3483,.34,10],[4912,.2,13]],ring:.55},
+    stone:{modes:[[262,1,42],[613,.48,58],[1489,.27,75]],ring:0}
+  };
+  // When each recipe strikes, and how much of the final sound is the object's own ring.
+  const strikes = {crash:{at:[.02,.041,.112,.201],mix:.55}, hammer:{at:[.012,.145,.331],mix:.55},
+    doorClose:{at:[.048],mix:.5}, doorSlam:{at:[.02],mix:.5}, strike:{at:[.027],mix:.35}};
+  const modal = (material,hits,t,detune) => {
+    let sum = 0;
+    for (let h = 0; h < hits.length; h++) {
+      if (t < hits[h]) break;
+      const since = t-hits[h], level = h ? .7 ** h : 1;
+      for (const [hz,amp,decay] of material.modes) sum += level*amp*Math.exp(-decay*since)*Math.sin(tau*hz*detune*since);
+    }
+    return sum;
+  };
+  const materialFor = (kind,name) => Object.hasOwn(strikes,kind) && Object.hasOwn(materials,name ?? "") ? name : "";
   const recordings = new WeakMap(), zombieBanks = new WeakMap();
   const maxVoices = 10;
   // Volume groups (audio-design): one 0..1 slider per group, applied squared so the whole slider travel is audible; 0 is silence.
@@ -43,9 +63,13 @@ const Soundscape = (() => {
   const tap = (t,at,decay) => t < at ? 0 : Math.exp(-(t-at)*decay);
   const breath = (t,length,rate) => Math.sin(Math.PI*Math.min(1,t/length)) ** 1.5 * (.69+.31*Math.sin(rate*t)**2);
 
-  function makeBuffer(ctx, kind, take = 0) {
+  function makeBuffer(ctx, kind, take = 0, materialName = "") {
+    const material = materials[materialName], impact = material && strikes[kind];
     const config = configs[kind], rate = crisp.has(kind) ? crispRate : sampleRate;
-    const buffer = ctx.createBuffer(1,Math.ceil(config.seconds*rate),rate);
+    // Metal keeps ringing after the recipe ends, so its buffer is longer.
+    const seconds = config.seconds + (material?.ring ?? 0);
+    const detune = 1 + (Level.seeded(take*911+kind.length)()-.5)*.06;
+    const buffer = ctx.createBuffer(1,Math.ceil(seconds*rate),rate);
     const output = buffer.getChannelData(0);
     const rng = Level.seeded(kind.length * 137 + config.cut + take * 7919);
     // The noise smoothing was tuned per 16 kHz sample; rescale it so the colour is the same at any rate.
@@ -150,7 +174,8 @@ const Soundscape = (() => {
         case "alarm":
           sample = .5*(tone(910,t)+.4*tone(1710,t))*Number(t% .46 < .17)*Math.min(1,(config.seconds-t)*12); break;
       }
-      const fade = Math.max(0,Math.min(1,(config.seconds-t)*24));
+      if (impact) sample = sample*(1-impact.mix) + impact.mix*.42*modal(material,impact.at,t,detune);
+      const fade = Math.max(0,Math.min(1,(seconds-t)*24));
       output[i] = sample*fade;
     }
     return buffer;
@@ -251,8 +276,9 @@ const Soundscape = (() => {
       let take = count > 1 ? Math.floor(Math.random()*(count-1)) : 0;
       if (count > 1 && take >= previous && previous >= 0) take++;
       last.set(cue.kind,take);
-      const key = cue.kind + ":" + take;
-      if (!recording && !library.has(key)) library.set(key,makeBuffer(ctx,cue.kind,take));
+      const material = materialFor(cue.kind,cue.material);
+      const key = cue.kind + ":" + material + ":" + take;
+      if (!recording && !library.has(key)) library.set(key,makeBuffer(ctx,cue.kind,take,material));
       const step = cue.kind === "stepSoft" || cue.kind === "stepHard";
       const pitch = step ? .90+Math.random()*.20 : count > 1 ? .96+Math.random()*.08 : 1;
       output(ctx,cue,listener,recording ?? library.get(key),config,pitch);

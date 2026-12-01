@@ -42,6 +42,7 @@ const Soundscape = (() => {
     return {...volumes};
   }
   const zombieGains = {idle:.19,notice:.29,chase:.22,attack:.37,hit:.33,death:.40};
+  const outdoor = .25;
   const configs = {
     distant:{seconds:2.4,gain:.27,cut:560}, near:{seconds:1.28,gain:.34,cut:1800},
     horde:{seconds:3.2,gain:.43,cut:990}, twig:{seconds:.57,gain:.37,cut:2500},
@@ -60,12 +61,13 @@ const Soundscape = (() => {
     tapSocial:{seconds:2.6,gain:.3,cut:3800},
     // Recorded cues made by tools/sounds/generate.js (file:true = no synth fallback; lazy = load on first use, not at start).
     // Loops play on the ambience channel (Soundscape.ambience); flat = heard at the listener (no distance or pan).
+    // Outdoor weather and night sit at a quarter of their first level (playtest: they were too present).
     ...Object.fromEntries([
-      ["rainLight",.35],["rainHeavy",.4],["rainIndoor",.35],["windBreeze",.5],["windGusts",.5],["windStorm",.6],
-      ["night",.35],["fire",.45],["engine",.35,{native:true}],["generatorRun",.3],["drip",.3]
+      ["rainLight",.35*outdoor],["rainHeavy",.4*outdoor],["rainIndoor",.35],["windBreeze",.5*outdoor],["windGusts",.5*outdoor],
+      ["windStorm",.6*outdoor],["night",.35*outdoor],["fire",.45],["engine",.35,{native:true}],["generatorRun",.3],["drip",.3]
     ].map(([id,gain,extra]) => [id,{seconds:0,gain,cut:20000,file:true,lazy:true,loop:true,...extra}])),
     ...Object.fromEntries([
-      ["thunderNear",.5,{flat:true,lazy:true}],["thunderFar",.45,{flat:true,lazy:true}],["molotov",.4],["carStart",.35],["carSkid",.35],
+      ["thunderNear",.5*outdoor,{flat:true,lazy:true}],["thunderFar",.45*outdoor,{flat:true,lazy:true}],["molotov",.4],["carStart",.35],["carSkid",.35],
       ["generatorStart",.3],["generatorStop",.3],["tapRun",.3],["painLight",.3,{flat:true}],["painHard",.3,{flat:true}],
       ["painHeavy",.3,{flat:true}],["bitten",.35,{flat:true}],["grabbed",.3,{flat:true}],["breathless",.22,{flat:true,lazy:true,single:true}],
       ["cough",.28,{flat:true}],["eat",.25,{flat:true}],["drink",.25,{flat:true}],["bandage",.25,{flat:true}],["craft",.25,{flat:true}],

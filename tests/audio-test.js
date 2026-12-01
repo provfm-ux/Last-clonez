@@ -215,6 +215,9 @@ async function generated() {
   const dying = started.at(-1), fade = dying.next.next.gain.events, darken = dying.next.frequency.events;
   assert.ok(fade.some(([name, value]) => name === "exponentialRampToValueAtTime" && value < dying.next.next.gain.value * .1) &&
     darken.some(([name, value]) => name === "exponentialRampToValueAtTime" && value === 900), "a dying infected fades and darkens");
+  ctx.currentTime = 20; audio.ambience(ctx, {rainLight: 1}); await wait(); audio.ambience(ctx, {rainLight: 1});
+  const outdoorLevel = started.filter(source => source.buffer?.duration === 6 && !source.loop).at(-1).next.next.gain.value;
+  assert.ok(Math.abs(outdoorLevel - .35 * .25) < 1e-9, "outdoor rain sits at a quarter of its first level: " + outdoorLevel);
   console.log("Recorded files load lazily, music never stacks, loops crossfade and release, engine follows speed, room reverb by cue, dying voice fades OK");
 }
 

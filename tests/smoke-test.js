@@ -288,6 +288,38 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
 { const s = fresh("training"), p = s.player, x0 = p.x, y0 = p.y;
   const ok = Sim.unstick(s);
   check("preso: 'Free me' em terreno livre afasta ≥ 1 tile", ok && Math.hypot(p.x - x0, p.y - y0) >= 1 && World.clear(s.world, p.x, p.y), ok ? Math.hypot(p.x - x0, p.y - y0).toFixed(2) : "recusado"); }
+{ // áudio.eventos: os eventos do jogo pedem os sons gravados (o sim só põe pedidos na fila, nunca toca som)
+  const s = fresh("survival"), p = s.player, heard = [];
+  s.world.enemies = [];
+  const cues = () => { heard.push(...s.sounds.splice(0).map(c => c.kind)); const all = [...heard]; heard.length = 0; return all; };
+  cues();
+  Object.assign(p, {flash: 0, hp: 100, grabCool: 5}); Sim.hurt(s, {kind: "walker", stats: Data.infected.walker});
+  check("áudio.eventos levar um golpe faz um som de dor", cues().some(k => ["painLight", "painHard", "painHeavy"].includes(k)));
+  const useItem = (id, setup) => { setup(); p.bag.push({id, qty: 1, condition: 100}); Sim.use(s, p.bag.length - 1); return cues(); };
+  check("áudio.eventos comer, beber e pôr ligadura têm som próprio",
+    useItem("food", () => { p.hunger = 40; }).includes("eat") && useItem("water", () => { p.hydration = 40; }).includes("drink") &&
+    useItem("bandage", () => { p.wounds = [{part: "arm", type: "cut", bleed: .2, bandaged: false, clean: false, infection: 0, age: 0}]; }).includes("bandage"));
+  const shoved = {id: "shove-test", kind: "walker", hp: 50, x: p.x + .9, y: p.y, stats: Data.infected.walker, stagger: 0, windup: 0, swing: 0, path: []};
+  s.world.enemies = [shoved]; Object.assign(p, {stamina: 100, cooldown: 0, flash: 0}); Sim.shove(s);
+  check("áudio.eventos empurrar faz o som de esforço", cues().includes("effort"));
+  s.world.enemies = [];
+  Sim.addXp(s, Object.keys(Data.skills)[0], 1e6);
+  check("áudio.eventos subir de nível toca o som de nível", cues().includes("uiLevelUp"));
+  const car = s.world.objects.find(o => o.kind === "car");
+  Object.assign(p, {x: car.x + 1, y: car.y, path: []}); car.fuel = 50; Sim.enterVehicle(s, car);
+  const started = cues().includes("carStart");
+  p.driveSpeed = 5; Sim.brake(s);
+  check("áudio.eventos o carro arranca com som e derrapa numa travagem a fundo", started && cues().includes("carSkid"));
+  Sim.exitVehicle(s, true);
+  Object.assign(p, {sick: 60, sleeping: false, stamina: 100}); s.coughIn = 0;
+  for (let i = 0; i < 3; i++) { Sim.tick(s, .033, idle); cues(); }
+  p.sick = 60; s.coughIn = 0; Sim.tick(s, .033, idle);
+  check("áudio.eventos doente: tosse de vez em quando", cues().includes("cough"));
+  p.sick = 0; const open = findTile(s, t => [0, 1, 2, 3, 4, 5, 6, 7].every(k => World.clear(s.world, t.x + .5 + .5 * k, t.y + .5)));
+  Object.assign(p, open, {stamina: 13, path: []});
+  let breath = false;
+  for (let i = 0; i < 40 && !breath; i++) { Sim.tick(s, .05, {x: 1, y: 0, run: true}); breath = cues().includes("breathless"); }
+  check("áudio.eventos sem fôlego a correr: respiração ofegante", breath); }
 { const s = fresh("survival"), p = s.player, car = s.world.objects.find(o => o.kind === "car");
   Object.assign(p, {x: car.x + 1, y: car.y}); Sim.enterVehicle(s, car);
   const room = findTile(s, t => t.building && t.solid === false);

@@ -36,3 +36,36 @@ As versões OGG/MP3 foram herdadas do conjunto adaptado anteriormente nesta conv
 - `zombie-22.wav` — `3224f8e3e9e446e5e424a9f6ce11ee78784ebd7bdc2db535306b337c973e6e02`
 - `zombie-23.wav` — `d467553c380b0c2fb04cd5e5583ec53d0d3620902cf3b90e6aa64438f3e5e84c`
 - `zombie-24.wav` — `3776a39a471c215f26115290837012084fc07f37e20b4808ce76f5dafe98f2fb`
+
+## Sons gerados (game/audio/)
+- Todos os ficheiros de `game/audio/` são gerados em código por `tools/sounds/generate.js` (síntese, filtros e reverberação
+  calculada), sem gravações externas. São trabalho próprio do projeto, CC0.
+- Exceções dentro desses ficheiros: `horde.mp3`, `grabbed.mp3`, `bitten.mp3` e `cough.mp3` misturam ou cortam vozes do
+  Zombies Sound Pack (artisticdude, OpenGameArt, CC0) descrito acima.
+- Como regenerar: `tools/sounds/README.md`.
+
+## Gravações reais escolhidas na revisão (dezembro de 2026)
+Importadas por `tools/sounds/import.js`, ao mesmo volume do som gerado que substituem.
+
+### OpenGameArt, CC0 (via espelho zuujis-cc0 no GitHub, que só guarda entradas CC0)
+- `rain-light.mp3`: AMB Rain Loop 2 (https://opengameart.org/content/amb-rain-loop-2)
+- `rain-heavy.mp3`: Rain long thunder (https://opengameart.org/content/rain-long-thunder)
+- `rain-indoor.mp3`: Rain on window loop (https://opengameart.org/content/rain-on-window-loop)
+- `night.mp3`: Crickets Ambient Noise, loopable (https://opengameart.org/content/crickets-ambient-noise-loopable)
+- `wind-breeze.mp3`: Mild wind background noise (https://opengameart.org/content/mild-wind-background-noise)
+- `wind-howl.mp3`: 25 sounds from Avalanche minigame, howl (https://opengameart.org/content/25-sounds-from-avalanche-minigame)
+- `fire.mp3` e o fogo do `molotov.mp3`: Fireplace sound loop (https://opengameart.org/content/fireplace-sound-loop)
+- `engine.mp3`, `car-start.mp3`: Car sound effects pack (https://opengameart.org/content/car-sound-effects-pack-low-quality)
+- `generator-run.mp3`, `thunder-near.mp3`, `thunder-far.mp3`: 100 CC0 SFX #2, rubberduck (https://opengameart.org/content/100-cc0-sfx-2)
+- `tap-run.mp3`: General household sound effects (https://opengameart.org/content/general-household-sound-effects)
+- vidro do `molotov.mp3`: Unleeched sound effects pack (https://opengameart.org/content/unleeched-sound-effects-pack)
+- `eat.mp3`: 7 Eating Crunches (https://opengameart.org/content/7-eating-crunches)
+- `bandage.mp3`: 50 RPG sound effects, Kenney (https://opengameart.org/content/50-rpg-sound-effects)
+- `flashlight.mp3`: 10 Clicks and Switches, StarNinjas (https://opengameart.org/content/10-clicks-and-switches)
+- `door-close.mp3`: 4 Door Closes, StarNinjas (https://opengameart.org/content/4-door-closes)
+
+### Gravações do autor do jogo
+Feitas pelo autor do projeto com o gravador do telemóvel (dezembro de 2026), limpas e niveladas:
+`pain-light.mp3`, `pain-heavy.mp3`, `cough.mp3`, `breathless.mp3`, `drink.mp3`, `eat-2.mp3`, `effort.mp3`, `bitten.mp3`
+e as vozes de infetado `lcz_zombie_25` a `lcz_zombie_30` (gemido, bufar, grito, rosnar, gorgolejo, morte; "zombificadas":
+15% mais graves, mais escuras).

@@ -48,7 +48,7 @@ const Sim = (() => {
     const skills = s.player.skills, before = level(s, skill);
     skills[skill] = (skills[skill] ?? 0) + amount;
     const after = level(s, skill);
-    if (after > before) notify(s, Data.skills[skill].name + " reached level " + after + ".");
+    if (after > before) { notify(s, Data.skills[skill].name + " reached level " + after + "."); hear(s,"uiLevelUp",s.player); }
   }
   const windupTime = .5, bruteWindup = .18;
   const legacyWoundParts = new Map([["Braço", "arm"], ["Perna", "leg"]]);
@@ -1110,6 +1110,8 @@ const Sim = (() => {
     const name = itemName(s, item.id);
     item.qty--;
     if (!item.qty) p.bag.splice(index, 1);
+    const used = data.use === "food" ? data.nutrition ? "eat" : "drink" : data.use === "water" ? "drink" : data.use === "bandage" ? "bandage" : null;
+    if (used) hear(s, used, p);
     notify(s, name + " used.");
     return true;
   }
@@ -1158,12 +1160,14 @@ const Sim = (() => {
     if (p.lightUid === item.uid) {
       p.lightUid = null;
       notify(s, "Flashlight off.");
+      hear(s,"flashlight",p);
       return true;
     }
     if (!(item.charge > 0) && !replaceBattery(s, item)) return false;
     p.lightUid = item.uid;
     s.exploredAt = 0;
     notify(s, "Flashlight on.");
+    hear(s,"flashlight",p);
     return true;
   }
 
@@ -1217,6 +1221,7 @@ const Sim = (() => {
     addXp(s, "crafting", 4);
     recordDaily(s,"crafted");
     notify(s, recipe.repair || recipe.mend ? Data.items[repairItem.id].name + " repaired." : recipe.name + " completed.");
+    hear(s,"craft",s.player);
     return true;
   }
 
@@ -1285,6 +1290,7 @@ const Sim = (() => {
     }
     World.sync(s.world);
     notify(s, "Steer with the stick or tap an outdoor destination. Use Brake to stop.");
+    hear(s,"carStart",car);
     return true;
   }
 
@@ -1352,6 +1358,7 @@ const Sim = (() => {
 
   function brake(s) {
     if (!s.player.vehicle) return false;
+    if (s.player.driveSpeed > 3) hear(s,"carSkid",s.player);
     s.player.path = []; s.player.driveSpeed = 0; s.dash = false;
     s.player.velocityX = 0; s.player.velocityY = 0;
     return true;
@@ -1359,13 +1366,15 @@ const Sim = (() => {
 
   // Touch driving uses pedals: the stick only steers, Gas accelerates, Brake slows down and, held at a standstill,
   // reverses. Keyboard and tap-to-drive keep the old controls (input.pedals is unset). Not saved: brake hold time.
-  const brakeHeld = new WeakMap();
+  const brakeHeld = new WeakMap(), skidding = new WeakSet();
   function updateVehicle(s, dt, input) {
     const p = s.player, car = vehicle(s);
     if (!car || car.hp <= 0) { exitVehicle(s, true); return; }
     const pedals = Boolean(input.pedals), steer = Boolean(input.x || input.y);
     const before = brakeHeld.get(s) ?? 0;   // keeps counting once reversing, so the car does not stop again at speed
     const held = pedals && input.brake && (p.driveSpeed < .3 || before > .6) ? before + dt : 0;
+    if (pedals && input.brake && p.driveSpeed > 3 && !skidding.has(s)) { skidding.add(s); hear(s,"carSkid",p); }
+    if (p.driveSpeed < 1) skidding.delete(s);
     brakeHeld.set(s, held);
     const reverse = held > .6;
     const manual = steer || pedals && (input.throttle || reverse);
@@ -1931,6 +1940,7 @@ const Sim = (() => {
     }
     if (david.guard) { notify(s, Data.campaignText.violinGuarded, true); return true; }
     david.lured = Data.fatHill.lureSeconds; david.docile = false;
+    hear(s, "violin", s.player);
     hear(s, "near", david);
     notify(s, Data.campaignText.violinPlayed, true);
     return true;
@@ -2138,6 +2148,7 @@ const Sim = (() => {
     remove(p.bag, "molotov", 1);
     (s.fires ??= []).push({x, y, until: s.elapsed + R.seconds});
     s.effects.push({x, y, text:"FIRE", color:"#ef9a3a", life:1.2, impact:.3});
+    hear(s, "molotov", {x, y});
     noise(s, x, y, R.noise);
     notify(s, "The bottle bursts into flames.", true);
     return true;
@@ -2592,6 +2603,7 @@ const Sim = (() => {
     const pending = s.atmosphere.pending;
     const route = Atmosphere.arrivals[s.world.region][pending.route];
     hear(s,"horde",Atmosphere.marker(...route.entry));
+    hear(s,"danger",s.player);
     notify(s,"Shuffling steps from " + route.name + ". A horde is approaching.",true);
   }
 
@@ -3095,6 +3107,7 @@ const Sim = (() => {
       p.hydration = Math.min(100, p.hydration + 45);
     }
     if (!mains) tap.reserve--;
+    hear(s, "tapRun", tap);
     notify(s, fill ? "Filled one bottle with clean water." : "Drank from the tap.");
     return true;
   }
@@ -3110,6 +3123,7 @@ const Sim = (() => {
     } else {
       if (!gen.fuel) { notify(s, "The generator needs fuel.", true); return false; }
       gen.running = !gen.running;
+      hear(s, gen.running ? "generatorStart" : "generatorStop", gen);
       if (gen.running) {
         noise(s, gen.x, gen.y, 15);
         gen.nextNoise = s.minutes + config.noiseInterval;
@@ -3668,6 +3682,7 @@ const Sim = (() => {
     if (p.vehicle || p.cooldown > 0 || !inAttackRange(s, z, w.range)) return false;
     const problem = weaponProblem(s, item);
     if (problem) {
+      if (problem === "No ammo") hear(s, "dryFire", p);
       notify(s, problem + (item.condition <= 0 ? ". Equip another weapon or repair it." : "."), true);
       if (s.target === z) endPursuit(s);
       return false;
@@ -3753,6 +3768,7 @@ const Sim = (() => {
     const push = brute ? .18 : .6;
     if (World.clear(s.world, near.x + dx * push, near.y + dy * push)) { near.x += dx * push; near.y += dy * push; }
     s.effects.push({x: near.x, y: near.y, text: brute ? "BRACED" : "SHOVED", color: "#c9d6ae", life: .65});
+    hear(s, "effort", p);
     if (p.grabbed > 0) releaseGrab(s, true, "You shove it off and break free. Hit it now!");
     noise(s, p.x, p.y, 3);
     return true;
@@ -3793,6 +3809,7 @@ const Sim = (() => {
     s.grab = {id: z.id, t: 0};
     p.resting = false; p.path = [];
     s.effects.push({x: p.x, y: p.y, text: "GRABBED", color: "#e3a289", life: 1, impact: .4});
+    hear(s, "grabbed", p);
     notify(s, "An infected grabs you! Shove it, hit it or pull away before it bites.", true);
     return true;
   }
@@ -3815,6 +3832,7 @@ const Sim = (() => {
     if (p.wounds.length < 6) p.wounds.push({part: "arm", type: infected ? "bite" : "cut", bleed: .2, bandaged: false, clean: false, infection: 0, age: 0});
     if (!p.hp) s.deathCause = "a " + z.stats.name.toLowerCase() + "'s bite";
     s.effects.push({x: p.x, y: p.y, text: "BITTEN −" + Math.round(amount), color: "#e07a6a", life: 1.1, impact: .7});
+    hear(s, "bitten", p);
     hearZombie(s, "attack", z);
     s.grab = null; p.grabbed = 0; p.grabCool = G.cool;
     notify(s, infected ? "It bites down. The wound looks bad: clean and bandage it." : "It sinks its teeth in, but only tears your sleeve and skin.", true);
@@ -3853,6 +3871,7 @@ const Sim = (() => {
     const absorbed = guard > 0 && s.world.rng() < guard * .9;
     const pack = s.world.enemies.filter(e => e.hp > 0 && !e.dormant && distance(e, p) < 1.5).length;   // surrounded: less time to recover
     p.hp = Math.max(0, p.hp - amount); p.flash = pack >= 2 ? Data.grab.packFlash : .75; p.resting = false;
+    hear(s, amount < 8 ? "painLight" : amount < 18 ? "painHard" : "painHeavy", p);
     if (!p.hp) s.deathCause = "a " + z.stats.name.toLowerCase();
     if (absorbed) notify(s, "Your clothing absorbs the worst of it.", true);
     else {
@@ -4045,7 +4064,9 @@ const Sim = (() => {
     }
     const fit = (1 + level(s, "fitness") * .05) * trait(s,"fitness");
     if (s.running && p.moving) {
+      const winded = p.stamina >= 12;
       p.stamina = Math.max(0, p.stamina - 13 * dt * staminaCost(s) / (Data.roles[s.role].fitness * fit * (1 + level(s,"running") * .035)));
+      if (winded && p.stamina < 12) hear(s, "breathless", p);
       p.staminaDelay = .4;
       addXp(s, "fitness", dt * .5);
       addXp(s,"running",travelled * .15);
@@ -4454,6 +4475,8 @@ const Sim = (() => {
     if (before < 20 && p.sick >= 20) notify(s, near >= 2 ? "The smell of the dead is making you queasy. Move away from the bodies." : "You are catching a chill. Dry off and warm up.", true);
     if (p.sick >= 40) p.fatigue = clamp(p.fatigue + dt * .02 * (p.sick / 100), 0, 100);
     if (p.sick > 70) { p.hp -= dt * .03 * (p.sick - 70) / 30; s.harm = "illness"; }
+    s.coughIn = (s.coughIn ?? 20) - dt;
+    if (s.coughIn <= 0) { s.coughIn = 25 + 30 * (1 - p.sick / 100); if (p.sick >= 30 && !p.sleeping) hear(s, "cough", p); }
   }
 
   // Nearest standable point around (x, y). `accept` can add terrain rules (e.g. drivable).

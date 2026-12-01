@@ -353,6 +353,22 @@ const scenarios = {
     return {pass: r.controls <= 9 && r.focused === "story-btn" && /^Story campaign/.test(r.first) && mode === "campaign",
       notes: r.controls + " controls visible on the title screen, focus on: " + r.focused + ", start buttons: " + r.first + ", Story campaign starts: " + mode};
   },
+  async "new-run-with-save"(page) { // with a saved game, New game works without browser confirm() (embedded pages refuse it)
+    await page.evaluate(helpers);
+    await page.click("#story-btn");
+    await page.waitForFunction(() => window.__state?.mode === "play");
+    await page.waitForFunction(() => /SAVED/.test(document.body.innerText)).catch(() => {});
+    await page.reload(); await page.waitForFunction(() => typeof Sim !== "undefined" && !document.getElementById("continue-btn").hidden);
+    await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...rest) => { window.__state = s; return tick(s, ...rest); }; window.__state = null;
+      window.confirm = () => false; });   // what an embedded page does
+    const seed = () => page.evaluate(() => window.__state?.seed ?? null);
+    await page.click("#recommended-btn"); await page.waitForTimeout(400);
+    const once = await page.evaluate(() => ({started: window.__state?.mode === "play", warn: document.getElementById("new-game-label").textContent}));
+    await page.click("#recommended-btn");
+    const twice = await page.waitForFunction(() => window.__state?.mode === "play", null, {timeout: 5000}).then(() => true, () => false);
+    return {pass: !once.started && /Tap again/.test(once.warn) && twice,
+      notes: "one tap started a game: " + once.started + " (" + once.warn + "), second tap started: " + twice};
+  },
   async "menu-continue"(page) { // with a saved game: Continue is primary and the new-game buttons sit apart (game-ui-ux)
     await page.evaluate(helpers);
     await page.evaluate(() => { window.confirm = () => true; });

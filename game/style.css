@@ -803,3 +803,5 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .radio-needs th { text-align:left; font:650 11px var(--sans); color:#c5d1bc; padding:4px 6px; border-bottom:1px solid #4a5740; }
 .radio-needs td { padding:5px 6px; border-bottom:1px solid #2e372c; vertical-align:top; }
 .radio-needs td.num { text-align:right; font-variant-numeric:tabular-nums; }
+
+.setup-divider.warn { color:#e3a289; font-weight:600; }

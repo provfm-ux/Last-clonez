@@ -301,9 +301,23 @@
     if (afterlife) Afterlife.action(afterlife,kind);
   }
 
+  // Replacing a saved run takes a second tap within a few seconds. No browser confirm(): embedded pages (and some
+  // app views) answer it with "no" without showing it, which made New game do nothing.
+  let newRunArmedUntil = 0, newRunLabelTimer = null;
   function confirmNewRun() {
-    return $("continue-btn").hidden ||
-      window.confirm("Start a new run and replace the current save? Export it first if you want to keep it.");
+    if ($("continue-btn").hidden) return true;
+    const label = $("new-game-label");
+    if (performance.now() < newRunArmedUntil) {
+      newRunArmedUntil = 0; clearTimeout(newRunLabelTimer);
+      label.textContent = "Start a new game"; label.classList.remove("warn");
+      return true;
+    }
+    newRunArmedUntil = performance.now() + 6000;
+    label.textContent = "Tap again to replace your saved run. Export it first if you want to keep it.";
+    label.classList.add("warn");
+    clearTimeout(newRunLabelTimer);
+    newRunLabelTimer = setTimeout(() => { label.textContent = "Start a new game"; label.classList.remove("warn"); }, 6000);
+    return false;
   }
 
   function start(longHaul = false) {
@@ -431,7 +445,15 @@
     if (event.target.dataset.run === "true") {
       settings.pressure = form.get("pressure");
       if (!Sim.setDifficulty(state, settings)) {
-        if (!window.confirm("Increase damage, needs drain, and horde pressure for this run?")) return;
+        // A second tap confirms (no browser confirm(): embedded pages answer it with "no").
+        const button = event.target;
+        if (button.dataset.armed !== "yes") {
+          button.dataset.armed = "yes"; button.dataset.label ??= button.textContent;
+          button.textContent = "Tap again: more damage, faster needs and more hordes for this run";
+          setTimeout(() => { button.dataset.armed = ""; button.textContent = button.dataset.label; }, 6000);
+          return;
+        }
+        button.dataset.armed = "";
         if (!Sim.setDifficulty(state, settings, true)) return;
       }
       close();

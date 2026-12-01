@@ -63,11 +63,11 @@ const Soundscape = (() => {
     // Loops play on the ambience channel (Soundscape.ambience); flat = heard at the listener (no distance or pan).
     // Outdoor weather and night sit at a quarter of their first level (playtest: they were too present).
     ...Object.fromEntries([
-      ["rainLight",.35*outdoor],["rainHeavy",.4*outdoor],["rainIndoor",.35],["windBreeze",.5*outdoor],["windGusts",.5*outdoor],
-      ["windStorm",.6*outdoor],["night",.35*outdoor],["fire",.45],["engine",.35,{native:true}],["generatorRun",.3],["drip",.3]
+      ["rainLight",.35*outdoor],["rainHeavy",.4*outdoor],["rainIndoor",.35],["windBreeze",.5*outdoor],["night",.35*outdoor],["fire",.45],["engine",.35,{native:true}],["generatorRun",.3],["drip",.3]
     ].map(([id,gain,extra]) => [id,{seconds:0,gain,cut:20000,file:true,lazy:true,loop:true,...extra}])),
     ...Object.fromEntries([
-      ["thunderNear",.5*outdoor,{flat:true,lazy:true}],["thunderFar",.45*outdoor,{flat:true,lazy:true}],["molotov",.4],["carStart",.35],["carSkid",.35],
+      ["thunderNear",.5*outdoor,{flat:true,lazy:true}],["thunderFar",.45*outdoor,{flat:true,lazy:true}],["windHowl",.6*outdoor,{flat:true,lazy:true}],
+      ["effort",.28,{flat:true}],["molotov",.4],["carStart",.35],["carSkid",.35],
       ["generatorStart",.3],["generatorStop",.3],["tapRun",.3],["painLight",.3,{flat:true}],["painHard",.3,{flat:true}],
       ["painHeavy",.3,{flat:true}],["bitten",.35,{flat:true}],["grabbed",.3,{flat:true}],["breathless",.22,{flat:true,lazy:true,single:true}],
       ["cough",.28,{flat:true}],["eat",.25,{flat:true}],["drink",.25,{flat:true}],["bandage",.25,{flat:true}],["craft",.25,{flat:true}],
@@ -293,7 +293,12 @@ const Soundscape = (() => {
   function load(ctx, id) {
     const library = recordingsFor(ctx);
     if (!library.loading.has(id)) library.loading.set(id,(async () => {
-      try { const clip = await decodeRecording(ctx,Recordings[id]); library.clips.set(id,clip); return clip; }
+      try {
+        const files = [].concat(Recordings[id]), clips = (await Promise.all(files.map(file => decodeRecording(ctx,file).catch(() => null)))).filter(Boolean);
+        if (!clips.length) return null;
+        const clip = Array.isArray(Recordings[id]) ? clips : clips[0];
+        library.clips.set(id,clip); return clip;
+      }
       catch { return null; }
     })());
     return library.loading.get(id);
@@ -372,7 +377,9 @@ const Soundscape = (() => {
     try {
       let library = buffers.get(ctx);
       if (!library) { library = new Map(); buffers.set(ctx,library); }
-      const recording = recordings.get(ctx)?.clips.get(cue.kind);
+      const stored = recordings.get(ctx)?.clips.get(cue.kind);
+      // A cue with several recordings plays a different one each time it can.
+      const recording = Array.isArray(stored) ? pickRecording(ctx,cue.kind,stored) : stored;
       const count = recording ? 1 : takes[cue.kind] ?? 1;
       let last = lastTake.get(ctx);
       if (!last) { last = new Map(); lastTake.set(ctx,last); }
@@ -389,6 +396,15 @@ const Soundscape = (() => {
       const pitch = step ? .90+Math.random()*.20 : count > 1 ? .96+Math.random()*.08 : 1;
       output(ctx,cue,listener,recording ?? library.get(key),config,pitch);
     } catch { /* The on-screen cue remains available without audio. */ }
+  }
+
+  const lastRecording = new WeakMap();
+  function pickRecording(ctx, kind, clips) {
+    let last = lastRecording.get(ctx);
+    if (!last) { last = new Map(); lastRecording.set(ctx,last); }
+    const options = clips.filter(clip => clip !== last.get(kind)), clip = (options.length ? options : clips)[Math.floor(Math.random()*(options.length || clips.length))];
+    last.set(kind,clip);
+    return clip;
   }
 
   function output(ctx,cue,listener,buffer,config,pitch = 1,zombie = false,shape = null) {

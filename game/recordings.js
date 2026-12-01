@@ -7,8 +7,6 @@ const Recordings = Object.freeze({
   rainHeavy:"audio/rain-heavy.mp3",
   rainIndoor:"audio/rain-indoor.mp3",
   windBreeze:"audio/wind-breeze.mp3",
-  windGusts:"audio/wind-gusts.mp3",
-  windStorm:"audio/wind-storm.mp3",
   night:"audio/night.mp3",
   fire:"audio/fire.mp3",
   engine:"audio/engine.mp3",
@@ -29,7 +27,7 @@ const Recordings = Object.freeze({
   grabbed:"audio/grabbed.mp3",
   breathless:"audio/breathless.mp3",
   cough:"audio/cough.mp3",
-  eat:"audio/eat.mp3",
+  eat:["audio/eat.mp3","audio/eat-2.mp3"],
   drink:"audio/drink.mp3",
   bandage:"audio/bandage.mp3",
   craft:"audio/craft.mp3",
@@ -47,7 +45,11 @@ const Recordings = Object.freeze({
   nightTheme:"audio/night-theme.mp3",
   danger:"audio/danger.mp3",
   violin:"audio/violin.mp3",
-  horde:"audio/horde.mp3"
+  horde:"audio/horde.mp3",
+  // Real recordings chosen in the listening review (OpenGameArt CC0 and the author's own takes): docs/ORIGEM_LICENCA.md.
+  windHowl:"audio/wind-howl.mp3",
+  effort:"audio/effort.mp3",
+  doorClose:"audio/door-close.mp3"
 });
 
 // The standalone build fills this with the embedded zombie event catalogue.

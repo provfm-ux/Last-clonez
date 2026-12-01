@@ -299,6 +299,10 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("áudio.eventos comer, beber e pôr ligadura têm som próprio",
     useItem("food", () => { p.hunger = 40; }).includes("eat") && useItem("water", () => { p.hydration = 40; }).includes("drink") &&
     useItem("bandage", () => { p.wounds = [{part: "arm", type: "cut", bleed: .2, bandaged: false, clean: false, infection: 0, age: 0}]; }).includes("bandage"));
+  const shoved = {id: "shove-test", kind: "walker", hp: 50, x: p.x + .9, y: p.y, stats: Data.infected.walker, stagger: 0, windup: 0, swing: 0, path: []};
+  s.world.enemies = [shoved]; Object.assign(p, {stamina: 100, cooldown: 0, flash: 0}); Sim.shove(s);
+  check("áudio.eventos empurrar faz o som de esforço", cues().includes("effort"));
+  s.world.enemies = [];
   Sim.addXp(s, Object.keys(Data.skills)[0], 1e6);
   check("áudio.eventos subir de nível toca o som de nível", cues().includes("uiLevelUp"));
   const car = s.world.objects.find(o => o.kind === "car");

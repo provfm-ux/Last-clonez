@@ -1,4 +1,4 @@
-# Generated sounds (game/audio/)
+# Sounds in game/audio/
 
 Every file in `game/audio/` is made in code by `generate.js`: no recordings or outside sound packs. They are our own
 work, released as CC0 like the rest of the generated audio. The versions are the ones approved in the listening review
@@ -32,3 +32,13 @@ for f in $out/wav/*.wav; do n=$(basename $f .wav)
 - Room reverb: `Soundscape.setRoom` picks small room, house, cinema hall, cave or outdoors from where the player stands;
   shots, doors, impacts and (at half) footsteps send to it.
 - The infected death voices (CC0 recordings) fade and darken over their length at run time.
+
+## Real recordings (listening rounds 7 and 8)
+
+Some cues now use real recordings instead of the generated ones: CC0 recordings from OpenGameArt and the author's own
+takes. `import.js` cuts them, sets each to the loudness of the generated file it replaces and writes them to
+`game/audio/` (and the user's zombie takes to `game/assets/audio/zombies/lcz_zombie_25` to `30`, added to
+`catalogo/eventos.json`). Sources and credits: `docs/ORIGEM_LICENCA.md`. A cue may list several files in
+`recordings.js` (eating has two); the game plays a different one each time it can.
+
+    node tools/sounds/import.js <OpenGameArt downloads> <cleaned user takes> <previous game/audio mp3 copies>

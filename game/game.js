@@ -616,7 +616,7 @@
 
   // Ambience, room reverb and the moments the interface marks with a sound. Runs every frame; sound is optional.
   const smallRooms = new Set(["Bathroom", "Toilets", "Storage", "Ticket booth", "Projection booth", "Closet", "Pantry"]);
-  let nextThunder = 0, nightThemeDay = -1, goalsDone = null, lastInput = -1e9, lastNotice = null;
+  let nextThunder = 0, nextHowl = 0, nightThemeDay = -1, goalsDone = null, lastInput = -1e9, lastNotice = null;
   // Buttons inside panels click (main buttons confirm); a refusal right after your own tap or key press sounds an error.
   document.addEventListener("click", event => {
     lastInput = performance.now();
@@ -637,9 +637,10 @@
     const clock = state.minutes % 1440, night = clock < 390 || clock >= 1200, levels = {};
     if (!below) {
       const wind = inside ? .3 : 1;
-      if (heavy) { levels.rainHeavy = inside ? 0 : 1; levels.windStorm = wind; }
-      else if (raining) { levels.rainLight = inside ? 0 : 1; levels.windGusts = .7 * wind; }
-      else levels.windBreeze = .8 * wind;
+      // One real wind recording at three strengths; storms add howling gusts now and then.
+      levels.windBreeze = (heavy ? 1 : raining ? .9 : .8) * wind;
+      if (heavy) levels.rainHeavy = inside ? 0 : 1;
+      else if (raining) levels.rainLight = inside ? 0 : 1;
       if (raining && inside) { levels.rainIndoor = heavy ? 1 : .7; levels.drip = .5; }
       if (night && !raining) levels.night = inside ? .3 : 1;
     } else levels.drip = .5;
@@ -650,6 +651,10 @@
     if (p.vehicle) levels.engine = {level: .9, rate: .8 + Math.min(1.4, (p.driveSpeed ?? 0) / 6.2 * 1.4)};
     Soundscape.ambience(audio, levels);
     const now = state.elapsed;
+    if (raining && !below && now >= nextHowl) {
+      if (nextHowl) Soundscape.play(audio, {kind: "windHowl", x: p.x, y: p.y, muffled: inside}, p);
+      nextHowl = now + (heavy ? 18 : 45) + Math.random() * 30;
+    }
     if (heavy && !below && now >= nextThunder) {
       if (nextThunder) Soundscape.play(audio, {kind: Math.random() < .3 ? "thunderNear" : "thunderFar", x: p.x, y: p.y, muffled: inside}, p);
       nextThunder = now + 35 + Math.random() * 45;

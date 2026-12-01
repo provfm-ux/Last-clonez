@@ -171,13 +171,16 @@ async function generated() {
     createGain: node, createBiquadFilter: node, createStereoPanner: node,
     createConvolver() { const c = node(); c.convolver = true; return c; }
   };
-  const files = {rainLight: "audio/rain-light.mp3", tension: "audio/tension.mp3", painLight: "audio/pain-light.mp3", engine: "audio/engine.mp3"};
+  const files = {rainLight: "audio/rain-light.mp3", tension: "audio/tension.mp3", painLight: "audio/pain-light.mp3", engine: "audio/engine.mp3",
+    eat: ["audio/eat.mp3", "audio/eat-22.mp3"]};
   const sandbox = vm.createContext({Recordings: files, Level: {seeded: seed => () => (seed = seed * 16807 % 2147483647) / 2147483647}, atob, performance,
     async fetch(url) { fetched.push(url); if (url.endsWith("eventos.json")) return {ok: true, async json() { return {events: {"zombie.common.death": {files_ogg: ["z/death_1.ogg"], files_mp3: ["z/death_1.mp3"]}}}; }};
-      return {ok: true, async arrayBuffer() { return new ArrayBuffer(url.includes("rain") || url.includes("engine") ? 6 : url.includes("tension") ? 30 : 1); }}; }});
+      return {ok: true, async arrayBuffer() { return new ArrayBuffer(url.includes("rain") || url.includes("engine") ? 6 : url.includes("tension") ? 30 : url.includes("eat-22") ? 2 : 1); }}; }});
   const audio = vm.runInContext(fs.readFileSync(path.join(__dirname, "../game/soundscape.js"), "utf8") + "\nSoundscape", sandbox);
   await audio.preload(ctx);
-  assert.deepEqual(fetched.filter(url => url.startsWith("audio/")), ["audio/pain-light.mp3"], "only short one-shots load at start");
+  assert.deepEqual(fetched.filter(url => url.startsWith("audio/")).sort(), ["audio/eat-22.mp3", "audio/eat.mp3", "audio/pain-light.mp3"], "only short one-shots load at start");
+  const eaten = []; for (let i = 0; i < 6; i++) { audio.play(ctx, {kind: "eat", x: 0, y: 0}, {x: 0, y: 0}); eaten.push(started.at(-1).buffer.duration); started.at(-1).onended?.(); }
+  assert.ok(eaten.every((d, i) => i === 0 || d !== eaten[i - 1]), "a cue with two recordings alternates between them: " + eaten.join(","));
   const wait = () => new Promise(done => setTimeout(done, 5));
   audio.play(ctx, {kind: "tension", x: 0, y: 0}, {x: 0, y: 0}); await wait(); await wait();
   assert.ok(fetched.includes("audio/tension.mp3"), "music loads on first use");
@@ -226,7 +229,7 @@ function catalogue() {
   const manifest = fs.readFileSync(path.join(__dirname, "../game/recordings.js"), "utf8");
   const recordings = vm.runInNewContext(manifest + "\nRecordings");
   const cues = vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../game/soundscape.js"), "utf8") + "\nSoundscape.cues()", {Recordings: recordings, Level: {}, performance});
-  for (const [id, file] of Object.entries(recordings)) {
+  for (const [id, files] of Object.entries(recordings)) for (const file of [].concat(files)) {
     assert.match(file, /^audio\/[a-z0-9-]+\.mp3$/, id);
     assert.ok(fs.existsSync(path.join(__dirname, "../game", file)), file + " exists");
     assert.ok(cues.includes(id), id + " has a cue in soundscape.js");

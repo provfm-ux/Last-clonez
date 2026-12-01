@@ -3768,6 +3768,7 @@ const Sim = (() => {
     const push = brute ? .18 : .6;
     if (World.clear(s.world, near.x + dx * push, near.y + dy * push)) { near.x += dx * push; near.y += dy * push; }
     s.effects.push({x: near.x, y: near.y, text: brute ? "BRACED" : "SHOVED", color: "#c9d6ae", life: .65});
+    hear(s, "effort", p);
     if (p.grabbed > 0) releaseGrab(s, true, "You shove it off and break free. Hit it now!");
     noise(s, p.x, p.y, 3);
     return true;

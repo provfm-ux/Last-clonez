@@ -7,6 +7,7 @@ const path = require("node:path");
 
 async function run() {
   const sources = [], fetched = [], decoded = [];
+  const clock = {t: 0, now() { return this.t; }};   // test time: voices of one kind are spaced out
   const events = JSON.parse(fs.readFileSync(path.join(__dirname,"../game/catalogo/eventos.json"),"utf8")).events;
   const node = () => ({connect(next) { this.next = next; return next; }, frequency:{value:0}, gain:{value:0}, pan:{value:0}});
   const ctx = {
@@ -21,7 +22,7 @@ async function run() {
   };
   const sandbox = vm.createContext({
     Recordings:{near:"audio/near.wav",tin:"audio/missing.wav",glass:"data:audio/wav;base64,AQID"},
-    Level:{seeded:seed => () => (seed = seed*16807%2147483647)/2147483647}, atob, performance,
+    Level:{seeded:seed => () => (seed = seed*16807%2147483647)/2147483647}, atob, performance:clock,
     async fetch(url) {
       fetched.push(url);
       if (url.endsWith("eventos.json")) return {ok:true,async json() { return {events}; }};
@@ -45,9 +46,9 @@ async function run() {
   assert.equal(typeof play("wings").getChannelData,"function");
   audio.stop(ctx);
   assert.ok(sources.every(source => source.stopped));
-  const zombie = (role,options) => audio.play(ctx,{
+  const zombie = (role,options,advance = 5000) => { clock.t += advance; return audio.play(ctx,{
     kind:"zombie.common."+role,entity:"town:1",x:3,y:0,muffled:true,...options
-  },{x:0,y:0});
+  },{x:0,y:0}); };
   for (const role of ["idle","notice","chase","attack","hit","death"]) {
     await zombie(role);
     const clip = sources.at(-1);
@@ -142,18 +143,25 @@ async function run() {
   const first = sources.at(-1).buffer;
   await zombie("idle");
   assert.notEqual(sources.at(-1).buffer,first);
+  audio.stop(ctx);
   const beforeRange = sources.length;
   await zombie("attack",{x:21});
   assert.equal(sources.length,beforeRange);
   for (let index = 0; index < 10; index++) await zombie("idle");
-  assert.equal(sources.length,beforeRange+5);
+  assert.equal(sources.length,beforeRange+2,"at most two background groans at once");
   for (let index = 0; index < 5; index++) await zombie("attack");
-  assert.equal(sources.length,beforeRange+8);
+  assert.equal(sources.length,beforeRange+3,"at most three infected voices at once");
+  audio.stop(ctx);
+  await zombie("idle"); const spacedFrom = sources.length; sources.at(-1).onended();
+  await zombie("idle",{},500);
+  assert.equal(sources.length,spacedFrom,"the same kind of groan waits 2.5 s");
+  await zombie("idle",{},2500);
+  assert.equal(sources.length,spacedFrom+1);
   audio.stop(ctx);
   const pending = zombie("hit");
   audio.stop(ctx);
   await pending;
-  assert.equal(sources.length,beforeRange+8);
+  assert.equal(sources.length,spacedFrom+1);
   console.log("Recorded cues, offline decoding, codec fallback, event mapping, distance mix, generated effects, voice limits and mute OK");
 }
 
@@ -179,6 +187,9 @@ async function generated() {
   const audio = vm.runInContext(fs.readFileSync(path.join(__dirname, "../game/soundscape.js"), "utf8") + "\nSoundscape", sandbox);
   await audio.preload(ctx);
   assert.deepEqual(fetched.filter(url => url.startsWith("audio/")).sort(), ["audio/eat-22.mp3", "audio/eat.mp3", "audio/pain-light.mp3"], "only short one-shots load at start");
+  const voices = started.length; audio.play(ctx, {kind: "painLight", x: 0, y: 0}, {x: 0, y: 0}); audio.play(ctx, {kind: "painLight", x: 0, y: 0}, {x: 0, y: 0});
+  assert.equal(started.length, voices + 1, "one player voice at a time");
+  started.at(-1).onended();
   const eaten = []; for (let i = 0; i < 6; i++) { audio.play(ctx, {kind: "eat", x: 0, y: 0}, {x: 0, y: 0}); eaten.push(started.at(-1).buffer.duration); started.at(-1).onended?.(); }
   assert.ok(eaten.every((d, i) => i === 0 || d !== eaten[i - 1]), "a cue with two recordings alternates between them: " + eaten.join(","));
   const wait = () => new Promise(done => setTimeout(done, 5));
@@ -211,7 +222,7 @@ async function generated() {
   const sendOf = kind => { audio.play(ctx, {kind, x: 1, y: 0}, {x: 0, y: 0}); const volume = started.at(-1).next.next;
     return volume.outs.find(out => out.next?.convolver)?.gain.value ?? 0; };
   const shot = sendOf("shot"), step = sendOf("stepHard");
-  assert.ok(shot > 0 && Math.abs(step - shot / 2) < 1e-9 && sendOf("painLight") === 0, "room sends: shot " + shot + ", step " + step);
+  assert.ok(shot > 0 && Math.abs(step - shot / 2) < 1e-9 && sendOf("twig") === 0, "room sends: shot " + shot + ", step " + step);
   audio.setRoom(ctx, null);
   assert.equal(sendOf("shot"), 0, "no room, no reverb");
   await audio.play(ctx, {kind: "zombie.common.death", entity: "a:1", x: 1, y: 0}, {x: 0, y: 0});

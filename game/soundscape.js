@@ -32,7 +32,23 @@ const Soundscape = (() => {
   };
   const materialFor = (kind,name) => Object.hasOwn(strikes,kind) && Object.hasOwn(materials,name ?? "") ? name : "";
   const recordings = new WeakMap(), zombieBanks = new WeakMap(), singles = new WeakMap();
-  const maxVoices = 10;
+  // Keep the mix sparse (playtest: too crowded near infected): few voices at once, and each kind of voice spaced out.
+  const maxVoices = 7, infectedVoices = {idle:2, chase:2, other:3};
+  const voiceGaps = {idle:2.5, notice:1, chase:2, attack:.7, hit:.5, death:.4};      // seconds between two of the same role
+  const playerVoices = new Set(["painLight","painHard","painHeavy","effort","bitten","grabbed","breathless","cough"]);
+  const lastAt = new WeakMap(), voicesNow = new WeakMap();
+  function spaced(ctx, key, gap) {
+    let times = lastAt.get(ctx);
+    if (!times) { times = new Map(); lastAt.set(ctx,times); }
+    const now = performance.now();
+    if (now - (times.get(key) ?? -1e9) < gap * 1000) return false;
+    times.set(key,now);
+    return true;
+  }
+  function voicesFor(ctx) {
+    if (!voicesNow.has(ctx)) voicesNow.set(ctx,{infected:new Set(), player:new Set()});
+    return voicesNow.get(ctx);
+  }
   // Volume groups (audio-design): one 0..1 slider per group, applied squared so the whole slider travel is audible; 0 is silence.
   const volumes = {music:1, effects:1, infected:1};
   const group = cue => ["tension","nightTheme","danger","violin"].includes(cue.kind) ? "music" :
@@ -330,10 +346,10 @@ const Soundscape = (() => {
 
   async function playZombie(ctx,cue,listener,role) {
     const range = Math.hypot(cue.x-listener.x,cue.y-listener.y);
-    const limit = role === "idle" || role === "chase" ? maxVoices-3 : maxVoices;
-    if (range > 20 || (playing.get(ctx)?.size ?? 0) >= limit) return;
+    const background = role === "idle" || role === "chase", limit = background ? infectedVoices[role] : infectedVoices.other;
+    if (range > 20 || (playing.get(ctx)?.size ?? 0) >= maxVoices || voicesFor(ctx).infected.size >= limit) return;
     const bank = bankFor(ctx), generation = bank.generation;
-    if (bank.pending >= (limit === maxVoices ? 3 : 2)) return;
+    if (bank.pending >= (background ? 1 : 2) || !spaced(ctx,"infected:" + role,voiceGaps[role])) return;
     bank.pending++;
     const started = performance.now();
     try {
@@ -348,7 +364,7 @@ const Soundscape = (() => {
       bank.picks.set(cue.entity,path);
       const sample = await zombieClip(ctx,bank,[path,entry.files_mp3?.[index]].filter(Boolean));
       if (sample && generation === bank.generation && performance.now()-started < 900 &&
-          ctx.state === "running" && (playing.get(ctx)?.size ?? 0) < limit) {
+          ctx.state === "running" && (playing.get(ctx)?.size ?? 0) < maxVoices && voicesFor(ctx).infected.size < limit) {
         output(ctx,cue,listener,sample,{cut:6800,gain:zombieGains[role]},.96+Math.random()*.08,true,role === "death" ? "fade" : null);
       }
     } catch { /* Audio is optional. */ }
@@ -365,6 +381,9 @@ const Soundscape = (() => {
     const config = Object.hasOwn(configs,cue.kind) ? configs[cue.kind] : null;
     if (!config || config.loop || (playing.get(ctx)?.size ?? 0) >= maxVoices) return;
     if (config.single && singles.get(ctx)?.has(cue.kind)) return;
+    // One player voice at a time, spaced out; the error blip at most every 2 s.
+    if (playerVoices.has(cue.kind) && (voicesFor(ctx).player.size || !spaced(ctx,"player",.8))) return;
+    if (cue.kind === "uiError" && !spaced(ctx,"uiError",2)) return;
     if (Object.hasOwn(Recordings,cue.kind) && !recordingsFor(ctx).clips.has(cue.kind)) {
       // Not decoded yet (lazy cue, or still loading): play it once it is ready, unless that took too long.
       const asked = performance.now();
@@ -439,7 +458,9 @@ const Soundscape = (() => {
     sources.add(source);
     let only = singles.get(ctx);
     if (config.single) { if (!only) { only = new Map(); singles.set(ctx,only); } only.set(cue.kind,source); }
-    source.onended = () => { sources.delete(source); if (only?.get(cue.kind) === source) only.delete(cue.kind); };
+    const voices = voicesFor(ctx), voiceSet = zombie ? voices.infected : playerVoices.has(cue.kind) ? voices.player : null;
+    voiceSet?.add(source);
+    source.onended = () => { sources.delete(source); voiceSet?.delete(source); if (only?.get(cue.kind) === source) only.delete(cue.kind); };
     const delay = Math.min(2, Math.max(0, cue.delay ?? 0));
     if (delay) source.start((ctx.currentTime ?? 0) + delay); else source.start();
   }
@@ -548,6 +569,7 @@ const Soundscape = (() => {
     }
     sources.clear();
     singles.get(ctx)?.clear();
+    voicesNow.delete(ctx);
     const loops = ambiences.get(ctx);
     if (loops) {
       for (const entry of loops.values()) for (const layer of entry.layers) try { layer.source.stop(); } catch { /* Already ended. */ }

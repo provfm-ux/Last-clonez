@@ -688,7 +688,9 @@
       if (Math.random() < .5 && !world.enemies.some(z => z.hp > 0 && z.alert > 0)) Soundscape.play(audio, {kind: "nightTheme", x: p.x, y: p.y}, p);
     }
     if (state.notice !== lastNotice) {
-      if (state.notice?.danger && performance.now() - lastInput < 400) uiSound("uiError");
+      // Only for a refusal of your own action, never in a fight (hits and wounds post danger notices too).
+      const fighting = world.enemies.some(z => z.hp > 0 && z.alert > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 10);
+      if (state.notice?.danger && performance.now() - lastInput < 400 && !fighting) uiSound("uiError");
       lastNotice = state.notice;
     }
     const done = state.campaign?.completed.length ?? 0;

@@ -2567,6 +2567,8 @@ const View = (() => {
   // while blood (strongly red pixels) keeps more of its colour. One cached canvas per atlas and scene tone.
   const darkAtlases = new Map();
   function darkAtlas(img, tone, mode = "dark") {
+    // A sheet still downloading can report its size before its pixels: a copy made now would stay blank all game.
+    if (!img.complete || !img.naturalWidth) return img;
     const key = img.src + "|" + tone + "|" + mode;
     if (darkAtlases.has(key)) return darkAtlases.get(key);
     let out = img;
@@ -2599,14 +2601,14 @@ const View = (() => {
     const entry = charEntries.get(id), t = entry?.tiers.game;
     if (!t) return false;
     const walk = moving && !lying ? entry.walk?.game : null, walkImg = walk && charImage(walk.file);
-    const baked = Boolean(walkImg && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
+    const baked = Boolean(walkImg && walkImg.complete && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
     // Standing still, the dead keep reaching: arms come up every few seconds (or at once on a bite or grab).
     const lift = !moving && !lying && (grab || (clock * .22 + seed) % 1 < .3);   // arms come up now and then, and stay up a while
     const reach = lift ? entry.reach?.game : null, reachImg = reach && charImage(reach.file);
-    const reaching = Boolean(reachImg && reachImg.naturalWidth === reach.cell[0] * 8 && reachImg.naturalHeight === reach.cell[1]);
+    const reaching = Boolean(reachImg && reachImg.complete && reachImg.naturalWidth === reach.cell[0] * 8 && reachImg.naturalHeight === reach.cell[1]);
     const src = baked ? walk : reaching ? reach : t;
     let img = baked ? walkImg : reaching ? reachImg : charImage(t.file);
-    if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (baked ? walk.frames : 1)) return false;
+    if (!img.complete || img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (baked ? walk.frames : 1)) return false;
     const z = height / 82, frame = baked ? Math.floor(clock * 7) % walk.frames : 0;
     const [cw,ch] = src.cell, [ax,ay] = src.anchor;
     const plain = img;

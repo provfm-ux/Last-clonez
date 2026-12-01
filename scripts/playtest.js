@@ -276,12 +276,21 @@ const scenarios = {
     await page.evaluate(() => { pt.calm(); pt.beside(pt.s().world.objects.find(o => o.id === "cinema-statue")); });
     await use(page, "cinema-statue");
     const r = await page.evaluate(() => ({taken: !pt.s().world.objects.find(o => o.id === "cinema-statue").active,
-      horde: pt.s().world.enemies.filter(z => z.origin === "cinema-horde").length, sealed: pt.s().world.objects.filter(o => o.sealed).length}));
-    await page.evaluate(() => { const s = pt.s(); s.player.hp = 100; });
+      horde: pt.s().world.enemies.filter(z => z.origin === "cinema-horde").length, sealed: pt.s().world.objects.filter(o => o.sealed && o.id !== "cinema-wc").length}));
+    // The horde leaves the toilets in the back corner one by one: wait (player kept alive) until all 50 are out.
+    const started = Date.now();
+    const out = await page.evaluate(() => new Promise(done => {
+      const t0 = performance.now(), wc = pt.s().world.objects.find(o => o.id === "cinema-wc");
+      const step = () => { pt.s().player.hp = 100;
+        if (wc.released >= Data.cinemaTrap.horde || performance.now() - t0 > 40000) return done({released: wc.released, nearDoor: pt.s().world.enemies.filter(z => z.origin === "cinema-horde").length});
+        requestAnimationFrame(step); };
+      step();
+    }));
+    const seconds = (Date.now() - started) / 1000;
     const fps = await framesPerSecond(page);
-    return {pass: winner && note && r.taken && r.horde === 50 && r.sealed === 2,
-      notes: "winner walking: " + winner + ", notice read with Use: " + note + ", idol taken: " + r.taken + ", horde: " + r.horde +
-        ", doors sealed: " + r.sealed + ", frame rate with the horde: " + fps.toFixed(0) + " fps", shot: true, fps};
+    return {pass: winner && note && r.taken && r.horde >= 1 && r.horde < 50 && out.released === 50 && r.sealed === 2,
+      notes: "winner walking: " + winner + ", notice read with Use: " + note + ", idol taken: " + r.taken + ", out of the toilets at once: " + r.horde +
+        ", all " + out.released + " out after " + seconds.toFixed(0) + " s, doors sealed: " + r.sealed + ", frame rate with the horde: " + fps.toFixed(0) + " fps", shot: true, fps};
   },
   async "setup-traits"(page) {
     await page.evaluate(helpers);

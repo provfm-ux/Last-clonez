@@ -470,7 +470,7 @@ const Sim = (() => {
       if (world.cinema === "trophy" || !rules.count && world.cinema === "winner") {
         world.objects.push({id:"cinema-trophy",kind:"crate",name:"Abandoned prize case",x:20.5,y:7.5,
           building:world.buildings[0].id,zone:world.buildings[0].id,tint:.65,active:true,solid:false,action:"loot",searched:false,
-          loot:[{id:"raffletrophy",qty:1,condition:100}]});
+          loot:rafflePrizes(seed)});
       }
     }
     Chronicle.place(world);
@@ -1657,6 +1657,18 @@ const Sim = (() => {
     return true;
   }
 
+  // The El Gordo raffle prize bag: always a ticket stub, then two or three random horror sweets and souvenirs.
+  // Its own random stream from the seed, so world generation and the shared rng are untouched.
+  function rafflePrizes(seed) {
+    const rng = Level.seeded((seed ^ 0x6a77e) >>> 0), pool = ["slashedtee", "eyeballchocs", "gummyfingers", "brainjelly", "cinematicket"];
+    const loot = [{id: "cinematicket", qty: 1, condition: 100}];
+    for (let i = 0, n = 2 + Math.floor(rng() * 2); i < n; i++) {
+      const id = pool[Math.floor(rng() * pool.length)], held = loot.find(entry => entry.id === id);
+      if (held) held.qty++; else loot.push({id, qty: 1, condition: 100});
+    }
+    return loot;
+  }
+
   // The trap's horde leaves the toilets one at a time: the next one steps out once the doorway is clear.
   // toilets.released counts them (saved with the door), so removing infected never brings more.
   function releaseFromToilets(s, toilets) {
@@ -2700,7 +2712,7 @@ const Sim = (() => {
       } else if (s.world.cinema === "guest" && p.x >= 17.5 && p.y >= 17.5) {
         a.awake = true;
         s.cinemaGuestUntil = s.elapsed + 7;
-        notify(s,"A figure ducks behind the concessions counter. ‘Keep the trophy,’ they whisper.");
+        notify(s,"A figure ducks behind the concessions counter. ‘Keep the sweets,’ they whisper.");
       }
     }
     if (!a.awake && World.tileAt(s.world,p.x,p.y)?.tendril) wakeNest(s);
@@ -3643,8 +3655,8 @@ const Sim = (() => {
     if (enemy.kind === "pip") pipFinale(s);
     hearZombie(s,"death",enemy);
     const winner = enemy.origin === "cinema-winner";
-    const item = winner ? "raffletrophy" : Data.outfits[enemy.outfit]?.item, supply = winner ? null : carriedSupply(s, enemy);
-    const loot = item ? [{id: item, qty: 1, condition: Data.items[item].damage ? 60 : 100}] : [];
+    const item = winner ? null : Data.outfits[enemy.outfit]?.item, supply = winner ? null : carriedSupply(s, enemy);
+    const loot = winner ? rafflePrizes(s.seed) : item ? [{id: item, qty: 1, condition: Data.items[item].damage ? 60 : 100}] : [];
     if (supply) loot.push({id: supply, qty: 1, condition: 100});
     s.world.objects.push({id: "built" + s.serial++, x: enemy.x, y: enemy.y, kind: "drop",
       name: winner ? "The El Gordo Winner" : "Fallen infected", active: true, solid: false, action: "loot", searched: !loot.length, corpse: !winner, died: s.minutes,

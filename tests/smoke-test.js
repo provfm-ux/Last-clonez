@@ -789,11 +789,17 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
       check("winner can be defeated with an ordinary hit", Sim.attack(run,winner) && winner.hp === 0);
     }
     if (outcome === "winner" || outcome === "trophy") {
-      const prize = run.world.objects.find(o => o.loot?.some(item => item.id === "raffletrophy"));
+      const prizes = ["cinematicket", "slashedtee", "eyeballchocs", "gummyfingers", "brainjelly"];
+      const prize = run.world.objects.find(o => o.loot?.some(item => item.id === "cinematicket"));
+      const bag = prize?.loot ?? [];
+      check("raffle prize is a bag of horror sweets and souvenirs, never a trophy: " + outcome, bag.length >= 2 &&
+        bag.every(item => prizes.includes(item.id) && Data.items[item.id]) && !run.world.objects.some(o => o.loot?.some(item => item.id === "raffletrophy")) &&
+        bag.reduce((n, item) => n + item.qty, 0) >= 3, bag.map(item => item.id + "x" + item.qty).join(" "));
       Object.assign(run.player,{x:prize.x,y:prize.y});
-      check("trophy is unique and collectible: " + outcome,
-        Sim.collect(run,prize,0) === 1 && Sim.quantity(run.player.bag,"raffletrophy") === 1 &&
-        Sim.quantity(Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(run)))).player.bag,"raffletrophy") === 1);
+      check("raffle prizes are collectible and saved: " + outcome,
+        Sim.collect(run,prize,0) >= 1 && Sim.quantity(run.player.bag,"cinematicket") >= 1 &&
+        Sim.quantity(Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(run)))).player.bag,"cinematicket") >= 1);
+      check("the raffle sweets are food: " + outcome, ["eyeballchocs", "gummyfingers", "brainjelly"].every(id => Data.items[id].use === "food" && Data.items[id].nutrition > 0));
     }
   }
 }

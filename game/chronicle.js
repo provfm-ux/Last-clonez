@@ -210,17 +210,17 @@ const Chronicle = (() => {
 
   const cinemaNotes = {
     poster:{at:["Oxford Night Reel",8,17],title:"Shocktober event poster",source:"Entrance lobby",
-      text:"THE NIGHT REEL SOCIETY PRESENTS\nSHOCKTOBER — ONE HELL OF A NIGHT\n\nCult classics. Cold beers. Ridiculous prizes. And the world-famous El Gordo raffle. One lucky Night Reeler will walk off with the Golden Raffle Trophy. Everyone else can cry into their popcorn. Doors at 7:30. Film at 8:30. Chaos afterwards."},
+      text:"THE NIGHT REEL SOCIETY PRESENTS\nSHOCKTOBER — ONE HELL OF A NIGHT\n\nCult classics. Cold beers. Ridiculous prizes. And the world-famous El Gordo raffle. One lucky Night Reeler will walk off with the El Gordo bag of horrors: tickets, merch and every sweet that looks like a body part. Everyone else can cry into their popcorn. Doors at 7:30. Film at 8:30. Chaos afterwards."},
     ticketpost:{at:["Oxford Night Reel",3,15],title:"Printed social announcement",source:"Ticket booth · Fictional social post",
       text:"OXFORD, YOU BEAUTIFUL WEIRDOS!\nTonight’s screening is sold out. Come for the cold beer and the film, stay for an indecent quantity of raffle prizes. One of you is taking El Gordo home. What could possibly go wrong?\n#NightReel #ElGordo #Shocktober"},
     livepost:{at:["Oxford Night Reel",15,13],title:"Winner announcement and draft",source:"Projection booth · Fictional social post",
       text:"WE HAVE A WINNER! Our El Gordo champion looks like he’s been partying since 1987. Absolute legend. Somebody get him a beer.\n\nUnsent draft\n‘Right, apparently he doesn’t want a beer. He wants…’"},
     backnote:{at:["Oxford Night Reel",13,2],title:"Note to whoever sold 00666",source:"Backstage table",
-      text:"Whoever sold ticket 00666 needs to explain. The winner looked like absolute death. We gave him the trophy. He tried to eat Martin. Everyone thought it was performance art.\nIT WAS NOT PERFORMANCE ART.\nIf you’ve got the keys to the back exit, OPEN THE BLOODY DOOR."},
+      text:"Whoever sold ticket 00666 needs to explain. The winner looked like absolute death. We gave him the prize bag. He ignored the sweets and tried to eat Martin. Everyone thought it was performance art.\nIT WAS NOT PERFORMANCE ART.\nIf you’ve got the keys to the back exit, OPEN THE BLOODY DOOR."},
     finalpost:{at:["Oxford Night Reel",14,11],title:"Final screening update",source:"Projection booth · Fictional social post",
       text:"Well, you magnificent bastards. El Gordo has eaten half the front row. The projector is still running. Nobody can find the keys and somebody’s nicked all the popcorn.\n10/10 atmosphere. Would probably not recommend.\n#NightReel #BestNightEver #SendHelp"},
     halloffame:{at:["Oxford Night Reel",10,16],title:"El Gordo Hall of Fame",source:"Lobby wall",
-      text:"Tess — 00432 — left on the last bus with twelve saucepans.\nGareth — 00280 — donated his inflatable coffin back.\n\nEL GORDO CHAMPION\nTICKET #00666\nWinner: Unknown\nStatus: Unavailable for comment\n\nThe blurry photo shows a figure clutching the golden trophy. First winner to bite the presenter.\n\nA photo strip behind the frame shows the same figure in the queue twice. In the second print he is already holding the trophy. Tess pencilled MINUS FOUR MINUTES under the timestamp."}
+      text:"Tess — 00432 — left on the last bus with twelve saucepans.\nGareth — 00280 — donated his inflatable coffin back.\n\nEL GORDO CHAMPION\nTICKET #00666\nWinner: Unknown\nStatus: Unavailable for comment\n\nThe blurry photo shows a figure clutching a bag of eyeball chocolates. First winner to bite the presenter.\n\nA photo strip behind the frame shows the same figure in the queue twice. In the second print he is already holding the prize bag. Tess pencilled MINUS FOUR MINUTES under the timestamp."}
   };
   for (const [id,entry] of Object.entries(cinemaNotes)) entries[id] = {...entry,region:"cinema",added:5,generator:6};
 

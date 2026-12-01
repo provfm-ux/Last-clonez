@@ -543,7 +543,7 @@
     dialogView = view;
     $("close-dialog").hidden = view === "crossing";
     dialog.classList.toggle("wide", ["bag", "gear", "craft", "research", "rules", "map"].includes(view));
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) { dialog.showModal(); uiSound(view === "bag" ? "zip" : "uiOpen"); }
   }
 
   function close(checkpoint = true) {
@@ -555,6 +555,7 @@
     }
     dialog.close();
     dialogView = null;
+    uiSound("uiClose");
     resetInput();
     if (checkpoint && active()) save();
   }
@@ -611,6 +612,61 @@
     volume.gain.exponentialRampToValueAtTime(.0001, t + duration);
     osc.connect(volume).connect(audio.destination);
     osc.start(t); osc.stop(t + duration);
+  }
+
+  // Ambience, room reverb and the moments the interface marks with a sound. Runs every frame; sound is optional.
+  const smallRooms = new Set(["Bathroom", "Toilets", "Storage", "Ticket booth", "Projection booth", "Closet", "Pantry"]);
+  let nextThunder = 0, nightThemeDay = -1, goalsDone = null, lastInput = -1e9, lastNotice = null;
+  // Buttons inside panels click (main buttons confirm); a refusal right after your own tap or key press sounds an error.
+  document.addEventListener("click", event => {
+    lastInput = performance.now();
+    const button = event.target.closest?.("button");
+    if (button && button.closest("dialog") && button.id !== "close-dialog") uiSound(button.classList.contains("primary") ? "uiConfirm" : "uiClick");
+  }, true);
+  document.addEventListener("keydown", () => { lastInput = performance.now(); }, true);
+  function uiSound(kind) { if (!muted && audio) Soundscape.play(audio, {kind, x: 0, y: 0}, {x: 0, y: 0}); }
+  function updateSoundscape() {
+    if (!audio || muted) return;
+    if (afterlife || !active()) { Soundscape.ambience(audio, {}); return; }
+    const p = state.player, world = state.world, tile = World.tileAt(world, p.x, p.y);
+    const building = tile?.building ? world.buildings.find(b => b.id === tile.building) : null;
+    const below = world.underground, inside = Boolean(building) || below;
+    Soundscape.setRoom(audio, below ? "cave" : !building ? "outdoors" : smallRooms.has(tile.room) ? "small-room" :
+      building.type === "cinema" ? "cinema-hall" : "house");
+    const raining = state.weather === "Rain", heavy = raining && state.rules.weather === "rain";
+    const clock = state.minutes % 1440, night = clock < 390 || clock >= 1200, levels = {};
+    if (!below) {
+      const wind = inside ? .3 : 1;
+      if (heavy) { levels.rainHeavy = inside ? 0 : 1; levels.windStorm = wind; }
+      else if (raining) { levels.rainLight = inside ? 0 : 1; levels.windGusts = .7 * wind; }
+      else levels.windBreeze = .8 * wind;
+      if (raining && inside) { levels.rainIndoor = heavy ? 1 : .7; levels.drip = .5; }
+      if (night && !raining) levels.night = inside ? .3 : 1;
+    } else levels.drip = .5;
+    const flames = [...(state.fires ?? []).filter(f => f.until > state.elapsed).map(f => [f, 1]),
+      ...world.objects.filter(o => o.kind === "campfire" && o.active).map(o => [o, .5])];
+    levels.fire = Math.max(0, ...flames.map(([f, strength]) => strength * Math.max(0, 1 - Math.hypot(f.x - p.x, f.y - p.y) / 8)));
+    levels.generatorRun = Math.max(0, ...world.objects.filter(o => o.kind === "generator" && o.running).map(o => Math.max(0, 1 - Math.hypot(o.x - p.x, o.y - p.y) / 14)));
+    if (p.vehicle) levels.engine = {level: .9, rate: .8 + Math.min(1.4, (p.driveSpeed ?? 0) / 6.2 * 1.4)};
+    Soundscape.ambience(audio, levels);
+    const now = state.elapsed;
+    if (heavy && !below && now >= nextThunder) {
+      if (nextThunder) Soundscape.play(audio, {kind: Math.random() < .3 ? "thunderNear" : "thunderFar", x: p.x, y: p.y, muffled: inside}, p);
+      nextThunder = now + 35 + Math.random() * 45;
+    }
+    // A quiet theme once on some nights, around 21:00, when nothing is hunting you.
+    const day = Math.floor(state.minutes / 1440);
+    if (clock >= 1260 && clock < 1290 && nightThemeDay !== day) {
+      nightThemeDay = day;
+      if (Math.random() < .5 && !world.enemies.some(z => z.hp > 0 && z.alert > 0)) Soundscape.play(audio, {kind: "nightTheme", x: p.x, y: p.y}, p);
+    }
+    if (state.notice !== lastNotice) {
+      if (state.notice?.danger && performance.now() - lastInput < 400) uiSound("uiError");
+      lastNotice = state.notice;
+    }
+    const done = state.campaign?.completed.length ?? 0;
+    if (goalsDone !== null && done > goalsDone) uiSound("uiNotify");
+    goalsDone = done;
   }
 
   function syncSound() {
@@ -2772,6 +2828,7 @@
     }
     if (dialogView === "afterlife-offer" && deathOfferUntil !== null && now >= deathOfferUntil) skipAfterlife();
     if (state.sounds.length) for (const sound of state.sounds.splice(0)) if (!muted) Soundscape.play(audio,sound,state.player);
+    updateSoundscape();
     if (now >= nextHud) { updateHud(); nextHud = now + 150; }
     if (now >= nextMap) {
       if (!afterlife && !state.hideNavigation && minimap.clientWidth) View.minimap(minimap, state);

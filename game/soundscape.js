@@ -17,15 +17,16 @@ const Soundscape = (() => {
     metal:{modes:[[523,1,5],[1372,.72,6.5],[2251,.5,8],[3483,.34,10],[4912,.2,13]],ring:.55},
     stone:{modes:[[262,1,42],[613,.48,58],[1489,.27,75]],ring:0}
   };
-  // When each recipe strikes, and how much of the final sound is the object's own ring.
-  const strikes = {crash:{at:[.02,.041,.112,.201],mix:.55}, hammer:{at:[.012,.145,.331],mix:.55},
-    doorClose:{at:[.048],mix:.5}, doorSlam:{at:[.02],mix:.5}, strike:{at:[.027],mix:.35}};
-  const modal = (material,hits,t,detune) => {
+  // When each recipe strikes, how much of the final sound is the object's own ring, and how fast that ring dies
+  // (damp multiplies every decay; playtest: only the hammer may ring long, the rest stays dry).
+  const strikes = {crash:{at:[.02,.041,.112,.201],mix:.55,damp:2}, hammer:{at:[.012,.145,.331],mix:.55,damp:1},
+    doorClose:{at:[.048],mix:.3,damp:2.4}, doorSlam:{at:[.02],mix:.5,damp:2}, strike:{at:[.027],mix:.35,damp:2.4}};
+  const modal = (material,hits,t,detune,damp = 1) => {
     let sum = 0;
     for (let h = 0; h < hits.length; h++) {
       if (t < hits[h]) break;
       const since = t-hits[h], level = h ? .7 ** h : 1;
-      for (const [hz,amp,decay] of material.modes) sum += level*amp*Math.exp(-decay*since)*Math.sin(tau*hz*detune*since);
+      for (const [hz,amp,decay] of material.modes) sum += level*amp*Math.exp(-decay*damp*since)*Math.sin(tau*hz*detune*since);
     }
     return sum;
   };
@@ -48,7 +49,7 @@ const Soundscape = (() => {
     crib:{seconds:1.45,gain:.24,cut:1700}, alarm:{seconds:1.9,gain:.32,cut:2200},
     wings:{seconds:.65,gain:.3,cut:2600}, heartbeat:{seconds:.8,gain:.36,cut:340},
     footsteps:{seconds:.85,gain:.29,cut:1250}, glass:{seconds:.65,gain:.24,cut:3000},
-    stone:{seconds:1.65,gain:.25,cut:1400},
+    stone:{seconds:.8,gain:.25,cut:1400},
     doorOpen:{seconds:.38,gain:.16,cut:3100}, doorClose:{seconds:.23,gain:.18,cut:2200},
     windowSlide:{seconds:.28,gain:.14,cut:3600}, glassSmash:{seconds:.53,gain:.21,cut:5900},
     pry:{seconds:.29,gain:.17,cut:3300}, hammer:{seconds:.45,gain:.17,cut:2800},
@@ -67,7 +68,7 @@ const Soundscape = (() => {
     const material = materials[materialName], impact = material && strikes[kind];
     const config = configs[kind], rate = crisp.has(kind) ? crispRate : sampleRate;
     // Metal keeps ringing after the recipe ends, so its buffer is longer.
-    const seconds = config.seconds + (material?.ring ?? 0);
+    const seconds = config.seconds + (material?.ring ?? 0) / (impact?.damp ?? 1);
     const detune = 1 + (Level.seeded(take*911+kind.length)()-.5)*.06;
     const buffer = ctx.createBuffer(1,Math.ceil(seconds*rate),rate);
     const output = buffer.getChannelData(0);
@@ -147,7 +148,7 @@ const Soundscape = (() => {
             (.52*texture+.21*edge+.13*tone(437,t))*
             (tap(t,.041,39)+.59*tap(t,.112,46)+.31*tap(t,.201,23)); break;
         case "stone": {
-          const impact = tap(t,.03,23)+.55*tap(t,.19,18)+.37*tap(t,.37,16)+.2*tap(t,.63,13)+.12*tap(t,.87,13);
+          const impact = tap(t,.03,34)+.5*tap(t,.15,40)+.28*tap(t,.27,46); // short clatter, no long tail
           sample = (.56*grain+.36*tone(224,t)+.14*tone(317,t))*impact; break;
         }
         case "fungus":
@@ -174,7 +175,7 @@ const Soundscape = (() => {
         case "alarm":
           sample = .5*(tone(910,t)+.4*tone(1710,t))*Number(t% .46 < .17)*Math.min(1,(config.seconds-t)*12); break;
       }
-      if (impact) sample = sample*(1-impact.mix) + impact.mix*.42*modal(material,impact.at,t,detune);
+      if (impact) sample = sample*(1-impact.mix) + impact.mix*.42*modal(material,impact.at,t,detune,impact.damp);
       const fade = Math.max(0,Math.min(1,(seconds-t)*24));
       output[i] = sample*fade;
     }
@@ -224,8 +225,8 @@ const Soundscape = (() => {
           sample = (.8*edge+.3*texture)*(tap(t,heel,110)+.7*tap(t,toe,120)) +
             (.35*tone(150,t)+.3*body)*tap(t,heel,70) + .2*texture*tap(t,toe,40); break;
         case "wood": // hollow boards: low thump and a short wooden ring
-          sample = (.45*tone(105,t)+.25*tone(187,t)+.4*body)*tap(t,heel,38) +
-            .3*modal(materials.wood,[heel,toe],t,detune) + .3*edge*tap(t,toe,120); break;
+          sample = (.45*tone(105,t)+.25*tone(187,t)+.4*body)*tap(t,heel,55) +
+            .12*modal(materials.wood,[heel,toe],t,detune,1.8) + .3*edge*tap(t,toe,120); break;
         case "water": // wading: a wash of noise and droplets
           sample = (.7*texture+.4*edge)*tap(t,heel,14) + .5*grain*tap(t,toe,18) + splash(t); break;
         case "puddle": // hard ground under a thin layer of water

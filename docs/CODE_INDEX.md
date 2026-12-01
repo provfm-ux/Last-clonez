@@ -37,8 +37,8 @@ place:58 | clearCell:61 | add:65 | nextWave:121 | create:125 | restore:131
 ## game/recordings.js (8 lines)
 (no named functions)
 
-## game/soundscape.js (387 lines)
-setVolumes:39 | makeBuffer:66 | makeStep:188 | decodeRecording:242 | preload:252 | bankFor:265 | zombieClip:278 | playZombie:289 | play:316 | output:347 | stop:374
+## game/soundscape.js (388 lines)
+setVolumes:40 | makeBuffer:67 | makeStep:189 | decodeRecording:243 | preload:253 | bankFor:266 | zombieClip:279 | playZombie:290 | play:317 | output:348 | stop:375
 
 ## game/afterlife.js (362 lines)
 search:43 | pathTo:57 | start:63 | range:127 | heat:136 | jolt:140 | burst:144 | summary:150 | finish:156 | objective:169 | ready:176 | screenInput:183 | action:189 | tick:233

@@ -160,6 +160,39 @@ const scenarios = {
     return {pass: labels === "Gas/Brake/Exit" && parked < .01 && moved > .4 && c.speed < .5 && c.car,
       notes: "touch buttons in the car: " + labels + ", idle drift " + parked.toFixed(2) + ", Gas moved " + moved.toFixed(2) + " tiles, speed after Brake " + c.speed.toFixed(2)};
   },
+  async "touch-pc-keyboard"(page) { // touchscreen PC: touch buttons show, but WASD still drives and the Run button works with WASD
+    const pc = await page.context().browser().newContext({viewport: {width: 1280, height: 800}, hasTouch: true});
+    page = await pc.newPage();
+    await page.route(origin + "**", route => {
+      const file = path.join(root, decodeURIComponent(new URL(route.request().url()).pathname));
+      if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
+      route.fulfill({status: 200, contentType: types[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file)});
+    });
+    await page.goto(origin + "index.html");
+    await page.waitForFunction(() => typeof Sim !== "undefined" && document.getElementById("start-btn"));
+    await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...rest) => { window.__state = s; return tick(s, ...rest); }; });
+    await startCampaign(page);
+    await page.evaluate(() => pt.calm());
+    const hold = async (key, ms) => {
+      const a = await page.evaluate(() => ({x: pt.s().player.x, y: pt.s().player.y}));
+      await page.keyboard.down(key); await page.waitForTimeout(ms);
+      const running = await page.evaluate(() => pt.s().running);
+      await page.keyboard.up(key);
+      const b = await page.evaluate(() => ({x: pt.s().player.x, y: pt.s().player.y}));
+      return {moved: Math.hypot(b.x - a.x, b.y - a.y), running};
+    };
+    const touch = await page.locator("#touch-run").isVisible();
+    await page.click("#touch-run");
+    const run = await hold("d", 700);
+    await page.click("#touch-run");
+    await page.evaluate(() => { pt.calm(); const s = pt.s(), car = s.world.objects.find(o => o.kind === "car" && o.hp > 0);
+      Object.assign(s.player, {x: car.x, y: car.y, path: []}); car.fuel = 80; Sim.enterVehicle(s, car); });
+    await page.waitForTimeout(300);
+    const drive = await hold("w", 1200);
+    await pc.close();
+    return {pass: touch && Boolean(run.running) && drive.moved > 1,
+      notes: "touch buttons shown: " + touch + ", Run button + D running: " + Boolean(run.running) + ", W in the car moved " + drive.moved.toFixed(2) + " tiles"};
+  },
   async "afterlife-small-screens"(page) { // panel and touch controls never cover your body: small, landscape and rotated phones
     const rows = [];
     const probe = async label => {

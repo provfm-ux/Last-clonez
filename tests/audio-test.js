@@ -157,4 +157,79 @@ async function run() {
   console.log("Recorded cues, offline decoding, codec fallback, event mapping, distance mix, generated effects, voice limits and mute OK");
 }
 
-run().catch(error => { console.error(error); process.exitCode = 1; });
+// Recorded files, ambience loops, room reverb, single-instance music and the dying-voice fade.
+async function generated() {
+  const fetched = [], started = [], params = [];
+  const param = value => { const p = {value, events: []}; for (const name of ["setValueAtTime", "linearRampToValueAtTime", "exponentialRampToValueAtTime", "setTargetAtTime"])
+    p[name] = (v, t) => { p.events.push([name, v, t]); if (name === "setTargetAtTime") p.value = v; }; params.push(p); return p; };
+  const node = () => ({connect(next) { this.next = next; (this.outs ??= []).push(next); return next; }, disconnect() {}, frequency: param(0), gain: param(1), pan: param(0)});
+  const ctx = {
+    state: "running", destination: {}, currentTime: 0, sampleRate: 8000,
+    async decodeAudioData(bytes) { return {duration: bytes.byteLength, length: 10, getChannelData: () => new Float32Array(10)}; },
+    createBuffer(channels, length, rate) { const data = new Float32Array(length); return {rate, duration: length / rate, getChannelData: () => data}; },
+    createBufferSource() { const source = {...node(), playbackRate: param(1), start(when) { this.when = when; started.push(this); }, stop() { this.stopped = true; }}; return source; },
+    createGain: node, createBiquadFilter: node, createStereoPanner: node,
+    createConvolver() { const c = node(); c.convolver = true; return c; }
+  };
+  const files = {rainLight: "audio/rain-light.mp3", tension: "audio/tension.mp3", painLight: "audio/pain-light.mp3", engine: "audio/engine.mp3"};
+  const sandbox = vm.createContext({Recordings: files, Level: {seeded: seed => () => (seed = seed * 16807 % 2147483647) / 2147483647}, atob, performance,
+    async fetch(url) { fetched.push(url); if (url.endsWith("eventos.json")) return {ok: true, async json() { return {events: {"zombie.common.death": {files_ogg: ["z/death_1.ogg"], files_mp3: ["z/death_1.mp3"]}}}; }};
+      return {ok: true, async arrayBuffer() { return new ArrayBuffer(url.includes("rain") || url.includes("engine") ? 6 : url.includes("tension") ? 30 : 1); }}; }});
+  const audio = vm.runInContext(fs.readFileSync(path.join(__dirname, "../game/soundscape.js"), "utf8") + "\nSoundscape", sandbox);
+  await audio.preload(ctx);
+  assert.deepEqual(fetched.filter(url => url.startsWith("audio/")), ["audio/pain-light.mp3"], "only short one-shots load at start");
+  const wait = () => new Promise(done => setTimeout(done, 5));
+  audio.play(ctx, {kind: "tension", x: 0, y: 0}, {x: 0, y: 0}); await wait(); await wait();
+  assert.ok(fetched.includes("audio/tension.mp3"), "music loads on first use");
+  const music = started.at(-1);
+  assert.equal(music.buffer.duration, 30, "the recorded tension plays once loaded");
+  const count = started.length; audio.play(ctx, {kind: "tension", x: 0, y: 0}, {x: 0, y: 0}); await wait();
+  assert.equal(started.length, count, "the tension piece never stacks on itself");
+  music.onended(); audio.play(ctx, {kind: "tension", x: 0, y: 0}, {x: 0, y: 0});
+  assert.equal(started.length, count + 1, "it plays again once finished");
+  const before = started.length; audio.play(ctx, {kind: "thunderNear", x: 0, y: 0}, {x: 0, y: 0}); await wait();
+  assert.equal(started.length, before, "a file-only cue without its file stays silent");
+  // Ambience: the loop starts once its file is decoded, copies overlap by the crossfade, and it is released after silence.
+  audio.ambience(ctx, {rainLight: 1}); await wait();
+  audio.ambience(ctx, {rainLight: 1});
+  const rain = started.filter(s => s.buffer?.duration === 6);
+  assert.equal(rain.length, 1, "the rain loop starts");
+  ctx.currentTime = 4.5; audio.ambience(ctx, {rainLight: 1});
+  const layers = started.filter(s => s.buffer?.duration === 6 && !s.loop);
+  assert.equal(layers.length, 2, "the next copy is scheduled before the first ends");
+  assert.ok(Math.abs(layers[1].when - 4.5) < 1e-9, "copies overlap by 1.5 s");
+  ctx.currentTime = 5; audio.ambience(ctx, {}); ctx.currentTime = 9; audio.ambience(ctx, {});
+  assert.ok(layers.every(layer => layer.stopped), "a silent loop is released");
+  audio.ambience(ctx, {engine: {level: 1, rate: 1.6}}); await wait(); audio.ambience(ctx, {engine: {level: 1, rate: 1.6}});
+  const engine = started.at(-1);
+  assert.ok(engine.loop && engine.loopEnd > engine.loopStart && engine.playbackRate.value === 1.6, "the engine loops natively and follows the speed");
+  // Room reverb: shots send to the room, footsteps half as much, voices not at all.
+  audio.setRoom(ctx, "cave");
+  const sendOf = kind => { audio.play(ctx, {kind, x: 1, y: 0}, {x: 0, y: 0}); const volume = started.at(-1).next.next;
+    return volume.outs.find(out => out.next?.convolver)?.gain.value ?? 0; };
+  const shot = sendOf("shot"), step = sendOf("stepHard");
+  assert.ok(shot > 0 && Math.abs(step - shot / 2) < 1e-9 && sendOf("painLight") === 0, "room sends: shot " + shot + ", step " + step);
+  audio.setRoom(ctx, null);
+  assert.equal(sendOf("shot"), 0, "no room, no reverb");
+  await audio.play(ctx, {kind: "zombie.common.death", entity: "a:1", x: 1, y: 0}, {x: 0, y: 0});
+  const dying = started.at(-1), fade = dying.next.next.gain.events, darken = dying.next.frequency.events;
+  assert.ok(fade.some(([name, value]) => name === "exponentialRampToValueAtTime" && value < dying.next.next.gain.value * .1) &&
+    darken.some(([name, value]) => name === "exponentialRampToValueAtTime" && value === 900), "a dying infected fades and darkens");
+  console.log("Recorded files load lazily, music never stacks, loops crossfade and release, engine follows speed, room reverb by cue, dying voice fades OK");
+}
+
+// Every recorded file exists and is a known cue, so the single-file build can embed it.
+function catalogue() {
+  const manifest = fs.readFileSync(path.join(__dirname, "../game/recordings.js"), "utf8");
+  const recordings = vm.runInNewContext(manifest + "\nRecordings");
+  const cues = vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../game/soundscape.js"), "utf8") + "\nSoundscape.cues()", {Recordings: recordings, Level: {}, performance});
+  for (const [id, file] of Object.entries(recordings)) {
+    assert.match(file, /^audio\/[a-z0-9-]+\.mp3$/, id);
+    assert.ok(fs.existsSync(path.join(__dirname, "../game", file)), file + " exists");
+    assert.ok(cues.includes(id), id + " has a cue in soundscape.js");
+  }
+  assert.ok(Object.keys(recordings).length >= 45);
+  console.log("Recorded cue catalogue OK");
+}
+
+run().then(generated).then(catalogue).catch(error => { console.error(error); process.exitCode = 1; });

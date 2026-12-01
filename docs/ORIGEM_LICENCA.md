@@ -36,3 +36,10 @@ As versões OGG/MP3 foram herdadas do conjunto adaptado anteriormente nesta conv
 - `zombie-22.wav` — `3224f8e3e9e446e5e424a9f6ce11ee78784ebd7bdc2db535306b337c973e6e02`
 - `zombie-23.wav` — `d467553c380b0c2fb04cd5e5583ec53d0d3620902cf3b90e6aa64438f3e5e84c`
 - `zombie-24.wav` — `3776a39a471c215f26115290837012084fc07f37e20b4808ce76f5dafe98f2fb`
+
+## Sons gerados (game/audio/)
+- Todos os ficheiros de `game/audio/` são gerados em código por `tools/sounds/generate.js` (síntese, filtros e reverberação
+  calculada), sem gravações externas. São trabalho próprio do projeto, CC0.
+- Exceções dentro desses ficheiros: `horde.mp3`, `grabbed.mp3`, `bitten.mp3` e `cough.mp3` misturam ou cortam vozes do
+  Zombies Sound Pack (artisticdude, OpenGameArt, CC0) descrito acima.
+- Como regenerar: `tools/sounds/README.md`.

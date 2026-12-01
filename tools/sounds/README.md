@@ -1,0 +1,34 @@
+# Generated sounds (game/audio/)
+
+Every file in `game/audio/` is made in code by `generate.js`: no recordings or outside sound packs. They are our own
+work, released as CC0 like the rest of the generated audio. The versions are the ones approved in the listening review
+of December 2026 (5 rounds). The game only loads the MP3 files; these scripts are not loaded by the game.
+
+## Rebuild the files
+
+Needs Node and ffmpeg (with libmp3lame). Run from the repository root:
+
+```bash
+out=/tmp/lcz-sounds && mkdir -p $out/renders $out/wav $out/zombies
+node tools/sounds/render-game.js game/soundscape.js $out/renders/new 1     # the game's own synth cues (horde footsteps)
+for f in game/assets/audio/zombies/*.ogg; do ffmpeg -loglevel error -y -i "$f" -ac 1 -ar 44100 "$out/zombies/$(basename "${f%.ogg}").wav"; done
+node tools/sounds/generate.js $out/wav $out/renders/new $out/zombies
+loops="rain-light rain-heavy rain-indoor wind-breeze wind-gusts wind-storm night fire engine generator-run drip"
+for f in $out/wav/*.wav; do n=$(basename $f .wav)
+  if echo " $loops " | grep -q " $n "; then af=anull; else af="areverse,silenceremove=start_periods=1:start_threshold=-62dB,areverse"; fi
+  ffmpeg -loglevel error -y -i $f -af "$af" -ac 1 -ar 32000 -b:a 56k game/audio/$n.mp3; done
+```
+
+## How the game uses them
+
+- `game/recordings.js` maps each cue id to its file; `scripts/build.js` embeds them in `single.html`.
+- `game/soundscape.js` has one config per cue (gain, `loop`, `lazy`, `single`, `flat`, `room`). Short one-shots load
+  at start; loops and music load the first time they are needed.
+- Loops (rain, wind, night, fire, engine, generator, drip) play on the ambience channel: `game.js` sets their levels
+  every frame from the weather, the time of day, being indoors, nearby fires and generators, and the car's speed.
+  Copies overlap by 1.5 s so the seam never shows; the engine loops natively and its pitch follows the speed.
+- `sim.js` only queues cues with `hear()` (pain, bite, grab, eat, drink, bandage, craft, car start and skid, generator,
+  tap, molotov, violin, horde warning, cough, breathlessness, level up). It never touches audio.
+- Room reverb: `Soundscape.setRoom` picks small room, house, cinema hall, cave or outdoors from where the player stands;
+  shots, doors, impacts and (at half) footsteps send to it.
+- The infected death voices (CC0 recordings) fade and darken over their length at run time.

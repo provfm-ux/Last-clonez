@@ -22,6 +22,18 @@ let failures = 0;
 const check = (name, passed, detail = "") => { if (!passed) failures++; if (passed && quiet) return; console.log((passed ? "PASS " : "FAIL ") + name + (detail ? "  [" + detail + "]" : "")); };
 const idle = {x: 0, y: 0, run: false};
 const run = (s, ticks, input = idle) => { for (let i = 0; i < ticks && s.mode === "play"; i++) Sim.tick(s, .033, input); return s; };
+// Cinema trap: tick until the whole horde has left the toilets; returns where each one stepped out. Each one is parked,
+// asleep, in the aisles as soon as it appears, so the doorway clears and the player stays unharmed.
+const releaseHorde = s => {
+  const toilets = s.world.objects.find(o => o.id === "cinema-wc"), points = [], seen = new Set();
+  const park = () => { for (const z of s.world.enemies) if (z.origin === "cinema-horde" && !seen.has(z)) {
+    seen.add(z); points.push({x: z.x, y: z.y});
+    Object.assign(z, {x: 12.5 + seen.size % 3, y: 8.5 + Math.floor(seen.size / 3) % 6, path: [], dormant: true, alert: 0});
+  } };
+  for (let i = 0; i < 400 && toilets.released < Data.cinemaTrap.horde; i++) { park(); s.player.hp = 100; Sim.tick(s, .033, idle); }
+  park(); s.player.hp = 100;
+  return points;
+};
 const fresh = mode => Sim.createControl(mode, "carer", "shelter");
 
 {
@@ -259,6 +271,15 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const slow = stepCount(.35), normal = stepCount(1);
   check("áudio: passos espaçam com movimento lento e param em repouso",
     stepCount(0) === 0 && slow > 0 && slow < normal, slow + "/" + normal);
+  const surfaces = new Set(), s = fresh("training");
+  Object.assign(s.player,findTile(s,t => [0,1,2,3,4,5].every(offset => World.clear(s.world,t.x+.5+.5*offset,t.y+.5-.5*offset))));
+  s.world.enemies = [];
+  for (let i = 0; i < 48; i++) {
+    Sim.tick(s,.033,{x:1,y:0,run:false});
+    for (const cue of s.sounds.splice(0)) if (cue.kind === "stepSoft" || cue.kind === "stepHard") surfaces.add(cue.surface);
+  }
+  check("áudio: cada passo diz em que chão pisa", surfaces.size > 0 &&
+    [...surfaces].every(x => ["grass","sand","gravel","concrete","wood","water","puddle"].includes(x)), [...surfaces].join());
 }
 
 { const s = fresh("training"), p = s.player, wall = findTile(s, t => t.solid === true);
@@ -420,7 +441,8 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   p.bag.push(keyOf(door)); const ok = Sim.contextual(s, door);
   check("chaves: a chave certa destranca e abre", ok !== false && door.locked === false && door.open === true);
   check("áudio: só uma abertura bem-sucedida produz o som de porta", s.sounds.splice(0).map(cue => cue.kind).join() === "doorOpen");
-  check("áudio: fechar a porta tem um som próprio", Sim.door(s,door) && s.sounds.splice(0).map(cue => cue.kind).join() === "doorClose");
+  check("áudio: fechar e reabrir a porta dá o som de madeira", Sim.door(s,door) && Sim.door(s,door) &&
+    s.sounds.splice(0).map(cue => cue.kind + ":" + cue.material).join() === "doorClose:wood,doorOpen:wood");
   const window = s.world.objects.find(o => o.kind === "window" && o.active && !o.open && !o.boards);
   Object.assign(p,{x:window.x,y:window.y});
   check("áudio: partir o vidro produz um som uma única vez",
@@ -767,11 +789,17 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
       check("winner can be defeated with an ordinary hit", Sim.attack(run,winner) && winner.hp === 0);
     }
     if (outcome === "winner" || outcome === "trophy") {
-      const prize = run.world.objects.find(o => o.loot?.some(item => item.id === "raffletrophy"));
+      const prizes = ["cinematicket", "slashedtee", "eyeballchocs", "gummyfingers", "brainjelly"];
+      const prize = run.world.objects.find(o => o.loot?.some(item => item.id === "cinematicket"));
+      const bag = prize?.loot ?? [];
+      check("raffle prize is a bag of horror sweets and souvenirs, never a trophy: " + outcome, bag.length >= 2 &&
+        bag.every(item => prizes.includes(item.id) && Data.items[item.id]) && !run.world.objects.some(o => o.loot?.some(item => item.id === "raffletrophy")) &&
+        bag.reduce((n, item) => n + item.qty, 0) >= 3, bag.map(item => item.id + "x" + item.qty).join(" "));
       Object.assign(run.player,{x:prize.x,y:prize.y});
-      check("trophy is unique and collectible: " + outcome,
-        Sim.collect(run,prize,0) === 1 && Sim.quantity(run.player.bag,"raffletrophy") === 1 &&
-        Sim.quantity(Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(run)))).player.bag,"raffletrophy") === 1);
+      check("raffle prizes are collectible and saved: " + outcome,
+        Sim.collect(run,prize,0) >= 1 && Sim.quantity(run.player.bag,"cinematicket") >= 1 &&
+        Sim.quantity(Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(run)))).player.bag,"cinematicket") >= 1);
+      check("the raffle sweets are food: " + outcome, ["eyeballchocs", "gummyfingers", "brainjelly"].every(id => Data.items[id].use === "food" && Data.items[id].nutrition > 0));
     }
   }
 }
@@ -1750,19 +1778,27 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("cinema.statue o ídolo está no palco em todos os modos (um só jogo)", statue?.active && c.world.tiles.find(t => t.x === 11 && t.y === 5)?.room === "Stage" &&
     ["survival", "longhaul", "harsh"].every(mode => Sim.create(17, mode, "carer", context.Expedition.generator, undefined, "cinema").world.objects.some(o => o.id === "cinema-statue")));
   const take = s => { const st = s.world.objects.find(o => o.id === "cinema-statue"); Object.assign(s.player, {x: 11.5, y: 6.5}); return Sim.takeStatue(s, st); };
-  const doors = s => s.world.objects.filter(o => o.action === "door" && o.kind !== "window" && o.building === s.world.buildings.find(b => b.type === "cinema").id);
+  const doors = s => s.world.objects.filter(o => o.action === "door" && o.kind !== "window" && o.id !== "cinema-wc" && o.building === s.world.buildings.find(b => b.type === "cinema").id);
+  const toilets = c.world.objects.find(o => o.id === "cinema-wc");
+  check("cinema.wc a porta dos WC fica no canto do fundo, junto à torneira, e está sempre encravada", toilets?.sealed && !toilets.open &&
+    Math.hypot(toilets.x - 6.5, toilets.y - 15.5) < 1.5 && World.tileAt(c.world, toilets.x, toilets.y).kind === "door");
   const win = s => s.world.objects.find(o => o.action === "door" && o.kind === "window");
-  check("cinema.statue retirar a estátua: horda de 50, portas encravadas, estátua no saco", take(c) && !statue.active &&
-    c.world.enemies.filter(z => z.origin === "cinema-horde").length === 50 && doors(c).every(o => o.sealed && !o.open) &&
+  const taken = take(c), first = c.world.enemies.filter(z => z.origin === "cinema-horde").length, click = c.effects.some(e => e.text === "CLICK" && e.impact >= .7), out = releaseHorde(c);
+  check("cinema.wc a horda sai dos WC um a um, sempre junto à porta", first === 1 && out.length === 50 &&
+    out.every(p => Math.hypot(p.x - toilets.x, p.y - toilets.y) < 2.6) && toilets.released === 50, first + " / " + out.length);
+  check("cinema.statue retirar a estátua: horda de 50, portas encravadas, estátua no saco", taken && !statue.active &&
+    c.world.enemies.filter(z => z.origin === "cinema-horde").length === 50 && doors(c).every(o => o.sealed && !o.open) && toilets.sealed &&
     win(c).reinforced === Data.cinemaTrap.windowHits && Sim.quantity(c.player.bag, "goldstatue") === 1);
-  check("cinema.statue retirar o ídolo é um impacto grande (game-feel)", c.effects.some(e => e.text === "CLICK" && e.impact >= .7));
+  check("cinema.statue retirar o ídolo é um impacto grande (game-feel)", click);
   check("cinema.statue a horda do cinema não dá recursos aleatórios",
     c.world.enemies.filter(z => z.origin === "cinema-horde").every(z => Sim.carriedSupply(c, z) === null));
   Object.assign(c.player, {x: doors(c)[0].x, y: doors(c)[0].y - 1});
   check("cinema.statue as portas não abrem", !Sim.door(c, doors(c)[0]) && /Jammed/.test(c.messages.at(-1).text));
+  Object.assign(c.player, {x: toilets.x + 1, y: toilets.y});
+  check("cinema.wc a porta dos WC também não abre nem se força", !Sim.door(c, toilets) && Sim.breachProblem(c, toilets, "pry") !== "");
   const saved = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(c))));
   check("cinema.statue o estado da armadilha fica gravado", doors(saved).every(o => o.sealed) && win(saved).reinforced === 3 &&
-    saved.world.enemies.filter(z => z.origin === "cinema-horde").length === 50);
+    saved.world.enemies.filter(z => z.origin === "cinema-horde").length === 50 && saved.world.objects.find(o => o.id === "cinema-wc").released === 50);
   const w = win(c); Object.assign(c.player, {x: w.x - 1, y: w.y, hp: 100});
   const hit = () => { c.player.stamina = 100; return Sim.breach(c, w, "smash"); };
   hit(); hit();
@@ -1775,7 +1811,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   Object.assign(c.player, {x: w.x + 1, y: w.y, hp: 100}); c.world.enemies = c.world.enemies.filter(z => z.origin !== "cinema-horde");
   run(c, 1);
   check("cinema.statue sair pela janela cumpre o desafio e destrava as portas", c.campaign.completed.includes("cinema.statue") &&
-    doors(c).every(o => !o.sealed) && c.campaign.hints.objective === "pineridge.two-nights" && c.messages.some(m => /feel a little safer/.test(m.text)));
+    doors(c).every(o => !o.sealed) && toilets.sealed && c.campaign.hints.objective === "pineridge.two-nights" && c.messages.some(m => /feel a little safer/.test(m.text)));
 }
 
 { // cinema.buff (HISTORIA.md secções 10 e 16): protege enquanto dorme à noite; expira ao fim de 3 noites
@@ -1985,6 +2021,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const tool = id => w.player.bag.find(i => i.id === id);
   Sim.dismantleCage(w, cage);
   check("ironworks.barricade passo 1: martelo tira os parafusos e gasta-se", cage.stage === 1 && tool("hammer").condition === 35);
+  check("áudio: martelar a jaula soa a metal", w.sounds.some(cue => cue.kind === "hammer" && cue.material === "metal"));
   Sim.dismantleCage(w, cage);
   check("ironworks.barricade passo 2: pé-de-cabra arranca as chapas", cage.stage === 2 && tool("crowbar").condition === 35);
   const saved = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(w))));
@@ -2023,7 +2060,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   run(c, 1);
   check("cinema.scene a tensão começa logo a seguir", c.sounds.some(x => x.kind === "tension"));
   check("cinema.scene cada porta mostra SLAM (pista visual dos sons)", c.effects.filter(e => e.text === "SLAM").length === 2);
-  const horde = c.world.enemies.filter(z => z.origin === "cinema-horde"), statue = {x: 11.5, y: 5.5};
+  const horde = releaseHorde(c), statue = {x: 11.5, y: 5.5};
   const mean = point => horde.reduce((n, z) => n + Math.hypot(z.x - point.x, z.y - point.y), 0) / horde.length;
   check("cinema.scene a horda sai do canto da torneira", horde.length === 50 && mean(tap) < mean(statue), mean(tap).toFixed(1) + " vs " + mean(statue).toFixed(1));
   c.world.enemies = c.world.enemies.filter(z => z.origin !== "cinema-horde"); c.sounds = []; Object.assign(c.player, {hp: 100});
@@ -2072,10 +2109,11 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const c = Sim.travel(s, ex); Object.assign(c.player, {x: 11.5, y: 6.5}); Sim.takeStatue(c, c.world.objects.find(o => o.id === "cinema-statue"));
   const original = World.route; let chase = 0, worst = 0;
   World.route = (...a) => { if (a[6] === "force") chase++; return original(...a); };
-  try { for (let i = 0; i < 120; i++) { chase = 0; Sim.tick(c, 1/60, idle); c.player.hp = 100; worst = Math.max(worst, chase); } } finally { World.route = original; }
+  try { for (let i = 0; i < 600; i++) { chase = 0; Sim.tick(c, 1/60, idle); c.player.hp = 100; worst = Math.max(worst, chase); } } finally { World.route = original; }
   const horde = c.world.enemies.filter(z => z.origin === "cinema-horde");
   check("perf.routes no máximo " + Data.routeBudget + " caminhos de perseguição por imagem com a horda", worst > 0 && worst <= Data.routeBudget, "pior imagem: " + worst);
-  check("perf.routes a horda continua a perseguir (todos têm caminho ou estão a chegar)", horde.filter(z => z.path.length || Math.hypot(z.x - c.player.x, z.y - c.player.y) < 2).length > 40);
+  check("perf.routes a horda continua a perseguir (todos têm caminho ou estão a chegar)", horde.length > 20 &&
+    horde.filter(z => z.path.length || Math.hypot(z.x - c.player.x, z.y - c.player.y) < 2).length > horde.length * .8, horde.length + " fora dos WC");
 }
 
 { // ui.campaign-goals (revisão, sugestão 1): objetivos da campanha no topo, no diário e na seta de direção
@@ -2117,7 +2155,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
       c.world.enemies.some(z => z.id === "cinema-winner"));
     Object.assign(c.player, {x: 11.5, y: 6.5});
     check("story.all-modes " + mode + ": a armadilha funciona (horda de 50, portas trancadas)", Sim.takeStatue(c, c.world.objects.find(o => o.id === "cinema-statue")) &&
-      c.world.enemies.filter(z => z.origin === "cinema-horde").length === 50 && c.world.objects.filter(o => o.sealed).length === 2);
+      releaseHorde(c).length === 50 && c.world.objects.filter(o => o.sealed && o.id !== "cinema-wc").length === 2);
   }
   const plain = fresh("survival"); Sim.testJump(plain, 6, {}, {anyMode: true}); plain.world.npc.mode = "refuge"; plain.world.npc.hp = 100; run(plain, 2);
   check("story.all-modes fora da campanha a Eva não parte nem há dicas", plain.world.npc.mode === "refuge" && plain.campaign.eva === "" &&

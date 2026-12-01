@@ -457,6 +457,8 @@ const Sim = (() => {
         const hall = world.buildings[0], inHall = {building:hall.id, zone:hall.id, active:true};
         world.objects.push({id:"cinema-statue",kind:"statue",name:"Golden idol",action:"cinema-statue",x:11.5,y:5.5,tint:.7,solid:false,...inHall},
           {id:"cinema-tap",kind:"beertap",name:"Members' beer tap",x:6.5,y:15.5,tint:.5,solid:true,...inHall},
+          // The toilets in the back corner, by the tap: always jammed. The trap's horde comes out of here, one by one.
+          {id:"cinema-wc",kind:"door",name:"Toilets",action:"door",x:5.5,y:14.5,open:false,locked:true,sealed:true,hp:90,boards:0,solid:false,...inHall},
           {id:"cinema-note",kind:"record",action:"cinema-note",name:"Members' social notice",x:7.5,y:14.5,tint:.54,read:false,solid:false,...inHall});
         // The raffle winner always walks the hall (its own random stream, so the rest of the cinema is unchanged).
         if (!world.enemies.some(z => z.id === "cinema-winner") && rules.count) {
@@ -468,7 +470,7 @@ const Sim = (() => {
       if (world.cinema === "trophy" || !rules.count && world.cinema === "winner") {
         world.objects.push({id:"cinema-trophy",kind:"crate",name:"Abandoned prize case",x:20.5,y:7.5,
           building:world.buildings[0].id,zone:world.buildings[0].id,tint:.65,active:true,solid:false,action:"loot",searched:false,
-          loot:[{id:"raffletrophy",qty:1,condition:100}]});
+          loot:rafflePrizes(seed)});
       }
     }
     Chronicle.place(world);
@@ -1407,7 +1409,7 @@ const Sim = (() => {
         const damage = Math.round(crashSpeed * 5);
         car.hp = Math.max(0, car.hp - damage); p.driveSpeed = 0;
         noise(s, p.x, p.y, 14);
-        hear(s,"crash",p);
+        hear(s,"crash",p,1,0,"metal");
         if (damage >= 25 && !(p.fracture > 0) && s.world.rng() < .25) breakLeg(s, "The crash broke your leg.");
         s.effects.push({x: p.x, y: p.y, text: "CRASH −" + damage, color: "#e3a289", life: 1});
         if (car.hp > 0 && car.hp < 45 && !car.warnedSmoke) { car.warnedSmoke = true; notify(s, "The engine is smoking. Repair the vehicle soon.", true); }
@@ -1630,17 +1632,20 @@ const Sim = (() => {
       if (World.tileAt(s.world,x,y)?.building === hall.id && World.clear(s.world,point.x,point.y,.18) && distance(point,s.player) > 3.5) spots.push(point);
     }
     // The members' social was by the beer tap: the horde comes out of that corner.
-    const tap = s.world.objects.find(o => o.id === "cinema-tap") ?? statue;
-    spots.sort((a,b) => distance(a,tap) - distance(b,tap) || a.y - b.y || a.x - b.x);
-    for (let i = 0; i < Data.cinemaTrap.horde; i++) {
-      const z = newInfected(s, spots[i % spots.length], "cinema-horde", rng);
-      Object.assign(z,{alert:1, chaseX:s.player.x, chaseY:s.player.y, replan:i * .03}); // first routes spread over 1.5 s
+    const tap = s.world.objects.find(o => o.id === "cinema-tap") ?? statue, toilets = s.world.objects.find(o => o.id === "cinema-wc");
+    if (toilets) { toilets.released = 0; releaseFromToilets(s, toilets); }
+    else { // visits saved before the toilets existed: the whole horde stands up in the tap corner at once
+      spots.sort((a,b) => distance(a,tap) - distance(b,tap) || a.y - b.y || a.x - b.x);
+      for (let i = 0; i < Data.cinemaTrap.horde; i++) {
+        const z = newInfected(s, spots[i % spots.length], "cinema-horde", rng);
+        Object.assign(z,{alert:1, chaseX:s.player.x, chaseY:s.player.y, replan:i * .03}); // first routes spread over 1.5 s
+      }
     }
     s.atmosphere.awake = true;
     s.effects.push({x: statue.x, y: statue.y, text: "CLICK", color: "#e8c25e", life: 1.2, impact: .8});
     // Sound sequence (docs/audio/cinema-trap.md): click, both doors slam, the social stirs by the tap, tension under it all.
     hear(s, "idolClick", statue);
-    for (const [i, door] of s.world.objects.filter(o => o.sealed).entries()) {
+    for (const [i, door] of s.world.objects.filter(o => o.sealed && o.id !== "cinema-wc").entries()) {
       hear(s, "doorSlam", door, 1, .35 + i * .25);
       s.effects.push({x: door.x, y: door.y, text: "SLAM", color: "#e3a289", life: 1});
     }
@@ -1652,15 +1657,42 @@ const Sim = (() => {
     return true;
   }
 
+  // The El Gordo raffle prize bag: always a ticket stub, then two or three random horror sweets and souvenirs.
+  // Its own random stream from the seed, so world generation and the shared rng are untouched.
+  function rafflePrizes(seed) {
+    const rng = Level.seeded((seed ^ 0x6a77e) >>> 0), pool = ["slashedtee", "eyeballchocs", "gummyfingers", "brainjelly", "cinematicket"];
+    const loot = [{id: "cinematicket", qty: 1, condition: 100}];
+    for (let i = 0, n = 2 + Math.floor(rng() * 2); i < n; i++) {
+      const id = pool[Math.floor(rng() * pool.length)], held = loot.find(entry => entry.id === id);
+      if (held) held.qty++; else loot.push({id, qty: 1, condition: 100});
+    }
+    return loot;
+  }
+
+  // The trap's horde leaves the toilets one at a time: the next one steps out once the doorway is clear.
+  // toilets.released counts them (saved with the door), so removing infected never brings more.
+  function releaseFromToilets(s, toilets) {
+    if (!Number.isInteger(toilets.released) || toilets.released >= Data.cinemaTrap.horde) return;
+    // The doorway first, then the spots just past it as the queue spills into the corner.
+    const out = [[1,0],[1,-.6],[1.7,-.3],[1.6,.4],[2.3,-.8],[2.4,0]].map(([dx,dy]) => ({x: toilets.x + dx, y: toilets.y + dy}))
+      .find(p => World.clear(s.world, p.x, p.y, .18) && !s.world.enemies.some(z => z.hp > 0 && distance(z, p) < .55));
+    if (!out) return;
+    const z = newInfected(s, out, "cinema-horde", Level.seeded((s.seed ^ 0x51a7e ^ (toilets.released + 1) * 7919) >>> 0));
+    Object.assign(z, {alert:1, chaseX:s.player.x, chaseY:s.player.y, replan:0});
+    toilets.released++;
+  }
+
   function updateCinemaTrap(s) {
     if (s.world.region !== "cinema" || s.campaign.completed.includes("cinema.statue")) return;
     const statue = s.world.objects.find(o => o.id === "cinema-statue"), hall = s.world.buildings.find(b => b.type === "cinema");
     if (!statue || statue.active) return;
     if (World.tileAt(s.world,s.player.x,s.player.y)?.building === hall.id) {
+      const toilets = s.world.objects.find(o => o.id === "cinema-wc");
+      if (toilets) releaseFromToilets(s, toilets);
       if (s.elapsed >= (s.nextTension ?? 0)) { hear(s, "tension", s.player); s.nextTension = s.elapsed + Data.cinemaTrap.tensionEvery; }
       return;
     }
-    for (const o of s.world.objects) if (o.sealed) o.sealed = false;
+    for (const o of s.world.objects) if (o.sealed && o.id !== "cinema-wc") o.sealed = false;
     s.campaign.completed.push("cinema.statue");
     CampaignHints.track(s.campaign.hints, "pineridge.two-nights", s.minutes);
     s.campaign.buffUntil = (runDay(s.minutes) + Data.cinemaTrap.buffNights - 1) * 1440 + 390;
@@ -1708,7 +1740,7 @@ const Sim = (() => {
   }
 
   // Campaign objects added after campaign saves already existed: older saves get them back on load.
-  const campaignFixtures = new Set(["cinema-statue", "campaign-page-0", "campaign-page-1", "campaign-page-2", "cinema-tap", "cinema-note", "eva-diary", "iron-cage", "iron-toolboard", "iron-terminal-0", "iron-terminal-1", "iron-terminal-2", "grotto-plate", "westfields-ledger", "fathill-case", "ai-terminal", "vic-diary", ...Object.keys(Data.optionalAreas).map(id => id.replace("opt.", "opt-")),
+  const campaignFixtures = new Set(["cinema-statue", "campaign-page-0", "campaign-page-1", "campaign-page-2", "cinema-tap", "cinema-note", "cinema-wc", "eva-diary", "iron-cage", "iron-toolboard", "iron-terminal-0", "iron-terminal-1", "iron-terminal-2", "grotto-plate", "westfields-ledger", "fathill-case", "ai-terminal", "vic-diary", ...Object.keys(Data.optionalAreas).map(id => id.replace("opt.", "opt-")),
     ...["w", "e"].flatMap(side => [0, 1, 2, 3, 4].map(i => "fortress-gate-" + side + "-" + i))]);
 
   // ironworks.barricade: a barricaded weapon cage and a toolboard in the machine shop, and three line-computer terminals.
@@ -1751,7 +1783,7 @@ const Sim = (() => {
     tool.condition = (tool.condition ?? 100) - rule.wear;
     cage.stage++;
     noise(s, cage.x, cage.y, 9);
-    hear(s, "hammer", cage);
+    hear(s, "hammer", cage, 1, 0, "metal");
     s.effects.push({x:cage.x, y:cage.y, text:cage.stage < rule.stages.length ? "CLANG" : "OPEN", color:"#c9d6ae", life:.8, impact:.3});
     notify(s, stage.done);
     if (cage.stage < rule.stages.length) return true;
@@ -2461,11 +2493,26 @@ const Sim = (() => {
     }
   }
 
-  function hear(s, kind, point, intensity = 1, delay = 0) {
+  function hear(s, kind, point, intensity = 1, delay = 0, material = "") {
     const zombieVoice = kind === "near" || kind === "distant" || kind === "horde";
-    s.sounds.push({kind,x:point.x,y:point.y,muffled:!lineOfSight(s,s.player,point),zombieVoice,intensity,...(delay ? {delay} : {})});
+    s.sounds.push({kind,x:point.x,y:point.y,muffled:!lineOfSight(s,s.player,point),zombieVoice,intensity,
+      ...(delay ? {delay} : {}),...(material ? {material} : {})});
     if (s.sounds.length > 5) s.sounds.shift();
   }
+
+  // What a struck object is made of, for the sound only (never saved).
+  const surfaceOf = o => o.material === "stone" ? "stone" : o.kind === "gate" ? "metal" : "wood";
+  const weaponMaterial = id =>
+    ["bat","torch","spear","carvedspear","broom","rollingpin"].includes(id) ? "wood" : id === "flintknife" ? "stone" :
+    ["harpoon","pipe","axe","knife","machete","shovel","golfclub","foundrymaul","crowbar","hatchet","wrench","fryingpan"].includes(id) ? "metal" : "";
+
+  // Which footstep texture a ground surface plays (sound only, never saved). Hard ground holds puddles in the rain.
+  const stepSurfaces = {grass:"grass",field:"grass",sand:"sand",path:"gravel",rock:"gravel",cave:"gravel",
+    asphalt:"concrete",concrete:"concrete",rail:"concrete",tile:"wood",bridge:"wood",water:"water"};
+  const stepSurface = (s, surface) => {
+    const step = stepSurfaces[surface] ?? "concrete";
+    return step === "concrete" && s.weather === "Rain" ? "puddle" : step;
+  };
 
   const zombieVoices = new WeakMap();
 
@@ -2665,7 +2712,7 @@ const Sim = (() => {
       } else if (s.world.cinema === "guest" && p.x >= 17.5 && p.y >= 17.5) {
         a.awake = true;
         s.cinemaGuestUntil = s.elapsed + 7;
-        notify(s,"A figure ducks behind the concessions counter. ‘Keep the trophy,’ they whisper.");
+        notify(s,"A figure ducks behind the concessions counter. ‘Keep the sweets,’ they whisper.");
       }
     }
     if (!a.awake && World.tileAt(s.world,p.x,p.y)?.tendril) wakeNest(s);
@@ -2935,7 +2982,7 @@ const Sim = (() => {
     o.open = !o.open;
     World.sync(s.world);
     noise(s, o.x, o.y, auto ? 1.2 : 2);
-    hear(s,o.kind === "window" ? "windowSlide" : o.open ? "doorOpen" : "doorClose",o,auto ? .75 : 1);
+    hear(s,o.kind === "window" ? "windowSlide" : o.open ? "doorOpen" : "doorClose",o,auto ? .75 : 1,0,surfaceOf(o));
     return true;
   }
 
@@ -2950,7 +2997,7 @@ const Sim = (() => {
     addXp(s, "crafting", 5);
     World.sync(s.world);
     noise(s, o.x, o.y, 5);
-    hear(s,"hammer",o);
+    hear(s,"hammer",o,1,0,"wood");
     notify(s, "Barricade reinforced. The noise may attract the infected.");
     return true;
   }
@@ -3608,8 +3655,8 @@ const Sim = (() => {
     if (enemy.kind === "pip") pipFinale(s);
     hearZombie(s,"death",enemy);
     const winner = enemy.origin === "cinema-winner";
-    const item = winner ? "raffletrophy" : Data.outfits[enemy.outfit]?.item, supply = winner ? null : carriedSupply(s, enemy);
-    const loot = item ? [{id: item, qty: 1, condition: Data.items[item].damage ? 60 : 100}] : [];
+    const item = winner ? null : Data.outfits[enemy.outfit]?.item, supply = winner ? null : carriedSupply(s, enemy);
+    const loot = winner ? rafflePrizes(s.seed) : item ? [{id: item, qty: 1, condition: Data.items[item].damage ? 60 : 100}] : [];
     if (supply) loot.push({id: supply, qty: 1, condition: 100});
     s.world.objects.push({id: "built" + s.serial++, x: enemy.x, y: enemy.y, kind: "drop",
       name: winner ? "The El Gordo Winner" : "Fallen infected", active: true, solid: false, action: "loot", searched: !loot.length, corpse: !winner, died: s.minutes,
@@ -3641,7 +3688,7 @@ const Sim = (() => {
     else if (conditionBefore >= 20 && item.condition < 20) notify(s, "Your " + Data.items[item.id].name + " is nearly worn out. Repair it or switch weapons.", true);
     noise(s, p.x, p.y, w.noise);
     const hit = !w.firearm || s.world.rng() < aimChance(s, z);
-    hear(s,w.firearm ? "shot" : "strike",w.firearm ? p : z);
+    hear(s,w.firearm ? "shot" : "strike",w.firearm ? p : z,1,0,w.firearm ? "" : weaponMaterial(item.id));
     const matchup = Data.combatStyles[w.combat].damage[z.kind] ?? 1;
     const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1)) : 0;
     const counter = hit && (z.exposed ?? 0) > s.elapsed;  // a freshly shaken-off infected takes a counter hit
@@ -3991,6 +4038,7 @@ const Sim = (() => {
         if (!s.sounds.length) {
           const soft = surface === "grass" || surface === "sand" || surface === "field";
           hear(s,soft ? "stepSoft" : "stepHard",p,s.quiet ? .38 : s.running ? 1.22 : .78);
+          s.sounds.at(-1).surface = stepSurface(s,surface);
         }
       }
       audibleStride.set(p,remaining);
@@ -4147,7 +4195,7 @@ const Sim = (() => {
             if (o.hp <= 0) {
               Object.assign(o, {boards:0, open:true, hp:0, locked:false, latched:false, broken:true});
               World.sync(s.world);
-              hear(s,o.kind === "window" ? "glassSmash" : "crash",o);
+              hear(s,o.kind === "window" ? "glassSmash" : "crash",o,1,0,surfaceOf(o));
               z.bash = null;
               notify(s, o.name + " gave way.", true);
             }
@@ -4707,6 +4755,7 @@ const Sim = (() => {
       (o.alarmArmed === undefined || typeof o.alarmArmed === "boolean" && (!o.alarmArmed || original?.alarmArmed)) &&
       (o.sealed === undefined || typeof o.sealed === "boolean" && (!o.sealed || !o.open)) &&
       (o.reinforced === undefined || Number.isInteger(o.reinforced) && o.reinforced >= 0 && o.reinforced <= Data.cinemaTrap.windowHits) &&
+      (o.released === undefined || Number.isInteger(o.released) && o.released >= 0 && o.released <= Data.cinemaTrap.horde) &&
       (o.broken === undefined || typeof o.broken === "boolean" && (!o.broken || (o.boards > 0 ? !o.open : o.open && o.hp === 0)));
     const foreignCar = o => o.kind === "car" && o.action === "loot" && o.active && !o.away && o.homeRegion !== region &&
       (o.homeRegion === Regions.home ? /^o\d{1,3}$/.test(o.id) : Object.hasOwn(Regions.vehicleNames, o.id) && o.id.startsWith(o.homeRegion + "-"));

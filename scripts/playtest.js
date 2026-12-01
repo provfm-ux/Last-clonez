@@ -160,6 +160,39 @@ const scenarios = {
     return {pass: labels === "Gas/Brake/Exit" && parked < .01 && moved > .4 && c.speed < .5 && c.car,
       notes: "touch buttons in the car: " + labels + ", idle drift " + parked.toFixed(2) + ", Gas moved " + moved.toFixed(2) + " tiles, speed after Brake " + c.speed.toFixed(2)};
   },
+  async "touch-pc-keyboard"(page) { // touchscreen PC: touch buttons show, but WASD still drives and the Run button works with WASD
+    const pc = await page.context().browser().newContext({viewport: {width: 1280, height: 800}, hasTouch: true});
+    page = await pc.newPage();
+    await page.route(origin + "**", route => {
+      const file = path.join(root, decodeURIComponent(new URL(route.request().url()).pathname));
+      if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
+      route.fulfill({status: 200, contentType: types[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file)});
+    });
+    await page.goto(origin + "index.html");
+    await page.waitForFunction(() => typeof Sim !== "undefined" && document.getElementById("start-btn"));
+    await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...rest) => { window.__state = s; return tick(s, ...rest); }; });
+    await startCampaign(page);
+    await page.evaluate(() => pt.calm());
+    const hold = async (key, ms) => {
+      const a = await page.evaluate(() => ({x: pt.s().player.x, y: pt.s().player.y}));
+      await page.keyboard.down(key); await page.waitForTimeout(ms);
+      const running = await page.evaluate(() => pt.s().running);
+      await page.keyboard.up(key);
+      const b = await page.evaluate(() => ({x: pt.s().player.x, y: pt.s().player.y}));
+      return {moved: Math.hypot(b.x - a.x, b.y - a.y), running};
+    };
+    const touch = await page.locator("#touch-run").isVisible();
+    await page.click("#touch-run");
+    const run = await hold("d", 700);
+    await page.click("#touch-run");
+    await page.evaluate(() => { pt.calm(); const s = pt.s(), car = s.world.objects.find(o => o.kind === "car" && o.hp > 0);
+      Object.assign(s.player, {x: car.x, y: car.y, path: []}); car.fuel = 80; Sim.enterVehicle(s, car); });
+    await page.waitForTimeout(300);
+    const drive = await hold("w", 1200);
+    await pc.close();
+    return {pass: touch && Boolean(run.running) && drive.moved > 1,
+      notes: "touch buttons shown: " + touch + ", Run button + D running: " + Boolean(run.running) + ", W in the car moved " + drive.moved.toFixed(2) + " tiles"};
+  },
   async "afterlife-small-screens"(page) { // panel and touch controls never cover your body: small, landscape and rotated phones
     const rows = [];
     const probe = async label => {
@@ -243,12 +276,21 @@ const scenarios = {
     await page.evaluate(() => { pt.calm(); pt.beside(pt.s().world.objects.find(o => o.id === "cinema-statue")); });
     await use(page, "cinema-statue");
     const r = await page.evaluate(() => ({taken: !pt.s().world.objects.find(o => o.id === "cinema-statue").active,
-      horde: pt.s().world.enemies.filter(z => z.origin === "cinema-horde").length, sealed: pt.s().world.objects.filter(o => o.sealed).length}));
-    await page.evaluate(() => { const s = pt.s(); s.player.hp = 100; });
+      horde: pt.s().world.enemies.filter(z => z.origin === "cinema-horde").length, sealed: pt.s().world.objects.filter(o => o.sealed && o.id !== "cinema-wc").length}));
+    // The horde leaves the toilets in the back corner one by one: wait (player kept alive) until all 50 are out.
+    const started = Date.now();
+    const out = await page.evaluate(() => new Promise(done => {
+      const t0 = performance.now(), wc = pt.s().world.objects.find(o => o.id === "cinema-wc");
+      const step = () => { pt.s().player.hp = 100;
+        if (wc.released >= Data.cinemaTrap.horde || performance.now() - t0 > 40000) return done({released: wc.released, nearDoor: pt.s().world.enemies.filter(z => z.origin === "cinema-horde").length});
+        requestAnimationFrame(step); };
+      step();
+    }));
+    const seconds = (Date.now() - started) / 1000;
     const fps = await framesPerSecond(page);
-    return {pass: winner && note && r.taken && r.horde === 50 && r.sealed === 2,
-      notes: "winner walking: " + winner + ", notice read with Use: " + note + ", idol taken: " + r.taken + ", horde: " + r.horde +
-        ", doors sealed: " + r.sealed + ", frame rate with the horde: " + fps.toFixed(0) + " fps", shot: true, fps};
+    return {pass: winner && note && r.taken && r.horde >= 1 && r.horde < 50 && out.released === 50 && r.sealed === 2,
+      notes: "winner walking: " + winner + ", notice read with Use: " + note + ", idol taken: " + r.taken + ", out of the toilets at once: " + r.horde +
+        ", all " + out.released + " out after " + seconds.toFixed(0) + " s, doors sealed: " + r.sealed + ", frame rate with the horde: " + fps.toFixed(0) + " fps", shot: true, fps};
   },
   async "setup-traits"(page) {
     await page.evaluate(helpers);

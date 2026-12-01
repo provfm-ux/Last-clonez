@@ -9,6 +9,7 @@
   const setupKey = "last-shelter-control-world-setup-v1";
   const stick = {pointer: null, originX: 0, originY: 0, x: 0, y: 0};
   const motionKeys = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"]);
+  const keyboardMoving = () => [...keys].some(key => motionKeys.has(key) && key !== "shift");
   // Movement follows the physical WASD position (event.code) so AZERTY, Dvorak and similar layouts work.
   const codeKeys = {KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", ArrowUp: "arrowup", ArrowDown: "arrowdown", ArrowLeft: "arrowleft", ArrowRight: "arrowright"};
   let state = Sim.createControl("survival", "carer", "shelter"), lastFrame = performance.now(), nextHud = 0, nextMap = 0, nextSave = 10, lastRender = 0, noiseRings = false, look = (() => { try { const v = localStorage.getItem("clonez-gfx"); return v === "classic" || v === "fast" ? v : "dark"; } catch { return "dark"; } })();
@@ -2714,10 +2715,13 @@
       const input = {
         x: stick.x || Number(keys.has("d") || keys.has("arrowright")) - Number(keys.has("a") || keys.has("arrowleft")),
         y: stick.y || Number(keys.has("s") || keys.has("arrowdown")) - Number(keys.has("w") || keys.has("arrowup")),
-        run: keys.has("shift") || (touchRun && stick.pointer !== null)
+        // The Run toggle also applies to keyboard movement (touchscreen PCs show the touch buttons next to WASD).
+        run: keys.has("shift") || (touchRun && (stick.pointer !== null || keyboardMoving()))
       };
-      // Touch driving: the stick steers, the Gas and Brake buttons are pedals held down.
-      if (state.player.vehicle && $("touch-controls").offsetParent) Object.assign(input, {pedals: true, throttle: pedal.gas, brake: pedal.brake});
+      // Touch driving: the stick steers, the Gas and Brake buttons are pedals held down. WASD keeps keyboard driving
+      // even where the touch buttons show (touchscreen PCs), unless a pedal is held.
+      if (state.player.vehicle && $("touch-controls").offsetParent && (!keyboardMoving() || pedal.gas || pedal.brake))
+        Object.assign(input, {pedals: true, throttle: pedal.gas, brake: pedal.brake});
       const steps = Math.max(1, Math.ceil(delta / .03));
       if (afterlife) {
         const movement = Afterlife.screenInput(input);

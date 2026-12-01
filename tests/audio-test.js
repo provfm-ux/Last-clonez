@@ -12,7 +12,7 @@ async function run() {
   const ctx = {
     state:"running", destination:{},
     async decodeAudioData(bytes) { decoded.push(bytes.byteLength); return {recorded:bytes.byteLength}; },
-    createBuffer(channel,length) { const channelData = new Float32Array(length); return {getChannelData:() => channelData}; },
+    createBuffer(channel,length,rate) { const channelData = new Float32Array(length); return {rate,getChannelData:() => channelData}; },
     createBufferSource() {
       const source = {...node(),playbackRate:{value:1},start(when) { this.when = when; sources.push(this); },stop() { this.stopped = true; }};
       return source;
@@ -76,6 +76,52 @@ async function run() {
     assert.equal(samples.at(-1) < .005 && samples.at(-1) > -.005,true,kind);
     sources.at(-1).onended();
   }
+  const takeOf = kind => { const buffer = play(kind); sources.at(-1).onended(); return buffer; };
+  for (const kind of ["stepHard","strike","glassSmash"]) {
+    const seen = new Set();
+    let previous = takeOf(kind);
+    seen.add(previous);
+    for (let index = 0; index < 24; index++) {
+      const next = takeOf(kind);
+      assert.notEqual(next,previous,kind+" never repeats the same take twice in a row");
+      seen.add(next); previous = next;
+    }
+    assert.ok(seen.size >= 3,kind+" rotates through several takes");
+    const [a,b] = [...seen].map(buffer => buffer.getChannelData(0));
+    assert.ok(a.some((value,index) => Math.abs(value-b[index]) > 1e-3),kind+" takes differ");
+  }
+  assert.equal(takeOf("glassSmash").rate,32000,"sharp cues are baked at 32 kHz");
+  assert.equal(takeOf("glassSmash").getChannelData(0).length,Math.ceil(.53*32000));
+  assert.equal(takeOf("tension").rate,16000,"drones stay at 16 kHz");
+  assert.equal(takeOf("tension"),takeOf("tension"),"single-take cues reuse one buffer");
+  const struck = (kind,material) => { audio.play(ctx,{kind,x:0,y:0,material},{x:0,y:0}); const b = sources.at(-1).buffer; sources.at(-1).onended(); return b; };
+  for (const kind of ["crash","hammer","doorClose","doorSlam","strike"]) {
+    const plain = struck(kind).getChannelData(0), wood = struck(kind,"wood").getChannelData(0), metal = struck(kind,"metal").getChannelData(0);
+    assert.ok(metal.length > plain.length && wood.length === plain.length,kind+" metal rings on in a longer buffer");
+    assert.ok(wood.some((value,index) => Math.abs(value-plain[index]) > 1e-3),kind+" wood changes the sound");
+    for (const samples of [wood,metal,struck(kind,"stone").getChannelData(0)]) {
+      const peak = samples.reduce((max,value) => Math.max(max,Math.abs(value)),0);
+      assert.ok(peak > .05 && peak < 1 && Math.abs(samples.at(-1)) < .005,kind+" material take is clean");
+    }
+  }
+  const stepOn = (surface,kind = "stepHard") => { audio.play(ctx,{kind,x:0,y:0,surface},{x:0,y:0}); const b = sources.at(-1).buffer; sources.at(-1).onended(); return b; };
+  const stepPrints = [];
+  for (const surface of ["grass","sand","gravel","concrete","wood","water","puddle"]) {
+    const takesSeen = new Set();
+    for (let index = 0; index < 12; index++) {
+      const buffer = stepOn(surface,index % 2 ? "stepSoft" : "stepHard"), samples = buffer.getChannelData(0);
+      const peak = samples.reduce((max,value) => Math.max(max,Math.abs(value)),0);
+      assert.ok(peak > .15 && peak < .5 && Math.abs(samples.at(-1)) < .005 && buffer.rate === 32000,surface+" step is clean");
+      takesSeen.add(buffer);
+    }
+    assert.ok(takesSeen.size >= 3,surface+" steps rotate takes");
+    stepPrints.push([...takesSeen][0].getChannelData(0));
+  }
+  for (let a = 0; a < stepPrints.length; a++) for (let b = a+1; b < stepPrints.length; b++)
+    assert.ok(stepPrints[a].length !== stepPrints[b].length || stepPrints[a].some((v,i) => Math.abs(v-stepPrints[b][i]) > 1e-3),"surfaces differ");
+  assert.equal(stepOn("lava").getChannelData(0).length,Math.ceil(.15*32000),"unknown surface keeps the old step");
+  assert.equal(struck("crash","jelly").getChannelData(0).length,struck("crash").getChannelData(0).length,"unknown material keeps the plain recipe");
+  assert.equal(struck("glassSmash","metal").getChannelData(0).length,Math.ceil(.53*32000),"only impact recipes take a material");
   audio.play(ctx,{kind:"doorSlam",x:1,y:0,delay:.5},{x:0,y:0});
   assert.equal(sources.at(-1).when,.5,"delayed cue starts later");
   sources.at(-1).onended();

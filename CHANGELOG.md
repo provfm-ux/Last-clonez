@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Phones held sideways: the world now fills the whole screen. The title bar, frame and bottom panel are gone; status, goal, menu buttons, vitals and quick buttons float on the world in small translucent pieces between the stick and the action buttons (the playable view goes from under half the screen to all of it).
 - Combat feel: a landed blow now knocks the infected back a little (not bosses), freezes the action for a few hundredths of a second (longer for heavy weapons and kills), shakes the screen and throws a spray of dark specks away from the hit. Taking a hit shakes the screen too.
 - Phones vibrate briefly on hits, kills and when you get hurt. Turn it off in Pause → Atmosphere → Vibrate on hits.
 - Logbook tests (till, cellar knock and the others) have a "Review clue" button that opens the record which unlocked them; "Back" returns to the test without losing the inputs already accepted.

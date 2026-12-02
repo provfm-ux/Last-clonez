@@ -1876,6 +1876,13 @@ const View = (() => {
     police: {top: null, bottom: null}, paramedic: {top: null, bottom: null}, construction: {top: null, bottom: null},
     obese_male: {bottom: null}
   };
+  const lookKinds = {                                       // special infected (by kind): their own scheme on the sprite they borrow
+    screamer: {skin: [["#cfcab9", 1]], hair: [["#e6e2d8", 2], ["#bdb8ad", 1]], top: [["#b2aa92", 1], ["#8b7f60", 1], ["#707270", 1]],
+      bottom: [["#5d5f62", 1], ["#3a3c41", 1]], blood: [["#8e171b+", 1]]},                     // pale, white hair, fresh blood
+    bloater: {skin: [["#9aae4f", 2], ["#a9b45c", 1], ["#86a04a", 1]], top: [["#676a3d", 1], ["#8b7f60", 1], ["#545a3a", 1]],
+      bottom: [["#3a3c41", 1], ["#545a3a", 1]], blood: [["#4b2a22", 1], ["#8e171b+", 1]]},     // sickly yellow-green, stained
+    armored: {top: [["#4b5563", 1]], bottom: [["#2f343c", 1]]}                                // riot gear: slate steel over the uniform
+  };
   const lookTables = new Map(), lookBases = new Map(), lookSheets = new Map(), lookPicks = new Map();
   let lookBudget = 0, lookFrame = 0;
   const lookLimit = () => charTier === "mini" ? 64 : 24;   // recoloured sheets kept (a mini walk sheet is ~0.3 MB)
@@ -1904,14 +1911,14 @@ const View = (() => {
     return (h >>> 0) / 4294967296;
   }
 
-  function infectedLook(id, phase, table) {
-    const key = id + ":" + phase;
+  function infectedLook(id, kind, phase, table) {
+    const key = id + ":" + kind + ":" + phase;
     let look = lookPicks.get(key);
     if (look) return look;
-    const own = lookOwn[id] ?? {}, colours = [null], names = [];
+    const own = lookOwn[id] ?? {}, special = lookKinds[kind] ?? {}, colours = [null], names = [];
     let bloody = false;
     for (let r = 1; r < lookRegions.length; r++) {
-      const name = lookRegions[r], list = name in own ? own[name] : lookColours[name];
+      const name = lookRegions[r], list = name in special ? special[name] : name in own ? own[name] : lookColours[name];
       let pick = null;
       if (list && (table.present.has(r) || r === 5 && table.stains.size)) {
         let total = 0;
@@ -1981,7 +1988,7 @@ const View = (() => {
   function infectedSheet(img, src, entry, a) {
     const table = lookTable(entry);
     if (!table) return img;
-    const look = infectedLook(entry.id, Number.isFinite(a.phase) ? a.phase : 0, table);
+    const look = infectedLook(entry.id, a.kind, Number.isFinite(a.phase) ? a.phase : 0, table);
     const key = src.file + "|" + look.key, hit = lookSheets.get(key);
     if (hit) { hit.used = lookFrame; return hit.canvas; }
     if (lookBudget <= 0) return img;

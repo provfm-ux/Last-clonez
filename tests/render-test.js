@@ -689,7 +689,14 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const steady = per(n => { for (let i = 0; i < n; i++) View.render(ls, 7 + i / 60, 1 / 60); }, 5);
       check("zombies sem clones: com as folhas feitas, um frame não lê nem pinta píxeis", !steady.getImageData && !steady.putImageData && !steady.createImageData,
         "getImageData " + (steady.getImageData || 0) + ", putImageData " + (steady.putImageData || 0));
-      const solo = ls.world.enemies[5];                                     // a corpse keeps the look it had alive
+      ls.world.enemies = [zombie(20, {kind: "bloater"}), zombie(21, {kind: "armored", outfit: "patrol"}), zombie(22, {kind: "screamer"})];
+      for (let i = 0; i < 3; i++) { lookDraws.length = 0; View.render(ls, 7.5 + i / 60, 1 / 60); }
+      const special = Object.fromEntries(lookDraws.map(a => a[0].look.split("|")).map(([file, k]) => [file.split("_")[0], parts(k)]));
+      const bloater = lookDraws.map(a => parts(a[0].look.split("|")[1])).find(k => ["#9aae4f", "#a9b45c", "#86a04a"].includes(k[0]));
+      check("infetados especiais: o inchado fica verde doentio, o blindado de aço por cima da farda, o gritador pálido",
+        lookDraws.length === 3 && Boolean(bloater) && special.police?.[2] === "#4b5563" && special.police?.[3] === "#2f343c" &&
+        lookDraws.some(a => parts(a[0].look.split("|")[1])[0] === "#cfcab9"), lookDraws.map(a => a[0].look).join(" "));
+      const solo = zombie(5);                                               // a corpse keeps the look it had alive
       ls.world.enemies = [solo]; lookDraws.length = 0; View.render(ls, 8, 1 / 60);
       const alive = lookDraws.at(-1)?.[0].look;
       solo.hp = 0; lookDraws.length = 0;

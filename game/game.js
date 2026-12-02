@@ -663,7 +663,7 @@
       levels.windBreeze = (heavy ? 1 : raining ? .9 : .8) * wind;
       if (heavy) levels.rainHeavy = inside ? 0 : 1;
       else if (raining) levels.rainLight = inside ? 0 : 1;
-      if (raining && inside) { levels.rainIndoor = heavy ? 1 : .7; levels.drip = .5; }
+      if (raining && inside) { levels.rainIndoor = heavy ? 1 : .3; levels.drip = .1; }
       if (night && !raining) levels.night = inside ? .3 : 1;
     } else levels.drip = .5;
     const flames = [...(state.fires ?? []).filter(f => f.until > state.elapsed).map(f => [f, 1]),

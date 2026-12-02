@@ -232,6 +232,11 @@ async function generated() {
   ctx.currentTime = 20; audio.ambience(ctx, {rainLight: 1}); await wait(); audio.ambience(ctx, {rainLight: 1});
   const outdoorLevel = started.filter(source => source.buffer?.duration === 6 && !source.loop).at(-1).next.next.gain.value;
   assert.ok(Math.abs(outdoorLevel - .35 * .25) < 1e-9, "outdoor rain sits at a quarter of its first level: " + outdoorLevel);
+  const before = started.length;
+  ctx.currentTime = 30; audio.ambience(ctx, {rainIndoor: 1}); await wait(); audio.ambience(ctx, {rainIndoor: 1});
+  const indoorLevel = started.slice(before).filter(source => !source.loop).at(-1).next.next.gain.value;
+  // The indoor file is ~20 dB louder than the outdoor light rain, so its gain sits far below (it must never sound louder inside).
+  assert.ok(Math.abs(indoorLevel - .16 * .25) < 1e-9 && indoorLevel < outdoorLevel / 2, "indoor rain is quieter than outdoor: " + indoorLevel);
   console.log("Recorded files load lazily, music never stacks, loops crossfade and release, engine follows speed, room reverb by cue, dying voice fades OK");
 }
 

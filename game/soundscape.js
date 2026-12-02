@@ -79,7 +79,7 @@ const Soundscape = (() => {
     // Loops play on the ambience channel (Soundscape.ambience); flat = heard at the listener (no distance or pan).
     // Outdoor weather and night sit at a quarter of their first level (playtest: they were too present).
     ...Object.fromEntries([
-      ["rainLight",.35*outdoor],["rainHeavy",.4*outdoor],["rainIndoor",.35],["windBreeze",.5*outdoor],["night",.35*outdoor],["fire",.45],["engine",.35,{native:true}],["generatorRun",.3],["drip",.3]
+      ["rainLight",.35*outdoor],["rainHeavy",.4*outdoor],["rainIndoor",.16*outdoor],["windBreeze",.5*outdoor],["night",.35*outdoor],["fire",.45],["engine",.35,{native:true}],["generatorRun",.3],["drip",.3]
     ].map(([id,gain,extra]) => [id,{seconds:0,gain,cut:20000,file:true,lazy:true,loop:true,...extra}])),
     ...Object.fromEntries([
       ["thunderNear",.5*outdoor,{flat:true,lazy:true}],["thunderFar",.45*outdoor,{flat:true,lazy:true}],["windHowl",.6*outdoor,{flat:true,lazy:true}],

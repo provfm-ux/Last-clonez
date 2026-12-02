@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Fix: rain heard from inside a house was louder than standing in it outside; the indoor rain and its drip now sit well below the outdoor rain (heavy rain still a little more present than light).
 - Logbook tests (till, cellar knock and the others) have a "Review clue" button that opens the record which unlocked them; "Back" returns to the test without losing the inputs already accepted.
 - Fix: in the death games your body could stay invisible for the whole run when its sprite sheet was still downloading; the darkened copy is now made only once the sheet has fully loaded.
 - Fix: the seated (and lying) survivor is drawn after the furniture, so a sofa or bed sorted in front no longer hides them; object labels hide while resting.

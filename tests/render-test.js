@@ -477,6 +477,21 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   const calm = frame(1/60);
   check("game-feel com Reduce flicker o ecrã não abana", calm[0] === rest[0] && calm[1] === rest[1]);
 }
+{ // infetados especiais: desenham-se (rastejante, gritador, inchado, blindado no chão) e o gás do inchado é barato
+  const run = Sim.createControl("training","carer","shelter"); View.prepare(run.world); run.visualAtmosphere = "full";
+  const p0 = run.player;
+  run.world.enemies = ["crawler","screamer","bloater","armored"].map((kind, i) => ({id:"r"+kind, kind, stats:context.Data.infected[kind], hp:20,
+    x:p0.x + 1 + i * .5, y:p0.y + 1, stagger:0, windup:0, swing:0, path:[], alert:0, phase:i, face:1, downUntil: kind === "armored" ? 99 : 0}));
+  const per = fn => { const before = {...counts}; fn(); return Object.fromEntries(Object.keys(counts).map(k => [k, counts[k] - (before[k] || 0)])); };
+  let ok = true; try { View.render(run, 0, 1/60); } catch (e) { ok = false; console.log(e); }
+  const plain = per(() => View.render(run, 0, 1/60));
+  run.gasClouds = [{x:p0.x + 1, y:p0.y, until:run.elapsed + 5}];
+  const gas = per(() => View.render(run, 0, 1/60));
+  check("especiais: os quatro novos infetados desenham-se e o gás custa 3 elipses sem gradientes",
+    ok && (gas.ellipse || 0) - (plain.ellipse || 0) === 3 && (gas.createRadialGradient || 0) === (plain.createRadialGradient || 0),
+    ((gas.ellipse || 0) - (plain.ellipse || 0)) + " elipses");
+  run.gasClouds = [];
+}
 { // ironworks: o terminal do computador da linha desenha-se, barato e sem gradientes
   const run = Sim.createControl("campaign","carer","shelter"); Sim.testJump(run, 6, {}, {anyMode: true});
   const ex = run.world.objects.find(o => o.id === "exit-ironworks"); Object.assign(run.player, {x: ex.x, y: ex.y + (ex.y > run.world.height / 2 ? -1 : 1)});

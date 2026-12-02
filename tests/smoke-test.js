@@ -2751,5 +2751,58 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     let ok = true, why = ""; try { Sim.restore(JSON.parse(JSON.stringify(old.Sim.snapshot(o)))); } catch (e) { ok = false; why = e.message; }
     check("compatibilidade: gravação " + mode + " da versão antiga abre", ok, why); } }
 
+{ // special infected: crawler, screamer, bloater, riot infected
+  const kinds = {};
+  for (const seed of [11, 222, 3333]) for (const z of Sim.createControl("survival","carer","shelter",undefined,{seed}).world.enemies) kinds[z.kind] = (kinds[z.kind] || 0) + 1;
+  check("especiais: mundos novos têm rastejantes, gritadores, inchados e blindados",
+    ["crawler","screamer","bloater","armored"].every(k => kinds[k] > 0) && kinds.walker > kinds.crawler, JSON.stringify(kinds));
+  const calm = Sim.createControl("relaxed","carer","shelter",undefined,{seed:11});
+  check("especiais: mistura só de walkers não traz gritadores nem blindados",
+    calm.rules.mix !== "walkers" || calm.world.enemies.every(z => !["screamer","bloater","armored"].includes(z.kind)));
+  const calls = mix => { let n = 0; for (let k = 0; k < 40; k++) World.infected({seed:1, buildings:[]}, "c", 5, 5, mix, () => { n++; return (k * .618) % 1; }); return n; };
+  check("especiais: a escolha não gasta mais números do rng do mundo (mesmos mapas e saves antigos)",
+    calls("walkers") === 40 * 3 && calls("mixed") === 40 * 4, calls("walkers") + " / " + calls("mixed"));
+
+  const run = Sim.createControl("training","carer","shelter",undefined,{seed:17}), p = run.player;
+  const spot = findTile(run, t => World.clear(run.world,t.x+.5,t.y+.5) && World.clear(run.world,t.x+1.5,t.y+.5) &&
+    World.clear(run.world,t.x+2.5,t.y+.5) && World.sees(run.world,t.x+.5,t.y+.5,t.x+1.5,t.y+.5));
+  Object.assign(p, spot);
+  const make = (kind, dx = .8) => { const z = {id:"sp-"+kind, kind, stats:Data.infected[kind], hp:Data.infected[kind].hp, x:spot.x+dx, y:spot.y,
+    stagger:0, windup:0, swing:0, path:[], alert:0, cooldown:5, replan:9, wander:9, phase:1}; run.world.enemies = [z]; return z; };
+  const ready = () => { p.cooldown = 0; p.stamina = 100; };
+  p.bag.push({id:"bat",qty:1,condition:100,uid:"sp-bat"}); Sim.use(run, p.bag.length - 1);
+
+  let z = make("armored"); ready(); Sim.attack(run, z);
+  const resisted = Data.infected.armored.hp - z.hp;
+  z.x = spot.x + .8; ready(); Sim.shove(run);
+  const downed = z.downUntil > run.elapsed; ready(); const before = z.hp; Sim.attack(run, z);
+  check("blindado: o taco quase não o magoa, um empurrão derruba-o e no chão leva dano a dobrar",
+    resisted > 0 && resisted < 16 && downed && before - z.hp > resisted * 3, resisted + " vs " + (before - z.hp));
+
+  z = make("crawler"); ready(); Sim.shove(run);
+  check("rastejante: baixo demais para empurrar e agarra mais vezes",
+    z.stagger === 0 && Math.abs(z.x - (spot.x + .8)) < 1e-9 && Data.grab.chance.crawler > Data.grab.chance.walker && run.effects.some(e => e.text === "TOO LOW"));
+
+  z = make("bloater"); z.hp = 1; ready(); Sim.attack(run, z);
+  const hp = p.hp = 100; p.sick = 0;
+  for (let i = 0; i < 10; i++) Sim.tick(run, .1);
+  check("inchado: ao morrer deixa gás que magoa e adoece quem fica dentro",
+    run.gasClouds?.length === 1 && p.hp < hp && p.sick > 0, (100 - p.hp).toFixed(2) + " hp, sick " + (p.sick ?? 0).toFixed(1));
+  Object.assign(p, {x: spot.x - 3 > 3 ? spot.x - 3 : spot.x + 4}); const outside = p.hp;
+  run.gasClouds[0].until = run.elapsed + 5; for (let i = 0; i < 5; i++) Sim.tick(run, .1);
+  check("inchado: fora da nuvem já não magoa", p.hp >= outside - .01 || Sim.distance(p, run.gasClouds[0]) < Data.specialInfected.gas.radius);
+  run.gasClouds = []; Object.assign(p, spot);
+
+  z = make("screamer", 2);
+  const far = {id:"far", kind:"walker", stats:Data.infected.walker, hp:60, x:spot.x + 2, y:spot.y + 9, stagger:0, windup:0, swing:0, path:[], alert:0, cooldown:0, replan:0, wander:9, phase:2};
+  run.world.enemies.push(far); z.cooldown = 0;
+  const d0 = Sim.distance(z, p);
+  Sim.tick(run, .05);
+  check("gritador: ao ver-te grita, acorda infetados longe e aparece o aviso",
+    z.screamAt > run.elapsed && far.alert > 0 && run.flags.seen_screamer && run.effects.some(e => e.text === "SCREAM"));
+  for (let i = 0; i < 30; i++) Sim.tick(run, .1);
+  check("gritador: afasta-se em vez de atacar", Sim.distance(z, p) >= d0 - .2, d0.toFixed(2) + " → " + Sim.distance(z, p).toFixed(2));
+}
+
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

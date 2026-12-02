@@ -1,6 +1,8 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Four new infected, a share of the walkers in new worlds and hordes, each with its own answer: the crawler (low and slow, faint in the debris until you are close, grabs your legs, too low to shove: stamp on it), the screamer (keeps its distance and screams, calling every infected nearby: kill it first or from range), the bloater (bursts into a gas cloud that hurts, sickens and tires you: kill it from range or step back) and the riot infected (armour shrugs off light hits: shove it over and hit it while it is down, or use a heavy weapon). The first time you see each one, a message says how to deal with it; the target marker names them.
+- They reuse existing sprites with a tint until they get their own. Saved games keep the infected they had; world layouts and loot are unchanged.
 - Logbook tests (till, cellar knock and the others) have a "Review clue" button that opens the record which unlocked them; "Back" returns to the test without losing the inputs already accepted.
 - Fix: in the death games your body could stay invisible for the whole run when its sprite sheet was still downloading; the darkened copy is now made only once the sheet has fully loaded.
 - Fix: the seated (and lying) survivor is drawn after the furniture, so a sofa or bed sorted in front no longer hides them; object labels hide while resting.

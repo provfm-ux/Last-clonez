@@ -3668,6 +3668,7 @@ const Sim = (() => {
     if (enemy.kind === "vic") vicFinale(s);
     if (enemy.kind === "pip") pipFinale(s);
     hearZombie(s,"death",enemy);
+    if (enemy.kind === "bloater") burstGas(s, enemy);
     const winner = enemy.origin === "cinema-winner";
     const item = winner ? null : Data.outfits[enemy.outfit]?.item, supply = winner ? null : carriedSupply(s, enemy);
     const loot = winner ? rafflePrizes(s.seed) : item ? [{id: item, qty: 1, condition: Data.items[item].damage ? 60 : 100}] : [];
@@ -3675,6 +3676,42 @@ const Sim = (() => {
     s.world.objects.push({id: "built" + s.serial++, x: enemy.x, y: enemy.y, kind: "drop",
       name: winner ? "The El Gordo Winner" : "Fallen infected", active: true, solid: false, action: "loot", searched: !loot.length, corpse: !winner, died: s.minutes,
       loot});
+  }
+
+  // Bloater gas (transient, not saved): a cloud that hurts, sickens and tires the survivor standing in it.
+  function burstGas(s, at) {
+    const G = Data.specialInfected.gas;
+    (s.gasClouds ??= []).push({x: at.x, y: at.y, until: s.elapsed + G.seconds});
+    s.effects.push({x: at.x, y: at.y, text: "BURST", color: "#b8c46a", life: 1, impact: .3});
+    hear(s, "crash", at);
+  }
+
+  function updateGas(s, dt) {
+    if (!s.gasClouds?.length) return;
+    s.gasClouds = s.gasClouds.filter(c => c.until > s.elapsed);
+    const G = Data.specialInfected.gas, p = s.player;
+    if (p.vehicle || !s.gasClouds.some(c => distance(c, p) < G.radius)) return;
+    p.hp = Math.max(0, p.hp - G.hp * dt); s.harm = "bloater gas";
+    p.sick = clamp((p.sick ?? 0) + G.sick * dt, 0, 100);
+    p.stamina = Math.max(0, p.stamina - G.stamina * dt);
+    s.gasCough = (s.gasCough ?? 0) - dt;
+    if (s.gasCough <= 0) { s.gasCough = 1.6; hear(s, "cough", p); notify(s, "The gas burns your throat. Get out of the cloud.", true); }
+  }
+
+  // Screamer: when it sees the survivor it screams (every `every` s), calling every infected within `radius`, and backs away.
+  function screamerTurn(s, z, d) {
+    const S = Data.specialInfected.scream, p = s.player;
+    if ((z.screamAt ?? 0) <= s.elapsed) {
+      z.screamAt = s.elapsed + S.every;
+      noise(s, z.x, z.y, S.radius);
+      hear(s, "alarm", z);
+      s.effects.push({x: z.x, y: z.y - .3, text: "SCREAM", color: "#ffb08f", life: 1.1, impact: .25});
+    }
+    if (d < S.keepAway) {
+      const away = Math.max(d, .01);
+      z.chaseX = z.x + (z.x - p.x) / away * 3; z.chaseY = z.y + (z.y - p.y) / away * 3;
+      if (!World.clear(s.world, z.chaseX, z.chaseY)) { z.chaseX = z.x; z.chaseY = z.y; }
+    }
   }
 
   function attack(s, z) {
@@ -3704,7 +3741,8 @@ const Sim = (() => {
     noise(s, p.x, p.y, w.noise);
     const hit = !w.firearm || s.world.rng() < aimChance(s, z);
     hear(s,w.firearm ? "shot" : "strike",w.firearm ? p : z,1,0,w.firearm ? "" : weaponMaterial(item.id));
-    const matchup = Data.combatStyles[w.combat].damage[z.kind] ?? 1;
+    const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
+    const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
     const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1)) : 0;
     const counter = hit && (z.exposed ?? 0) > s.elapsed;  // a freshly shaken-off infected takes a counter hit
     const dealt = bossDamage(s, z, counter ? Math.round(amount * Data.grab.counterMult) : amount);
@@ -3729,7 +3767,7 @@ const Sim = (() => {
         endWindup(z);
       }
     }
-    s.effects.push({x: z.x, y: z.y, text: hit ? (matchup < 1 ? "RESISTED " : matchup > 1 ? "STRONG " : "") + (z.guard ? "GUARDED " : "") + "−" + dealt : "MISS", color: hit ? "#efc785" : "#d2cfb6", life: .8});
+    s.effects.push({x: z.x, y: z.y, text: hit ? (down ? "EXPOSED " : matchup < 1 ? "RESISTED " : matchup > 1 ? "STRONG " : "") + (z.guard ? "GUARDED " : "") + "−" + dealt : "MISS", color: hit ? "#efc785" : "#d2cfb6", life: .8});
     addXp(s, "combat", hit ? 1.5 : .2);
     if (hit && family) addXp(s,family,1.5);
     if (w.wear > 0) addXp(s,"maintenance",.25);
@@ -3757,6 +3795,19 @@ const Sim = (() => {
     if (near.stats.boss && near.guard) {
       if (near.guardBroken) removeGuard(s, near);
       else notify(s, near.kind === "vic" ? Data.campaignText.vicBraced : Data.campaignText.fathillBraced, true);
+    }
+    if (near.kind === "crawler") {                         // too low to push away: it only lets go
+      s.effects.push({x: near.x, y: near.y, text: "TOO LOW", color: "#c9d6ae", life: .65});
+      hear(s, "effort", p);
+      return true;
+    }
+    if (near.kind === "armored") {                         // the shove topples it: open to any weapon while it is down
+      near.downUntil = s.elapsed + Data.specialInfected.armored.down;
+      near.stagger = Math.max(near.stagger, Data.specialInfected.armored.down);
+      near.swing = 0; endWindup(near);
+      s.effects.push({x: near.x, y: near.y, text: "KNOCKED DOWN", color: "#f0d27a", life: .8, impact: .2});
+      hear(s, "effort", p);
+      return true;
     }
     const brute = near.kind === "brute" || near.stats.boss;
     if (!brute || near.windup <= 0) {
@@ -4173,6 +4224,10 @@ const Sim = (() => {
       if (seen || npcSeen) {
         z.alert = 8; z.chaseX = victim.x; z.chaseY = victim.y;
       }
+      if (seen && Data.specialInfected.firstSeen[z.kind] && !s.flags["seen_" + z.kind]) {
+        s.flags["seen_" + z.kind] = true; notify(s, Data.specialInfected.firstSeen[z.kind], true);
+      }
+      if (z.kind === "screamer" && seen && z.stagger <= 0) screamerTurn(s, z, d);
       if (z.stagger > 0) { z.moving = false; endWindup(z); continue; }
       if (z.windup > 0) {
         if (!z.windupTarget) z.windupTarget = victim === npc ? "eva" : "player";
@@ -4359,6 +4414,7 @@ const Sim = (() => {
     drainLight(s, minutes);
     healFracture(s, minutes);
     updateDoorLure(s, dt);
+    updateGas(s, dt);
     updateFungalAlert(s);
     updateEnemies(s, dt);
     if (!s.flags.packWarned && s.mode === "play") {          // once per game: the first time a group comes for you

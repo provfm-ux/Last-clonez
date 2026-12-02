@@ -54,20 +54,18 @@ async function playtest(browser, device) {
     const original = await saved();
     assert.ok(original, "A save is available before testing replacements");
     await byId("advanced-start").evaluate(element => { element.open = true; });
+    // Replacing a save takes a second tap within 6 s (no browser confirm(): embedded pages answer it with "no").
     for (const id of ["recommended-btn", "longhaul-btn", "start-btn"]) {
-      let warned = false;
-      page.once("dialog", async dialog => {
-        warned = dialog.type() === "confirm";
-        await dialog.dismiss();
-      });
       await byId(id).click();
-      assert.ok(warned, id + " must confirm before replacing a save");
+      assert.ok(await byId("new-game-label").evaluate(label => label.classList.contains("warn")), id + " must warn before replacing a save");
       assert.equal(await saved(), original);
       assert.ok(await byId("hero").isVisible());
+      await page.waitForTimeout(6100);                    // let the warning lapse so the next button is a first tap again
     }
     if (!mobile) {
+      await byId("setup-world").evaluate(element => { element.open = true; });
       await byId("world-seed").fill("271828");
-      page.once("dialog", dialog => dialog.accept());
+      await byId("start-btn").click();
       await byId("start-btn").click();
       await byId("hero").waitFor({state:"hidden"});
       assert.equal(JSON.parse(await saved()).seed, 271828);

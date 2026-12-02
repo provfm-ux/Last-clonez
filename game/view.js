@@ -953,6 +953,14 @@ const View = (() => {
       line(p(x-.26,y-.11,12),p(x+.28,y-.11,19),"#ab825d",2);
       return;
     }
+    if (kind === "record" && o.action === "field-note") {   // a note pinned to a standing signpost by the entrance
+      shadow(x,y,9,4);
+      f(-.04,-.04,0,.08,.08,30,wood);
+      f(-.2,-.05,22,.4,.06,13,wood);
+      f(-.15,-.06,25,.3,.02,8,["#d9c9a2","#9d8c6c","#756b57"]);
+      for (const z of [27.5,29.5,31.5]) line(p(x-.11,y-.07,z),p(x+.1,y-.07,z),"#6b5e48",1);
+      return;
+    }
     if (kind === "record") {
       shadow(x,y,11,4);
       f(-.2,-.17,1,.4,.34,2,["#d9c9a2","#9d8c6c","#756b57"]);
@@ -1448,23 +1456,26 @@ const View = (() => {
 
   function marker(x, y, z, text, color = "#ebc278", alpha = 1) {
     const [sx, sy] = p(x, y, z);
+    // Labels keep one size on screen: zooming in enlarges the world, not the label over the survivor's head.
+    const k = Math.min(1, 1.2 / (camera.zoom || 1));
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = "#111811ee";
+    ctx.translate(sx, sy); ctx.scale(k, k);
+    ctx.fillStyle = "#111811dd";
     ctx.strokeStyle = color;
     ctx.font = "700 12px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const w = ctx.measureText(text).width + 15;
     ctx.beginPath();
-    ctx.roundRect(sx - w / 2, sy - 10, w, 20, 3);
+    ctx.roundRect(-w / 2, -10, w, 20, 3);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = color;
-    ctx.fillText(text, sx, sy + 1);
-    poly([[sx - 3, sy + 12], [sx + 3, sy + 12], [sx, sy + 17]], color);
+    ctx.fillText(text, 0, 1);
+    poly([[-3, 12], [3, 12], [0, 17]], color);
     ctx.restore();
-    return {x:sx, y:sy, width:w};
+    return {x:sx, y:sy, width:w * k};
   }
 
   // Frame cells share a native pixel grid and fixed equipment palettes.
@@ -2087,7 +2098,7 @@ const View = (() => {
     if (gear === "bag") return {pose: "bag", x: wake.x, y: wake.y, lift: 0};
     const bed = near(o => o.action === "bed");
     if (bed?.kind === "tent") return {pose: "bag", x: bed.x + .35, y: bed.y + .55, lift: 0};
-    if (bed && (a.resting || gear)) return {pose: "lie", x: bed.x - .08, y: bed.y, lift: 11, fit: .82};
+    if (bed && (a.resting || gear)) return {pose: "lie", x: bed.x, y: bed.y + .04, lift: 13, fit: .9};   // beds run along world y, pillow at the far end
     const seat = a.resting && near(o => seatKinds.has(o.kind));
     if (seat) return {pose: "sit", x: seat.x, y: seat.y, lift: 9};
     return null;
@@ -2133,8 +2144,9 @@ const View = (() => {
       ctx.drawImage(sheet, rx, ry, w, h, Math.round(sx - sprite.anchor[0] * z), Math.round(sy - sprite.anchor[1] * z), Math.round(w * z), Math.round(h * z));
       return true;
     }
-    ctx.save();                                       // lying figures follow the floor grid (the world x axis on screen)
+    ctx.save();                                       // lying figures follow the bed: the world y axis on screen, head on the pillow
     ctx.translate(Math.round(sx), Math.round(sy));
+    ctx.scale(-1, 1);
     ctx.rotate(Math.atan2(halfH, halfW));
     ctx.drawImage(sheet, rx, ry, w, h, -Math.round(sprite.anchor[0] * z), -Math.round(sprite.anchor[1] * z), Math.round(w * z), Math.round(h * z));
     ctx.restore();
@@ -2191,17 +2203,35 @@ const View = (() => {
       if (sheet === undefined) return false;           // mask still loading: draw the procedural sprite meanwhile
       sheet ||= img;
     } else if (!isPlayer && a.stats && entry.looks) sheet = infectedSheet(img, src, entry, a);   // every infected its own look
-    const frame = posed ? anim[1] ?? Math.floor(stride * named.frames) % named.frames : baked ? Math.floor(stride * walk.frames) % walk.frames : 0;
+    // Every infected limps (a sprinting runner excepted): the bad leg drags, so half the cycle is slow and the body dips on it.
+    const limp = !isPlayer && a.stats && a.moving && !posed && !reaching && !(a.kind === "runner" && a.alert > 0) && a.kind !== "crawler";
     let dx = 0, dy = 0;
+    if (limp) {
+      const side = (a.phase ?? 0) * 7 % 1 < .5 ? 1 : -1;            // which leg is bad, stable per infected
+      const drag = stride % 1 >= .5, u = drag ? (stride % 1 - .5) * 2 : 0;
+      stride = drag ? .5 + u * u * .5 : stride % 1;                  // the dragging step lingers, then catches up
+      dy += Math.sin(u * Math.PI) * 1.8 * scale; dx += side * Math.sin(u * Math.PI) * .9 * scale;
+    }
+    const frame = posed ? anim[1] ?? Math.floor(stride * named.frames) % named.frames : baked ? Math.floor(stride * walk.frames) % walk.frames : 0;
     if (a.moving && !baked && !posed) {                // no baked cycle for this size: step bob + sway on the stride phase
       const wave = Math.sin(stride * Math.PI * 2);
       dy = -Math.abs(wave) * 1.5 * scale; dx = wave * .6 * scale;
     }
     const lunge = a.swing > 0 ? 2.5 : a.windup > 0 ? -1.2 : a.flash > 0 ? -1.5 : 0;   // strike, wind-up, recoil
     dx += vec[0] * lunge * scale; dy += vec[1] * lunge * scale * .5;
-    const left = Math.round(x - src.anchor[0] * z + dx), top = Math.round(y - src.anchor[1] * z + dy);
+    // The crawler has no walk cycle: pressed flat to the ground, it hauls itself forward in jerks (reach, pull, rest).
+    let squash = 1;
+    if (!isPlayer && a.kind === "crawler" && a.hp > 0) {
+      squash = .8;
+      if (a.moving) {
+        const c = stride % 1, pull = c < .35 ? -c / .35 : c < .6 ? -1 + (c - .35) / .25 * 1.6 : .6 - (c - .6) / .4 * .6;
+        dx += vec[0] * pull * 2.2 * scale; dy += vec[1] * pull * 1.1 * scale;
+        squash = .8 - Math.max(0, -pull) * .07;                       // flattens as it reaches, rises a little on the pull
+      }
+    }
+    const left = Math.round(x - src.anchor[0] * z + dx), top = Math.round(y - src.anchor[1] * z * squash + dy);
     ctx.drawImage(sheet, index * src.cell[0], frame * src.cell[1], src.cell[0], src.cell[1],
-      left, top, Math.round(src.cell[0] * z), Math.round(src.cell[1] * z));
+      left, top, Math.round(src.cell[0] * z), Math.round(src.cell[1] * z * squash));
     const hand = posed ? named.hands?.[frame]?.[index] : baked ? walk.hands?.[frame]?.[index] : t.hands?.[index];   // the weapon hand on this pose
     if (hand) charHand = [left + hand[0] * z, top + hand[1] * z];
     if (posed) charAnim = anim[0];
@@ -3137,35 +3167,34 @@ const View = (() => {
       c.fillStyle = "#ededed";
       c.fillRect(lx-3,ly-10,6,3);
     }
-    // Footprints: the next few steps of the guide path, fading out ahead, so the way round scenery is visible.
-    if (session.guidePath?.length && !session.result && !session.blind) {
-      for (const [i,step] of session.guidePath.entries()) {
-        if (Math.hypot(step.x-player.x,step.y-player.y) > radius*.9) break;
-        const [fx,fy] = project(step.x,step.y), lit = (session.clock*2.2-i*.35)%2 < .4;
-        const side = (i%2 ? 4 : -4)*scale, w = Math.max(3,Math.round(5*scale)), h = Math.max(2,Math.round(3*scale));
-        c.fillStyle = lit ? "#efe2c8" : i < 3 ? "#c0392f" : "#8a2a22";
-        c.fillRect(Math.round(fx+side-w/2),fy-h,w,h);                       // sole
-        c.fillRect(Math.round(fx+side-w/2+1),fy-h-Math.round(3*scale),w-2,Math.max(1,h-1));   // toes
+    // Scent trail: like a line of pellets, dots scattered across the way ahead that drift towards the prey and fade with
+    // distance. Warmer (redder, denser) as the prey gets closer. No arrow: the dots are the direction.
+    if (session.guidePath?.length && !session.result && !session.blind && !Afterlife.ready(session)) {
+      const pts = [{x:player.x,y:player.y}, ...session.guidePath], warmth = Afterlife.heat(session), gap = .42;
+      const flow = (session.clock*.9)%gap, reach = radius*.95, dot = Math.max(3,Math.round(4*scale));
+      let walked = 0, n = 0;
+      for (let i = 1; i < pts.length && walked < reach; i++) {
+        const a = pts[i-1], b = pts[i], len = Math.hypot(b.x-a.x,b.y-a.y);
+        if (len < 1e-3) continue;
+        const ux = (b.x-a.x)/len, uy = (b.y-a.y)/len;
+        for (let m = Math.max(0,Math.ceil((walked-flow)/gap)); ; m++) {   // dot m sits at m*gap+flow along the path
+          const along = m*gap+flow, d = along-walked;
+          if (d >= len || along >= reach) break;
+          if (along < .45) continue;
+          n++;
+          const fade = 1-along/reach, seed = Math.imul(m+1,2654435761)>>>0;
+          for (const k of [0,1,2]) {                                       // three dots per step, spread across the way
+            const h = ((seed>>(k*8))&255)/255, side = (k-1)*.16+(h-.5)*.18;
+            const [fx,fy] = project(a.x+ux*d-uy*side, a.y+uy*d+ux*side);
+            c.globalAlpha = Math.max(.25,fade)*(.7+.3*warmth);
+            c.fillStyle = "#0a0a0a"; c.fillRect(Math.round(fx-dot/2)-1,Math.round(fy-dot/2)-1,dot+2,dot+2);
+            c.fillStyle = warmth > .7 ? "#ff7a66" : warmth > .4 ? "#f2c48e" : "#f4efe0";
+            c.fillRect(Math.round(fx-dot/2),Math.round(fy-dot/2),dot,dot);
+          }
+        }
+        walked += len;
       }
-    }
-    if (session.pathHint && !session.result && !Afterlife.ready(session)) {
-      const [sx,sy] = project(session.pathHint.x,session.pathHint.y);
-      const length = Math.hypot(sx-x,sy-y);
-      if (length > 2) {
-        const angle = Math.atan2(sy-y,sx-x);
-        c.save();
-        c.translate(x+Math.cos(angle)*43,y+Math.sin(angle)*43);
-        c.rotate(angle);
-        c.strokeStyle = "#0a0a0a";
-        c.lineWidth = 6;
-        c.beginPath();
-        c.moveTo(-5,-6); c.lineTo(3,0); c.lineTo(-5,6); c.stroke();
-        const warmth = Afterlife.heat(session);
-        c.strokeStyle = session.clock-session.pulseAt < .55 ? warmth > .75 ? "#ff8a7a" : "#fff" : "#b5b5b5";
-        c.lineWidth = 2.5+warmth*1.5;
-        c.stroke();
-        c.restore();
-      }
+      c.globalAlpha = 1;
     }
     afterlifeOverlay(session,width,height,{panelBottom,bodyTop:feetY-heroHeight-12,bodyBottom:feetY+14,compact});
   }
@@ -3420,6 +3449,7 @@ const View = (() => {
           lateMarkers.push([entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" :
             (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label]);
         }
+        if (entry.kind === "player" && state.sleepRun && player.sleeping) lateMarkers.push([player.x, player.y, 44, "Sleeping · move to wake", "#b8c7e0", .85]);
         if (entry.kind === "player" && state.grab && player.grabbed > 0) {   // the grab: how long before it bites
           lateMarkers.push([player.x, player.y, 88, "Break free! " + Math.max(0, Data.grab.biteAt - state.grab.t).toFixed(1) + " s", "#e3a289"]);
         }
@@ -3452,7 +3482,7 @@ const View = (() => {
         // grabbed, resting or an infected in reach: no object labels over the survivor or over the combat label
         const held = Boolean(state.grab && player.grabbed > 0) || player.resting || Boolean(reachable);
         const actions = held ? [] : Sim.nearby(state).filter(o => (o.action || Sim.isFurniture(o)) && (!player.vehicle || o.action === "travel") &&
-          !(o.action==="loot"&&o.searched&&!o.loot.length&&!Sim.canStore(o)&&!hasNote(o)&&!hasCache(o)));
+          !(o.action==="loot"&&o.searched&&!o.loot.length&&!Sim.isStash(o)&&!hasNote(o)&&!hasCache(o)));
         const priority = o => {
           if (o.action === "travel") return 4;
           if ((o.action === "campfire" && Sim.fireBatch(state, o)?.remaining === 0) || hasHarvest(o)) return 3;
@@ -3482,7 +3512,12 @@ const View = (() => {
             else if (o.id?.startsWith("find-") && !o.searched) label += " · Find";
             else if (hasCache(o)) label += " · Cache";
             else if (hasNote(o)) label += " · Note";
-            objectLabels.push({...marker(o.x,o.y,["locker","fridge","exit"].includes(o.kind)?47:34,label), object:o});
+            if (Sim.isSeat(o)) label += " · Sit";
+            const lz = ["locker","fridge","exit"].includes(o.kind)||o.action==="field-note"?47:34, [lx, ly] = p(o.x,o.y,lz), [px, py] = p(player.x,player.y,22);
+            // a label over the survivor (or an infected) fades so the sprite under it stays readable
+            const covers = (x, y) => Math.abs(x - lx) < label.length * 4 + 14 && Math.abs(y - ly) < 30;
+            const over = covers(px, py) || world.enemies.some(z => z.hp > 0 && Math.abs(z.x - o.x) < 2 && Math.abs(z.y - o.y) < 2 && covers(...p(z.x, z.y, 22)));
+            objectLabels.push({...marker(o.x,o.y,lz,label,"#ebc278",over ? .45 : 1), object:o});
           }
           else {
             const [x,y]=p(o.x,o.y,30);

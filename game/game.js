@@ -79,7 +79,7 @@
 
   const esc = value => String(value).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const icon = name => '<svg class="icon"><use href="#' + name + '"/></svg>';
-  const itemIconsVersion = "icons-1";                     // also in style.css .item-icon: bump both after pixelforge icons
+  const itemIconsVersion = "icons-2";                     // also in style.css .item-icon: bump both after pixelforge icons
   const button = (label, action, disabled = false, extra = "") => navigation === "discover" && mapAction.test(action) ? "" : '<button type="button" class="small-button ' + extra + '" data-action="' + action + '"' + (disabled ? " disabled" : "") + ">" + label + "</button>";
   const time = minutes => {
     const n = Math.floor(minutes % 1440);
@@ -680,10 +680,11 @@
   function uiSound(kind) { if (!muted && audio) Soundscape.play(audio, {kind, x: 0, y: 0}, {x: 0, y: 0}); }
   function updateSoundscape() {
     if (!audio || muted) return;
-    if (afterlife || !active()) { Soundscape.ambience(audio, {}); return; }
+    if (afterlife || !active()) { Soundscape.ambience(audio, {}); Soundscape.setIndoor(audio, false); return; }
     const p = state.player, world = state.world, tile = World.tileAt(world, p.x, p.y);
     const building = tile?.building ? world.buildings.find(b => b.id === tile.building) : null;
     const below = world.underground, inside = Boolean(building) || below;
+    Soundscape.setIndoor(audio, inside);
     Soundscape.setRoom(audio, below ? "cave" : !building ? "outdoors" : smallRooms.has(tile.room) ? "small-room" :
       building.type === "cinema" ? "cinema-hall" : "house");
     const raining = state.weather === "Rain", heavy = raining && state.rules.weather === "rain";
@@ -694,7 +695,7 @@
       levels.windBreeze = (heavy ? 1 : raining ? .9 : .8) * wind;
       if (heavy) levels.rainHeavy = inside ? 0 : 1;
       else if (raining) levels.rainLight = inside ? 0 : 1;
-      if (raining && inside) { levels.rainIndoor = heavy ? 1 : .3; levels.drip = .1; }
+      if (raining && inside) { levels.rainIndoor = heavy ? .45 : .15; levels.drip = .05; }   // on the roof: well under the rain outside
       if (night && !raining) levels.night = inside ? .3 : 1;
     } else levels.drip = .5;
     const flames = [...(state.fires ?? []).filter(f => f.until > state.elapsed).map(f => [f, 1]),
@@ -721,7 +722,7 @@
     if (state.notice !== lastNotice) {
       // Only for a refusal of your own action, never in a fight (hits and wounds post danger notices too).
       const fighting = world.enemies.some(z => z.hp > 0 && z.alert > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 10);
-      if (state.notice?.danger && performance.now() - lastInput < 400 && !fighting) uiSound("uiError");
+      if (state.notice?.danger && performance.now() - lastInput < 400 && !fighting) uiSound("uiClick");   // a click, not a bleep
       lastNotice = state.notice;
     }
     const done = state.campaign?.completed.length ?? 0;
@@ -800,7 +801,7 @@
         o.action === "door" ? .2 : o.action === "harvest" ? 2 : .5;
     };
     const choices = Sim.nearby(state).filter(o => (o.action || Sim.isFurniture(o)) && (o.action !== "loot" || !o.searched || o.loot.length ||
-      Sim.canStore(o) || Sim.unreadClueAt(state, o) || Sim.isSupplyCache(state, o)))
+      Sim.isStash(o) || Sim.unreadClueAt(state, o) || Sim.isSupplyCache(state, o)))
       .sort((a, b) => rank(a) - rank(b) || Sim.distance(state.player, a) - Sim.distance(state.player, b));
     return includeDecor || !choices.some(o => !o.decor) ? choices : choices.filter(o => !o.decor);
   }
@@ -812,6 +813,7 @@
   }
 
   function interactionLabel(o) {
+    if (Sim.isSeat(o)) return "Sit";
     if (Sim.isFurniture(o)) return "Furniture";
     if (o.kind === "car") return "Vehicle";
     if (o.action === "loot") return "Loot";
@@ -892,7 +894,9 @@
       $(id + "-bar").style.width = Math.max(0, value) + "%";
     }
     $("day").textContent = "DAY " + String(day()).padStart(2, "0") + " · " + Sim.season(state).short;
-    $("timer").textContent = time(state.minutes);
+    const watch = itemCount("watch") > 0, reading = watch ? Sim.watchReading(state) : null;
+    $("timer").textContent = time(state.minutes) + (watch ? " · " + (reading.left >= 60 ? Math.floor(reading.left / 60) + "h" : reading.left + "m") + (reading.night ? " to dawn" : " to dark") : "");
+    $("timer").title = watch ? "Wristwatch: " + reading.text : "";
     $("weather").textContent = state.weather;
     const area = Regions.definitions[state.world.region], zone = World.zoneAt(state.world, p.x, p.y);
     $("location").textContent = state.mode === "menu" ? "COLD VALE" : state.world.region === Regions.home || zone.short === area.name.toUpperCase() ?
@@ -937,6 +941,7 @@
     $("carry").textContent = formatWeight(Sim.weight(p.bag)) + " / " + Sim.capacity(state) + " kg";
     $("map-seed").textContent = "SEED " + state.seed;
     $("sneak-btn").setAttribute("aria-pressed", String(state.quiet));
+    $("run-btn").setAttribute("aria-pressed", String(touchRun && !state.quiet));
     updateBelt();
     for (const id of ["search", "shove", "pack", "gear", "craft", "pause"]) $(id + "-btn").disabled = !active();
     $("attack-btn").disabled = !active() || Boolean(car);
@@ -947,6 +952,7 @@
       active() && p.cooldown <= 0 && Boolean(Sim.touchAttackTarget(state)) && !Sim.weaponProblem(state) : attackReady;
     $("touch-attack").classList.toggle("ready", !car && touchReady);
     $("sneak-btn").disabled = !active() || Boolean(car);
+    $("run-btn").disabled = !active() || Boolean(car);
     const choices = active() && !car ? nearbyObjects() : [];
     const o = choices[0], talk = !car && canTalk();
     const bat = guidedBat(choices);
@@ -1133,7 +1139,7 @@
       const pinned = state.player.pinned.includes(item.id);
       const useLabel = item.id === "flashlight" ? item === Sim.activeLight(state) ? "Switch off" : "Switch on" :
         d.damage ? equipped ? "Unequip" : "Equip" : d.slot ? worn ? "Remove" : "Equip" :
-        ({book:state.player.readBooks?.includes(item.id) ? "Studied" : "Read", food:"Eat", water:"Drink", bandage:"Bandage", disinfectant:"Disinfect", backpack:"Equip pack", painkiller:"Take", violin:"Play",molotov:"Throw"}[d.use] || "");
+        ({book:state.player.readBooks?.includes(item.id) ? "Studied" : "Read", food:"Eat", water:"Drink", bandage:"Bandage", disinfectant:"Disinfect", backpack:"Equip pack", painkiller:"Take", serum:"Inject", violin:"Play",molotov:"Throw"}[d.use] || "");
       return '<div class="item-row bag-item ' + (equipped || worn ? "equipped-item" : "") + '"><div><div class="item-top">' +
         itemIcon(item.id) + "<b>" + esc(Sim.itemName(state,item.id)) + " ×" + item.qty + '</b></div><div class="item-meta">' + itemDescription(item) + '</div></div><div class="item-actions">' +
         (useLabel ? button(useLabel, (equipped ? "unequip-" : "use-") + index, (d.use === "food" && Sim.isSpoiled(state,item)) || (d.use === "book" && state.player.readBooks?.includes(item.id)), "primary") : "") +
@@ -1331,6 +1337,7 @@
       (p.traits?.length ? '<p class="item-meta">' + p.traits.map(id => esc(Data.traits[id].name + " (" + Data.traits[id].description + ")")).join(" · ") + '</p>' : "") +
       '<div class="stats-summary"><span>LOAD · ' + formatWeight(Sim.weight(p.bag)) + " / " + Sim.capacity(state) + " kg</span></div>" +
       '<div class="item-actions">' + button("Backpack", "equipment-backpack") + button("Customize survivor", "edit-survivor") + button("Customize quick belt", "belt-edit", false, "primary") +
+      (itemCount("watch") ? '<p class="item-meta watch-reading">Wristwatch: ' + esc(Sim.watchReading(state).text) + ".</p>" : "") +
       (itemCount("watch") ? button("Wait with wristwatch", "watch-wait", Boolean(p.vehicle)) +
         button("Place watch alarm · 10 s", "arm-watch", Boolean(p.vehicle || state.atmosphere.alarm)) : "") + "</div>" +
       (lighting.length ? '<section class="inventory-section"><h3>LIGHTING</h3><div class="inventory-items">' + lighting.join("") + "</div></section>" : "") +
@@ -2784,6 +2791,7 @@
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),
     "shove-btn": shoveOrBrake, "pack-btn": bag, "gear-btn": gear, "craft-btn": crafting,
+    "run-btn": () => { touchRun = !touchRun; if (touchRun) state.quiet = false; else state.dash = false; updateHud(); },
     "sneak-btn": () => { state.quiet = !state.quiet; state.dash = false; touchRun = false; updateHud(); },
     "condition-bar": health, "close-dialog": close, "save-btn": () => save(true), "destination-btn": () => map(),
     "fullscreen-btn": toggleFullscreen,
@@ -2886,6 +2894,9 @@
     if (document.hidden) pauseOnInterruption();
   });
 
+  let sleepWake = false;                              // a tap or key while asleep: wake up on the next frame
+  addEventListener("keydown", () => { if (state.sleepRun) sleepWake = true; }, true);
+  addEventListener("pointerdown", () => { if (state.sleepRun) sleepWake = true; }, true);
   function frame(now) {
     const delta = Math.min(.2, Math.max(0, (now - lastFrame) / 1000));
     lastFrame = now;
@@ -2916,12 +2927,20 @@
         for (let i = 0; i < steps && afterlife; i++) {
           if (Afterlife.tick(afterlife,delta/steps,movement)) endAfterlife();
           else for (const cue of afterlife.cues.splice(0)) {
-            if (!muted) Soundscape.play(audio,cue,afterlife.player);
+            // the moaning that guides you is a real infected recording too, not the synth drone
+            const voice = cue.kind === "distant" || cue.kind === "near" ? {...cue, kind: "zombie.common.idle", entity: "afterlife-prey"} : cue;
+            if (!muted) Soundscape.play(audio,voice,afterlife.player);
           }
         }
       } else {
         const previousDay = state.daily.day;
-        if (now >= hitStopUntil) for (let i = 0; i < steps && active(); i++) Sim.tick(state, delta / steps, input);
+        state.liveSleep = true;                         // sleep plays out on screen: a few sim steps per frame until you move
+        if (state.sleepRun) {
+          if (input.x || input.y || sleepWake) Sim.wake(state, "You get up. ");
+          else Sim.sleepStep(state, 3);
+          sleepWake = false;
+        }
+        else if (now >= hitStopUntil) for (let i = 0; i < steps && active(); i++) Sim.tick(state, delta / steps, input);
         feelHits(now);
         updateLesson();
         if (state.campaign?.epilogue === "pending" && !dialog.open && Sim.seeEpilogue(state)) {

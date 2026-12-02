@@ -908,6 +908,17 @@ def painkiller(i):
 
 
 @recipe
+def serum(i):
+    # syringe of green antiviral: glass barrel on a diagonal, plunger top left, needle bottom right
+    i.line(4, 4, 10, 10, i.m("#d8e2dc"), 4)
+    i.line(5, 5, 9, 9, i.m("#7fbf5a", flat=True), 2)
+    i.line(2, 2, 4, 4, i.m("#8a8f8c"), 2)
+    i.line(1, 4, 4, 1, i.m("#6d726f"), 1)
+    i.line(11, 11, 14, 14, i.m("#b8c0bc"), 1)
+    i.pxs([(6, 8), (8, 10)], "#3f5a3a")
+
+
+@recipe
 def bait(i):
     i.rect(3, 7, 12, 13, i.m("#868e8b"))
     i.ell(7.5, 7, 4.5, 1.5, i.m("#4a3a2b"))

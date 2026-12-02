@@ -190,6 +190,8 @@ const Afterlife = (() => {
     if (s.result) return;
     s.gesture = {kind,until:s.clock+.45};
     const {id,player,target} = s;
+    // Your own voice comes from the real infected recordings (a different take each time): groan, bite snap, grab grunt.
+    s.cues.push({...player,kind:"zombie.common."+({groan:["idle","notice","chase"],bite:["attack"],grab:["attack","hit"]}[kind] ?? ["idle"])[Math.floor(Math.random()*({groan:3,grab:2}[kind] ?? 1))],entity:"afterlife-self"});
     const close = distance(player,target) < 1.25;
     if (kind === "bite") {
       // The body throws itself forward a little: a bite reads as an attack, not a button press.
@@ -218,7 +220,6 @@ const Afterlife = (() => {
       jolt(s,2);
       s.decoy = null;
     } else if (kind === "groan") {
-      s.cues.push({...player,kind:"near"});
       s.nextCue = 0;
     } else {
       if (kind === "bite") jolt(s,1.5,.15);
@@ -329,7 +330,7 @@ const Afterlife = (() => {
       const reachable = local.find(p => key(world,p) === key(world,destination));
       const path = reachable ? pathTo(reachable) : [];
       s.pathHint = path[1] ?? destination;
-      s.guidePath = path.slice(1,7).map(p => ({x:p.x,y:p.y}));   // a few steps ahead, drawn as footprints round the scenery
+      s.guidePath = path.slice(1,14).map(p => ({x:p.x,y:p.y}));  // the way ahead round the scenery, drawn as a scent trail of dots
       s.nextGuide = s.clock+.55;
     }
     if (s.clock >= s.nextCue || !s.soundLabel) {

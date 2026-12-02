@@ -22,8 +22,8 @@
 <meta property="og:image:alt" content="Survivors and infected on a dark isometric street, with the Last CloneZ title">
 <meta name="twitter:card" content="summary_large_image">
 <link id="micro-zombie-atlas" rel="preload" as="image" href="micro-zombies.png?v=0.34">
-<link rel="stylesheet" href="style.css?v=journal-1">
-<script src="data.js?v=splats-1" defer></script>
+<link rel="stylesheet" href="style.css?v=fb-7">
+<script src="data.js?v=fb-5" defer></script>
 <script src="research.js?v=logbook-1" defer></script>
 <script src="legacy-level.js?v=0.33" defer></script>
 <script src="level.js?v=0.33" defer></script>
@@ -34,14 +34,14 @@
 <script src="world.js?v=infected-1" defer></script>
 <script src="atmosphere.js?v=0.34" defer></script>
 <script src="recordings.js?v=real-1" defer></script>
-<script src="soundscape.js?v=indoor-rain-1" defer></script>
-<script src="afterlife.js?v=0.40-slide" defer></script>
-<script src="field-stories.js?v=3" defer></script>
+<script src="soundscape.js?v=fb-9" defer></script>
+<script src="afterlife.js?v=fb-9" defer></script>
+<script src="field-stories.js?v=fb-3" defer></script>
 <script src="campaign-hints.js?v=story-5" defer></script>
-<script src="campaign.js?v=campaign-4" defer></script>
-<script src="sim.js?v=splats-1" defer></script>
-<script src="view.js?v=splats-1" defer></script>
-<script src="game.js?v=journal-1" defer></script>
+<script src="campaign.js?v=fb-6" defer></script>
+<script src="sim.js?v=fb-9" defer></script>
+<script src="view.js?v=fb-8" defer></script>
+<script src="game.js?v=fb-9" defer></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -202,7 +202,8 @@
         <button id="search-btn" disabled><svg class="icon"><use href="#search"/></svg><span id="context-label">Use</span><kbd>F</kbd></button>
         <button id="attack-btn" title="Attack an infected target in range" disabled><svg class="icon"><use href="#aim"/></svg><span>Attack</span><kbd>␣</kbd></button>
         <button id="shove-btn" disabled><svg class="icon"><use href="#shove"/></svg><span id="shove-label">Shove</span><kbd>X</kbd></button>
-        <button id="sneak-btn" disabled aria-pressed="false"><svg class="icon"><use href="#sneak"/></svg><span>Sneak</span><kbd>C</kbd></button>
+        <button id="sneak-btn" disabled aria-pressed="false" title="Sneak: slow and quiet, infected notice you less (C)"><svg class="icon"><use href="#sneak"/></svg><span>Sneak</span><kbd>C</kbd></button>
+        <button id="run-btn" disabled aria-pressed="false" title="Run: fast and loud, uses stamina (toggle here, or hold Shift)"><svg class="icon"><use href="#bolt"/></svg><span>Run</span><kbd>⇧</kbd></button>
         <button id="pack-btn" disabled><svg class="icon"><use href="#pack"/></svg><span>Inventory</span><kbd>I</kbd></button>
       </div>
       <div class="quick-belt" id="quick-belt" role="group" aria-label="Quick belt" hidden></div>

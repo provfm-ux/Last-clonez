@@ -1,6 +1,24 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Sound: every melee blow now whooshes and lands on flesh (a wet chop for blades and axes, a meaty thud with a bone crack for bats, pipes and mauls) instead of a metal clang. Chopping a tree plays three axe chops and the split; boarding a door rings a hammer on a nail.
+- Sound: under a roof the world plays at 70 % (rain on the roof is much softer than the rain outside); refused actions click instead of bleeping.
+- Sound: the out-of-breath gasp comes out different each time (higher or lower, and every other time it trails away).
+- Death games: groans, bites and grabs use the real infected recordings, picked at random.
+- Death games: the guide is now a scent trail of scattered dots drifting along the way to the prey (redder as you close in), instead of footprints and an arrow.
+- PC: Run is now a button next to Sneak in the action row (toggle it, or keep holding Shift); both buttons explain themselves on hover.
+- Areas that are not open yet now say why in plain terms (a burning lorry on the cinema road, flood water on the FatHill road, a gas alarm at the clinic...) before the day they open.
+- Cure for the virus: Antiviral serum. One dose waits in the village clinic cache, or brew it (2 bitterfold, 1 disinfectant, 1 painkiller). It clears an infection below 75 %; later it only knocks the virus back by 40 %. The bite warning now says where to look.
+- Store items in any searched crate, shelf, locker, sideboard, cupboard or wardrobe, not only your shelter crates, fridges and car boots (Inventory, Carried, Store in).
+- Sleep plays out on screen: the survivor lies in bed while time runs fast (about 7 s for a night), hunger and thirst keep dropping, and moving or tapping wakes you. Each hour asleep, a door to the outside that is open (30 %) or closed but not boarded (4 %) can let an infected force its way in and wake you; boarded doors keep you safe. Old saves keep their notes where they were.
+- Notes found by buildings now stand on a signpost beside the entrance instead of lying on the doorstep, where they caught taps meant for the door.
+- At night your eyes adjust: without a light you now see about 3 tiles around you (up to 5.5 under a full moon) instead of less than one.
+- Every infected now limps (an alerted runner excepted): the bad leg drags and the body dips on it. The crawler is drawn flat to the ground and hauls itself forward in jerks.
+- Wristwatch: with one in the bag the top bar shows the time and how long until dark (or until first light), and Gear spells it out.
+- Fix: an infected that grabbed and bit you now lets go, staggers back chewing and cannot grab you again for 12 s; before, the same infected could grab you again and again so it felt like it never let go.
+- Fix: lying on a bed now follows the bed (head on the pillow) instead of lying across it.
+- Seats (sofa, armchair, chair) show "Sit" on their label and action button, so resting on them is easy to find.
+- Object labels keep one size on screen when you zoom in and fade to half when they cover the survivor or an infected.
 - Fix: an open interior door (the shelter's bedroom door starts open) no longer calls the street's infected into the building. Standing still on day 1 used to kill 15 of 20 new games within two minutes; only doors that open to the outside lure infected now.
 - Fix: shoving a crawler that grabs your leg now frees you (it still cannot be pushed or staggered) and opens the counter window; before, it showed TOO LOW and held on until the bite. The first opening hint names the button you see (Take bat).
 - Survivor's journal: when you die, half of each skill's XP carries over to your next new game (story or survival), marked Inherited in Skills. Dying again never stacks past half the last run.

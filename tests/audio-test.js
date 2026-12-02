@@ -180,13 +180,13 @@ async function generated() {
     createConvolver() { const c = node(); c.convolver = true; return c; }
   };
   const files = {rainLight: "audio/rain-light.mp3", rainIndoor: "audio/rain-indoor.mp3", tension: "audio/tension.mp3", painLight: "audio/pain-light.mp3", engine: "audio/engine.mp3",
-    eat: ["audio/eat.mp3", "audio/eat-22.mp3"]};
+    eat: ["audio/eat.mp3", "audio/eat-22.mp3"], breathless: "audio/breathless.mp3", uiClick: "audio/ui-click.mp3"};
   const sandbox = vm.createContext({Recordings: files, Level: {seeded: seed => () => (seed = seed * 16807 % 2147483647) / 2147483647}, atob, performance,
     async fetch(url) { fetched.push(url); if (url.endsWith("eventos.json")) return {ok: true, async json() { return {events: {"zombie.common.death": {files_ogg: ["z/death_1.ogg"], files_mp3: ["z/death_1.mp3"]}}}; }};
       return {ok: true, async arrayBuffer() { return new ArrayBuffer(url.includes("rain") || url.includes("engine") ? 6 : url.includes("tension") ? 30 : url.includes("eat-22") ? 2 : 1); }}; }});
   const audio = vm.runInContext(fs.readFileSync(path.join(__dirname, "../game/soundscape.js"), "utf8") + "\nSoundscape", sandbox);
   await audio.preload(ctx);
-  assert.deepEqual(fetched.filter(url => url.startsWith("audio/")).sort(), ["audio/eat-22.mp3", "audio/eat.mp3", "audio/pain-light.mp3"], "only short one-shots load at start");
+  assert.deepEqual(fetched.filter(url => url.startsWith("audio/")).sort(), ["audio/eat-22.mp3", "audio/eat.mp3", "audio/pain-light.mp3", "audio/ui-click.mp3"], "only short one-shots load at start");
   const voices = started.length; audio.play(ctx, {kind: "painLight", x: 0, y: 0}, {x: 0, y: 0}); audio.play(ctx, {kind: "painLight", x: 0, y: 0}, {x: 0, y: 0});
   assert.equal(started.length, voices + 1, "one player voice at a time");
   started.at(-1).onended();
@@ -237,6 +237,27 @@ async function generated() {
   const indoorLevel = started.slice(indoorStart).filter(source => !source.loop).at(-1).next.next.gain.value;
   // The indoor file is ~20 dB louder than the outdoor light rain, so its gain sits far below (it must never sound louder inside).
   assert.ok(Math.abs(indoorLevel - .16 * .25) < 1e-9 && indoorLevel < outdoorLevel / 2, "indoor rain is quieter than outdoor: " + indoorLevel);
+  // Melee family: whoosh, flesh (blunt or edged), axe in wood, hammer on a nail — generated takes, never silent.
+  for (const kind of ["swing", "hitBlunt", "hitBlade", "chopWood", "hammer"]) {
+    const n = started.length; audio.play(ctx, {kind, x: 0, y: 0}, {x: 0, y: 0});
+    const clip = started.at(-1), data = clip.buffer.getChannelData(0);
+    assert.equal(started.length, n + 1, kind + " plays"); assert.ok(data.some(v => Math.abs(v) > .05), kind + " is audible"); clip.onended();
+  }
+  // Under a roof the world is quieter; the UI click is not.
+  const levelOf = kind => { audio.play(ctx, {kind, x: 0, y: 0}, {x: 0, y: 0}); const s = started.at(-1); s.onended(); return s.next.next.gain.value; };
+  const openSlam = levelOf("doorSlam"), openClick = levelOf("uiClick");
+  audio.setIndoor(ctx, true);
+  const inSlam = levelOf("doorSlam"), inClick = levelOf("uiClick");
+  assert.ok(Math.abs(inSlam - openSlam * .7) < 1e-9 && inClick === openClick, "indoors the world drops to 70%, UI stays: " + [openSlam, inSlam, openClick, inClick]);
+  audio.setIndoor(ctx, false);
+  assert.equal(levelOf("doorSlam"), openSlam);
+  // The single gasp recording comes out as different breaths: pitch varies and some trail away.
+  const rates = new Set(); let fades = 0;
+  for (let i = 0; i < 24; i++) { audio.stop(ctx); started.forEach(s => s.onended?.()); ctx.currentTime += 3; performance.now = (base => () => base + i * 3000)(performance.now());
+    audio.play(ctx, {kind: "breathless", x: 0, y: 0}, {x: 0, y: 0}); await wait(); await wait();
+    const g = started.at(-1); if (g.buffer?.duration !== 1) continue;
+    rates.add(g.playbackRate.value.toFixed(3)); if (g.next.next.gain.events.some(([name]) => name === "exponentialRampToValueAtTime")) fades++; g.onended(); }
+  assert.ok(rates.size >= 3 && fades > 0, "gasp variants: " + rates.size + " pitches, " + fades + " fades");
   console.log("Recorded files load lazily, music never stacks, loops crossfade and release, engine follows speed, room reverb by cue, dying voice fades OK");
 }
 

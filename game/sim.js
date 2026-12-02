@@ -444,6 +444,9 @@ const Sim = (() => {
     s.dailyHistory = history.map(copy);
   }
 
+  let legacyFieldLayout = false;                 // set while rebuilding a region saved before field revision 4
+  const isLegacyField = (data, world) => (data.fieldRevision ?? 0) < FieldStories.revision && Array.isArray(data.objects) &&
+    data.objects.some(o => FieldStories.isFixture(o) && !world.objects.some(w => w.id === o.id && w.x === o.x && w.y === o.y));
   function create(seed, difficulty = "survival", role = "carer", generator = 2, options, region = Regions.home, profile) {
     const rules = Data.worldRules(difficulty, options);
     const world = World.build(seed, difficulty, generator, rules, region);
@@ -506,7 +509,8 @@ const Sim = (() => {
     }
     if (difficulty === "longhaul") stockLongHaul(world,seed);
     World.sync(world);
-    FieldStories.place(world);
+    FieldStories.place(world, legacyFieldLayout);
+    if (legacyFieldLayout) world.legacyField = true;
     stockStoneMaterials(world);
     stockPantry(world,rules);
     balanceExploration(world,difficulty);
@@ -906,7 +910,10 @@ const Sim = (() => {
     return nearby(s).filter(o => o.action === "loot").sort((a, b) => distance(s.player, a) - distance(s.player, b));
   }
 
-  const canStore = o => o.storage || o.kind === "car" || o.kind === "fridge";
+  // Dedicated storage (your crates, fridges, car boots) and any searched cupboard-like container you can put things back into.
+  const isStash = o => Boolean(o?.storage || o?.kind === "car" || o?.kind === "fridge");
+  const storeKinds = new Set(["crate", "shelf", "locker", "sideboard", "cupboard", "wardrobe", "drum", "cart", "bookcase"]);
+  const canStore = o => isStash(o) || Boolean(o?.action === "loot" && storeKinds.has(o.kind) && Array.isArray(o.loot));
   const isEquipped = (s, item) => weapon(s) === item || wornItem(s,Data.items[item.id].slot) === item ||
     item.id === "flashlight" && item.uid && item.uid === s.player.lightUid;
   const isBarrier = o => o?.kind === "fence" || o?.kind === "gate";
@@ -1049,7 +1056,7 @@ const Sim = (() => {
     const qty = all ? item.qty : 1;
     if (store) {
       const target = containers(s).find(o => canStore(o) && (store === true || store === o));
-      if (!target) { notify(s, "Move closer to a crate, fridge or car boot.", true); return 0; }
+      if (!target) { notify(s, "Move closer to a crate, cupboard, locker, fridge or car boot.", true); return 0; }
       add(target.loot, item.id, qty, itemState(item));
       target.searched = true;
     } else {
@@ -1161,6 +1168,16 @@ const Sim = (() => {
       if (p.splinted) { notify(s, "Your leg is already splinted."); return false; }
       p.splinted = true;
       addXp(s, "medical", 6);
+    } else if (data.use === "serum") {
+      if (!(p.exposure > 0)) { notify(s, "You are not infected. Keep the serum for a bite."); return false; }
+      const early = p.exposure < Data.cure.clears;
+      p.exposure = early ? 0 : Math.max(1, p.exposure - Data.cure.late);
+      p.wounds.forEach(w => { if (w.type === "bite") w.infection = 0; });
+      addXp(s, "medical", 4);
+      item.qty--; if (!item.qty) p.bag.splice(index, 1);
+      notify(s, early ? "The serum burns going in. By evening the fever breaks: the virus is gone." :
+        "Too late to clear it, but the fever eases. The virus is held back for now: find or brew another dose.", true);
+      return true;
     } else if (data.use === "painkiller") {
       if (p.pain < 1) return false;
       p.medicine = 150;
@@ -2574,9 +2591,8 @@ const Sim = (() => {
 
   // What a struck object is made of, for the sound only (never saved).
   const surfaceOf = o => o.material === "stone" ? "stone" : o.kind === "gate" ? "metal" : "wood";
-  const weaponMaterial = id =>
-    ["bat","torch","spear","carvedspear","broom","rollingpin"].includes(id) ? "wood" : id === "flintknife" ? "stone" :
-    ["harpoon","pipe","axe","knife","machete","shovel","golfclub","foundrymaul","crowbar","hatchet","wrench","fryingpan"].includes(id) ? "metal" : "";
+  // Edged weapons cut (a wet chop); everything else lands as a meaty thud.
+  const cutting = new Set(["axe","hatchet","machete","knife","flintknife","spear","carvedspear","harpoon"]);
 
   // Which footstep texture a ground surface plays (sound only, never saved). Hard ground holds puddles in the rain.
   const stepSurfaces = {grass:"grass",field:"grass",sand:"sand",path:"gravel",rock:"gravel",cave:"gravel",
@@ -3113,6 +3129,13 @@ const Sim = (() => {
   const gridPower = s => gridOnline(s, s.rules.powerDays);
   const mainsWater = s => gridOnline(s, s.rules.waterDays);
   const isNight = s => s.minutes % 1440 < 390 || s.minutes % 1440 >= 1200;
+  // What the wristwatch tells you: the time and how long until dark (20:00) or until first light (06:30).
+  function watchReading(s) {
+    const m = Math.floor(s.minutes % 1440), clock = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+    const night = isNight(s), left = night ? (390 - m + 1440) % 1440 : 1200 - m;
+    const span = (left >= 60 ? Math.floor(left / 60) + " h " : "") + (left % 60) + " min";
+    return {clock, night, left, text: clock + " · " + span + (night ? " until first light" : " until dark")};
+  }
   const shelterGenerator = s => s.world.objects.find(o => o.id === "shelter-generator");
   const generatorReaches = (o, gen) => gen?.active && distance(o, gen) <= Data.utilities.generatorRange;
   const hasPower = (s, o) => {
@@ -3131,7 +3154,7 @@ const Sim = (() => {
     const p = s.player, inside = World.tileAt(s.world, p.x, p.y)?.building;
     const dark = isNight(s) && !(inside && hasPower(s, p));
     const fires = (s.world.underground || dark) ? s.world.objects.filter(o => o.active && o.kind === "campfire" && distance(p,o) <= 5) : null;
-    return {radius:(s.world.underground ? 1.25 : dark ? .65 + moonlight(s) * 4.55 : 8.5) * trait(s,"sight"), lamp:activeLight(s),fires};
+    return {radius:(s.world.underground ? 1.25 : dark ? Data.nightSight.base + moonlight(s) * Data.nightSight.moon : 8.5) * trait(s,"sight"), lamp:activeLight(s),fires};
   }
 
   function canSee(s, x, y, optics = sight(s)) {
@@ -3588,6 +3611,7 @@ const Sim = (() => {
       s.world.objects.push({id: "built" + s.serial++, x: o.x, y: o.y, kind: "drop", active: true, solid: false,
         name: "Chopped wood", action: "loot", searched: true, loot: [{id: "wood", qty: 4}]});
       noise(s, o.x, o.y, 9);
+      for (const [i, at] of [0, .55, 1.05, 1.6].entries()) hear(s, "chopWood", o, i === 3 ? 1.2 : 1, at);   // three chops, then the split
     } else if (o.action === "radio") {
       if (s.flags.radio) {
         if (s.supplyRun === "return") {
@@ -3801,11 +3825,12 @@ const Sim = (() => {
     else if (conditionBefore >= 20 && item.condition < 20) notify(s, "Your " + Data.items[item.id].name + " is nearly worn out. Repair it or switch weapons.", true);
     noise(s, p.x, p.y, w.noise);
     const hit = !w.firearm || s.world.rng() < aimChance(s, z);
-    hear(s,w.firearm ? "shot" : "strike",w.firearm ? p : z,1,0,w.firearm ? "" : weaponMaterial(item.id));
+    hear(s,w.firearm ? "shot" : "swing",p);                 // the swing whooshes; the impact below is flesh, not the weapon ringing
     const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
     const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
     const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1)) : 0;
     const counter = hit && (z.exposed ?? 0) > s.elapsed;  // a freshly shaken-off infected takes a counter hit
+    if (hit && !w.firearm) hear(s, cutting.has(item.id) ? "hitBlade" : "hitBlunt", z, z.hp - amount <= 0 ? 1.15 : 1, .03);
     const dealt = bossDamage(s, z, counter ? Math.round(amount * Data.grab.counterMult) : amount);
     z.hp = Math.max(0, z.hp - dealt);
     if (counter) { z.exposed = 0; s.effects.push({x: z.x, y: z.y - .3, text: "COUNTER", color: "#f0d27a", life: .8, impact: .35}); }
@@ -3948,7 +3973,7 @@ const Sim = (() => {
 
   function tryGrab(s, z) {
     const p = s.player, G = Data.grab;
-    if (p.grabbed > 0 || p.grabCool > 0 || p.vehicle || z.stats.boss || z.tutorial || s.world.rng() >= (G.chance[z.kind] ?? G.chance.walker)) return false;
+    if (p.grabbed > 0 || p.grabCool > 0 || p.vehicle || z.stats.boss || z.tutorial || (z.regrabAt ?? 0) > s.elapsed || s.world.rng() >= (G.chance[z.kind] ?? G.chance.walker)) return false;
     p.grabbed = assistHold(s) ? G.assistHold : G.hold;
     s.grab = {id: z.id, t: 0};
     p.resting = false; p.path = [];
@@ -3961,6 +3986,7 @@ const Sim = (() => {
   function releaseGrab(s, broke, text) {
     const p = s.player, G = Data.grab, z = s.grab && s.world.enemies.find(e => e.id === s.grab.id);
     p.grabbed = 0; p.grabCool = G.cool; s.grab = null;
+    if (z) z.regrabAt = s.elapsed + G.regrab;                  // the same infected does not grab again straight away
     if (broke && z && z.hp > 0) {
       z.stagger = Math.max(z.stagger, G.stagger); z.exposed = s.elapsed + G.counter; endWindup(z);
       s.effects.push({x: z.x, y: z.y, text: "FREE", color: "#c9d6ae", life: .7});
@@ -3979,6 +4005,8 @@ const Sim = (() => {
     hear(s, "bitten", p);
     hearZombie(s, "attack", z);
     s.grab = null; p.grabbed = 0; p.grabCool = G.cool;
+    z.regrabAt = s.elapsed + G.regrab; z.stagger = Math.max(z.stagger, G.chew); endWindup(z);   // it lets go and chews
+    knockBack(s, z, p, .35);
     notify(s, infected ? "It bites down. The wound looks bad: clean and bandage it." : "It sinks its teeth in, but only tears your sleeve and skin.", true);
   }
 
@@ -4024,7 +4052,7 @@ const Sim = (() => {
       const infected = type === "bite" ? s.rules.infection !== "off" :
         s.rules.infection === "wounds" && s.world.rng() < (type === "cut" ? .25 : .07);
       if (infected) p.exposure = Math.max(1, p.exposure);
-      notify(s, infected ? "The " + type + " transmitted the virus. Treat the wound." :
+      notify(s, infected ? "The " + type + " transmitted the virus. Treat the wound, then find antiviral serum (village clinic) or brew one (Craft: bitterfold, disinfectant, painkiller)." :
         (part === "arm" ? "Arm " : "Leg ") + type + ". Apply a bandage.", true);
     }
     s.effects.push({x: p.x, y: p.y, text: "−" + Math.round(amount), color: "#ff9778", life: .7, impact: Math.min(.35, .1 + amount / 80), buzz: 40});
@@ -4557,7 +4585,7 @@ const Sim = (() => {
       s.player.path = [];
       notify(s, "Your story ended in " + Regions.definitions[s.world.region].name + ".", true);
     }
-    if (s.sleepPending && s.mode === "play") { s.sleepPending = false; fastSleep(s); }
+    if (s.sleepPending && s.mode === "play") { s.sleepPending = false; if (s.liveSleep) beginSleep(s); else fastSleep(s); }
   }
 
   // Open doors invite the dead in. Wandering infected near an open door sometimes drift inside, and
@@ -4675,17 +4703,49 @@ const Sim = (() => {
     return true;
   }
 
-  // Fast-forwards the normal simulation while the survivor sleeps. Danger, pain or morning ends it.
-  function fastSleep(s) {
-    const p = s.player, start = s.minutes, hp0 = p.hp;
-    let cause = "";
-    p.resting = true; p.sleeping = true; s.quiet = false; s.dash = false;
-    for (let i = 0; i < 6000 && s.mode === "play"; i++) {
+  // Sleep runs in steps so the screen can show the night passing (game.js runs a few steps per frame; moving wakes you).
+  // Hunger and thirst keep dropping through the normal ticks. Danger, pain, a forced door or morning ends it.
+  function beginSleep(s) {
+    const p = s.player;
+    p.resting = true; p.sleeping = true; s.quiet = false; s.dash = false; p.path = [];
+    s.sleepRun = {start: s.minutes, hp0: p.hp, hour: Math.floor(s.minutes / 60)};
+    if (s.liveSleep) notify(s, "You fall asleep. Time passes quickly: move or tap to wake up.");
+  }
+  function sleepStep(s, ticks) {                         // true while still asleep
+    const r = s.sleepRun, p = s.player;
+    if (!r) return false;
+    for (let i = 0; i < ticks && s.mode === "play"; i++) {
       tick(s, .25);
-      if (p.hp < hp0 - .05) { cause = "Pain woke you. "; break; }
-      if (!p.resting) { cause = "Something woke you. "; break; }
-      if (p.fatigue <= 4 || s.minutes - start >= 600) break;
+      if (p.hp < r.hp0 - .05) return wake(s, "Pain woke you. ");
+      if (!p.resting) return wake(s, "Something woke you. ");
+      if (p.fatigue <= 4 || s.minutes - r.start >= 600) return wake(s, "");
+      const hour = Math.floor(s.minutes / 60);
+      if (hour !== r.hour) { r.hour = hour; if (sleepIntruder(s)) return wake(s, "A crash at the door woke you: something forced it open! Board doors before you sleep. "); }
     }
+    if (s.mode !== "play") { s.sleepRun = null; p.sleeping = false; return false; }
+    return true;
+  }
+  // Each hour asleep, a door to the outside that is open or not boarded can let an infected in.
+  function sleepIntruder(s) {
+    const p = s.player, world = s.world, building = World.tileAt(world, p.x, p.y)?.building;
+    if (!building || world.underground) return false;
+    const outside = o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => World.tileAt(world, o.x + dx, o.y + dy))
+      .find(t => t && !t.solid && t.building !== o.building);
+    const doors = world.objects.filter(o => o.active !== false && o.action === "door" && o.kind === "door" && o.building === building && !(o.boards > 0) && outside(o));
+    const door = doors.find(o => o.open || o.broken) ?? doors[0];
+    if (!door) return false;
+    const R = Data.sleepRisk, chance = door.open || door.broken ? R.open : R.closed;
+    if (world.rng() >= chance) return false;
+    const t = outside(door), z = World.infected(world, "sleep-intruder-" + Math.round(s.minutes), t.x + .5, t.y + .5, "walkers", world.rng, "intruder");
+    Object.assign(z, {dormant: false, alert: 30});
+    world.enemies.push(z);
+    if (!door.open) { door.open = true; door.locked = false; }
+    noise(s, door.x, door.y, 6);
+    return true;
+  }
+  function wake(s, cause = "") {
+    const p = s.player, start = s.sleepRun?.start ?? s.minutes;
+    s.sleepRun = null;
     p.sleeping = false; p.resting = false;
     const gear = s.sleepGear; s.sleepGear = null;
     if (s.mode === "play" && s.minutes - start >= 30) s.wakePose = {gear: gear ?? "bed", x: p.x, y: p.y, until: s.elapsed + 2.5};
@@ -4700,6 +4760,11 @@ const Sim = (() => {
     }
     if (s.guideStep !== undefined && s.mode === "play" && s.minutes - start >= 60) s.firstSleep = true;
     if (s.mode === "play") { const h = Math.round((s.minutes - start) / 6) / 10; notify(s, cause + "You slept " + h + (h === 1 ? " hour." : " hours.")); }
+    return false;
+  }
+  function fastSleep(s) {
+    beginSleep(s);
+    if (sleepStep(s, 6000)) wake(s, "");
   }
 
   function sleep(s) {
@@ -4739,7 +4804,7 @@ const Sim = (() => {
 
   function snapshotZone(s) {
     const a = s.atmosphere;
-    return {booksStocked:s.world.booksStocked, coverage:s.world.coverage, routeCoverage:s.world.routeCoverage, mapRevision:Regions.mapRevision,ledgerRevision:Chronicle.revision,fieldRevision:FieldStories.revision,atmosphere:{...a,pending:a.pending?{...a.pending}:null,alarm:a.alarm?{...a.alarm}:null},
+    return {booksStocked:s.world.booksStocked, coverage:s.world.coverage, routeCoverage:s.world.routeCoverage, mapRevision:Regions.mapRevision,ledgerRevision:Chronicle.revision,fieldRevision:s.world.legacyField ? 3 : FieldStories.revision,atmosphere:{...a,pending:a.pending?{...a.pending}:null,alarm:a.alarm?{...a.alarm}:null},
       tracks:(s.world.tracks ?? []).filter(t => s.minutes-t.minute<=trackLifetime).map(t=>({...t})),
       waypoint:s.waypoint,mapPins:s.mapPins.map(pin => ({...pin})),npc:{...s.world.npc,path:[],moving:false},
       objects:s.world.objects,enemies:s.world.enemies.map(({stats,path,...enemy}) => ({...enemy,path:[]})),
@@ -4776,7 +4841,7 @@ const Sim = (() => {
     return data && Object.hasOwn(Regions.definitions, region) && supportedMap &&
       (data.coverage === undefined || typeof data.coverage === "boolean") &&
       (data.routeCoverage === undefined || typeof data.routeCoverage === "boolean") &&
-      (data.fieldRevision === undefined || [1,2,FieldStories.revision].includes(data.fieldRevision)) &&
+      (data.fieldRevision === undefined || [1,2,3,FieldStories.revision].includes(data.fieldRevision)) &&
       (data.ledgerRevision === undefined || [1,2,3,4,Chronicle.revision].includes(data.ledgerRevision)) &&
       Array.isArray(data.objects) && data.objects.length <= 1000 &&
       Array.isArray(data.enemies) && data.enemies.length <= 200 && Array.isArray(data.explored) && data.explored.length === mapSize &&
@@ -4807,7 +4872,12 @@ const Sim = (() => {
     const oldMap = data.mapRevision === undefined;
     const rules = Data.worldRules(data.difficulty, legacy ? Data.legacyRules : data.rules);
     if (!legacy && Object.keys(rules).some(key => rules[key] !== data.rules?.[key] && !((key === "afterlifeChance" || Object.hasOwn(Data.sandboxTuning,key)) && data.rules[key] === undefined) && !(oldMap && key === "hordes" && data.rules.hordes === undefined))) throw new Error("Invalid world rules.");
-    const s = crossing?.template ?? create(data.seed, data.difficulty, data.role, data.generator, rules, region), p = data.player;
+    let built = crossing?.template ?? create(data.seed, data.difficulty, data.role, data.generator, rules, region);
+    if (isLegacyField(data, built.world)) {             // saved before notes moved off doorsteps: rebuild with the old note spots
+      legacyFieldLayout = true;
+      try { built = create(data.seed, data.difficulty, data.role, data.generator, rules, region); } finally { legacyFieldLayout = false; }
+    }
+    const s = built, p = data.player;
     s.regionStates = {...regionStates};
     s.ledger = Chronicle.restore(data.ledger,data.minutes);
     s.world.coverage = data.coverage === true;
@@ -5130,8 +5200,8 @@ const Sim = (() => {
     return s;
   }
 
-  return {startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
-    canStore, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
+  return {beginSleep, sleepStep, wake, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+    canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,
     weapon, unequipWeapon, weaponData, weaponProblem, damageFactor, aimChance, attackTarget, touchAttackTarget, inAttackRange,

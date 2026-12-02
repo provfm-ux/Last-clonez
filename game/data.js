@@ -51,6 +51,7 @@ const Data = (() => {
     disinfectant: {name:"Disinfectant", group:"Medical", weight:.2, use:"disinfectant", icon:"cross"},
     splint: {name:"Splint", group:"Medical", weight:.3, use:"splint", icon:"cross"},
     painkiller: {name:"Painkiller", group:"Medical", weight:.05, use:"painkiller", icon:"cross"},
+    serum: {name:"Antiviral serum", group:"Medical", weight:.05, use:"serum", icon:"cross"},
     food: {name:"Canned food", group:"Food", weight:.4, use:"food", nutrition:32, icon:"food"},
     fresh: {name:"Fresh food", group:"Food", weight:.25, use:"food", nutrition:24, perish:2, icon:"food"},
     berries: {name:"Blackberries", group:"Food", weight:.15, use:"food", nutrition:9, perish:1.1, icon:"food"},
@@ -141,6 +142,8 @@ const Data = (() => {
     {id:"bandage",name:"Tear cloth",out:"bandage",qty:2,inputs:{cloth:1},desc:"Makes two clean bandages."},
     {id:"torch",name:"Make a torch",out:"torch",qty:1,inputs:{wood:1,cloth:1},desc:"A burning brand. Sets infected alight; the mutation at the fortress fears it."},
     {id:"molotov",name:"Make a Molotov cocktail",out:"molotov",qty:1,inputs:{emptybottle:1,cloth:1,fuel:1},desc:"A bottle of fuel with a rag fuse. Throw it to start a fire on the ground."},
+    {id:"serum",name:"Brew antiviral serum",out:"serum",qty:1,inputs:{bitterfold:2,disinfectant:1,painkiller:1},
+      desc:"The clinic's last notes: bitterfold toxin stalls the virus. Clears an early infection; late, it only buys time."},
     {id:"splint",name:"Make a splint",out:"splint",qty:1,inputs:{wood:1,cloth:1},desc:"A rigid brace that helps a broken leg heal."},
     {id:"spear",name:"Improvised spear",out:"spear",qty:1,inputs:{wood:1,tape:1},desc:"Longer reach with faster wear."},
     {id:"carvedspear",name:"Carve a spear",out:"carvedspear",qty:1,inputs:{wood:1},tool:"knife",skill:"carving",
@@ -354,7 +357,13 @@ const Data = (() => {
   // Story opening (first campaign run): a short guided first fight before the torn pages. Step 0 take the bat, 1 equip a
   // weapon, 2 one lone walker comes in through the shelter door (no grab, low health), 3 close the door. Hints say both the
   // touch button and the key.
-  const splats = {cap:80};                                // blood left where blows land (transient, see Sim splat)
+  const splats = {cap:80};
+  // At night your eyes adjust: shapes are visible about 3 tiles away even on a moonless night (more under a bright moon).
+  const nightSight = {base:3, moon:2.5};
+  // Chance per hour asleep that an infected forces a door of your building: open/broken door, or closed but not boarded.
+  const sleepRisk = {open:.3, closed:.04};
+  // Antiviral serum: below `clears` % virus it cures you; above, it only knocks the virus back by `late`.
+  const cure = {clears:75, late:40};                                // blood left where blows land (transient, see Sim splat)
   const opening = {
     goal:"First steps",
     hints:["Pick up the wooden bat next to you: tap Take bat (or press F).",
@@ -441,7 +450,7 @@ const Data = (() => {
   // Optional areas (docs/HISTORIA.md section 9): one supply cache each, in a named place. Never a clue. guards = infected placed around it.
   const optionalAreas = {
     "opt.fuel":{region:"coldvale", place:"the petrol station", cache:"Forecourt tank hatch", loot:{fuel:3, food:2, emptybottle:2}, guards:0},
-    "opt.clinic":{region:"coldvale", place:"the village clinic", cache:"Waiting room cabinet", loot:{bandage:4, painkiller:2, disinfectant:2, splint:1}, guards:3},
+    "opt.clinic":{region:"coldvale", place:"the village clinic", cache:"Waiting room cabinet", loot:{bandage:4, painkiller:2, disinfectant:2, splint:1, serum:1}, guards:3},
     "opt.market":{region:"coldvale", place:"the market", cache:"Back-shelf crates", loot:{food:4, water:4, cannedbeans:2}, guards:0},
     "opt.farm":{region:"fields", place:"the Orchard farmhouse in Westfields", cache:"Kitchen garden basket", building:"Orchard farmhouse", loot:{radishseed:2, strawberryseed:1, fresh:4, potato:3}, guards:2},
     "opt.marina":{region:"coast", place:"the net shed on the Bracken pier", cache:"Marina tackle box", building:"Net shed", loot:{rowboat:1, bait:3, tape:2, cloth:2}, guards:0},
@@ -500,7 +509,7 @@ const Data = (() => {
     }
   };
   const grab = {packFlash:.3, pinnedWindup:.6, pinnedDamage:1.3, crowdDrag:.6, pushThrough:.45, chance:{walker:.32, runner:.15, brute:.4, crawler:.55, screamer:0, bloater:.2, armored:.25}, hold:2.6, assistHold:1.3, biteAt:1.9, struggle:.6, pull:.6, counter:1.6, counterMult:1.5,
-    biteDamage:1.4, biteWound:3, stagger:1.1, cool:3};
+    biteDamage:1.4, biteWound:3, stagger:1.1, cool:3, regrab:12, chew:1.2};
   // Shelter radio repair (external QA): what it needs, why, and where to look. Same amounts as the radio action in sim.js.
   const radioNeeds = [
     {id:"part", qty:2, why:"replace the burnt-out radio board", where:"the drawer marked MISC in the workshop, or the police station"},
@@ -777,6 +786,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {specialInfected,randomFinds,hitFeel,splats,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

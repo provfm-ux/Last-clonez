@@ -97,6 +97,15 @@ const fresh = mode => Sim.createControl(mode, "carer", "shelter");
     const start = s.minutes;
     check("relógio não espera quando há perigo perto", !Sim.waitWithWatch(s, 15) && s.minutes === start);
   }
+  {                                                       // listening notes: an axe on a tree sounds like chopping wood
+    const tree = {id:"test-tree", kind:"tree", name:"Tree", action:"harvest", hp:55, x:p.x, y:p.y, active:true, solid:false};
+    s.world.objects.push(tree); s.world.enemies.forEach(z => { z.x += 60; }); s.player.bag.push({id:"axe",qty:1,condition:100,uid:"test-chop"});
+    s.sounds = [];
+    check("áudio: cortar árvore com machado soa a madeira a rachar", Sim.contextual(s,tree) &&
+      s.sounds.filter(c => c.kind === "chopWood").length === 4 && s.sounds.some(c => c.kind === "chopWood" && c.delay > 1),
+      s.sounds.map(c => c.kind + ":" + c.delay).join());
+    s.player.bag = s.player.bag.filter(i => i.uid !== "test-chop"); s.world.enemies.forEach(z => { z.x -= 60; });
+  }
   const chair = {id:"test-chair", kind:"chair", name:"Chair", x:p.x, y:p.y, active:true, solid:false};
   s.world.objects.push(chair);
   check("mobiliário exige ação explícita para desmontar",
@@ -108,10 +117,10 @@ const fresh = mode => Sim.createControl(mode, "carer", "shelter");
 {
   const s = fresh("training");
   const tile = s.world.tiles.find(t => !t.building && !t.solid &&
-    !World.tileAt(s.world,t.x+2,t.y)?.building && !World.tileAt(s.world,t.x+2,t.y)?.solid &&
-    World.sees(s.world,t.x+.5,t.y+.5,t.x+2.5,t.y+.5));
+    !World.tileAt(s.world,t.x+4,t.y)?.building && !World.tileAt(s.world,t.x+4,t.y)?.solid &&
+    World.sees(s.world,t.x+.5,t.y+.5,t.x+4.5,t.y+.5));
   Object.assign(s.player,{x:tile.x+.5,y:tile.y+.5,lightUid:null});
-  const x = s.player.x+2, y = s.player.y;
+  const x = s.player.x+4, y = s.player.y;
   s.minutes = 1260;
   const moonless = Sim.moonlight(s) === 0 && !Sim.canSee(s,x,y);
   s.minutes = 1440+180;
@@ -198,7 +207,8 @@ for (const [mode, expected] of [["training", false], ["survival", true]]) {
   check("moodles: fome 10 = Very hungry (nível 3)", m.some(x => x.id === "hungry" && x.level === 3 && x.label === "Very hungry"));
   check("moodles: ordenados do mais grave para o menos", m.every((x, i) => i === 0 || m[i - 1].level >= x.level)); }
 { const s = fresh("training"), p = s.player; p.fatigue = 80; const t0 = s.minutes, h0 = p.hunger;
-  const ok = Sim.sleep(s);
+  const risk = {...Data.sleepRisk}; Object.assign(Data.sleepRisk, {open: 0, closed: 0});
+  const ok = Sim.sleep(s); Object.assign(Data.sleepRisk, risk);
   check("sono: dormir avança o tempo (≥ 3 h)", ok && s.minutes - t0 >= 180, ((s.minutes - t0) / 60).toFixed(1) + " h");
   check("sono: a fadiga desce muito", p.fatigue < 15, p.fatigue.toFixed(1));
   check("sono: fome desce mas pouco", p.hunger < h0 && h0 - p.hunger < 12, (h0 - p.hunger).toFixed(1));
@@ -695,6 +705,13 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     }
     check("afterlife success: " + id, winning.result === "success" && winning.finishAt >= 30);
   }
+  {                                                       // minigame voices come from the infected recordings, picked at random
+    const voiced = Afterlife.start(dead,.64,.42), kinds = [];
+    for (const kind of ["groan","bite","grab","groan","groan","grab"]) { voiced.cues = []; Afterlife.action(voiced,kind); kinds.push(...voiced.cues.map(c => c.kind)); }
+    check("afterlife: gemidos, mordida e agarrar usam gravações de infectado",
+      kinds.includes("zombie.common.attack") && kinds.every(k => !k.startsWith("zombie.common.") ||
+        ["idle","notice","chase","attack","hit"].includes(k.slice(14))) && kinds.filter(k => k.startsWith("zombie.common.")).length >= 6, kinds.join());
+  }
   const walking = Afterlife.start(dead,.1,.3);
   const start = {...walking.player};
   const next = walking.route[1];
@@ -1047,6 +1064,13 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     batWalker.hit && batWalker.z.hp === Data.infected.walker.hp - 28 && batBrute.hit && batBrute.z.hp === 68 && batBrute.z.windup === .4);
   check("combate: machado forte contra brute e interrompe o ataque",
     axeBrute.hit && axeBrute.z.hp === 39 && axeBrute.z.windup === 0);
+  {                                                       // listening notes: every melee blow whooshes, then lands on flesh — cut or thud, never a clang
+    run.sounds = []; strike("axe","walker"); const axe = run.sounds.map(c => c.kind);
+    run.sounds = []; strike("bat","walker"); const hammer = run.sounds.map(c => c.kind);
+    check("áudio: golpe faz whoosh, o machado corta e o taco bate em carne",
+      axe.includes("swing") && axe.includes("hitBlade") && hammer.includes("swing") && hammer.includes("hitBlunt") &&
+      !axe.includes("strike") && !hammer.includes("strike"), axe + " | " + hammer);
+  }
   const spear = strike("spear","runner",1.65), knife = strike("knife","runner",1.65);
   const closeKnife = strike("knife","runner");
   check("combate: lança alcança e desequilibra runner, faca é melhor de perto",
@@ -1347,6 +1371,9 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
       fixtures.every(o => !o.solid && World.clear(s.world,o.x,o.y,.28) &&
         World.route(s.world,s.player.x,s.player.y,o.x,o.y,0,true).length &&
         loaded.world.objects.some(copy => copy.id === o.id && copy.x === o.x && copy.y === o.y)));
+    const doors = s.world.objects.filter(o => o.action === "door");
+    check("notas de campo: nunca à frente de uma porta (ficam num poste ao lado), seed " + seed,
+      fixtures.filter(o => o.action === "field-note").every(o => doors.every(d => Math.abs(d.x - o.x) + Math.abs(d.y - o.y) >= 1.6)));
     for (const o of fixtures) if (o.action === "mushroom") seen.add(o.species + ":" + o.colony);
   }
   check("mushroom species independent of colonization", ["pantrycap","bitterfold"].every(id =>
@@ -2764,6 +2791,9 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("agarrões: um ataque pode ser um agarrão sem dano", a.grabbed && a.p.hp === 100 && Boolean(a.s.grab));
   const hp = a.p.hp; for (let i = 0; i < 80 && a.s.mode === "play"; i++) Sim.tick(a.s, .033, idle);
   check("agarrões: parado, ao fim de " + Data.grab.biteAt + " s é mordido", a.p.hp < hp && a.p.wounds.length > 0 && !a.s.grab, String(a.p.hp));
+  { let again = false; a.s.world.rng = () => 0;
+    for (let i = 0; i < Math.floor((Data.grab.regrab - 1) / .033) && a.s.mode === "play" && !again; i++) { a.p.hp = 100; Object.assign(a.z, {windup: Math.min(a.z.windup || .01, .01), windupTarget: "player"}); Sim.tick(a.s, .033, idle); again = a.p.grabbed > 0; }
+    check("agarrões: depois de morder, solta e não volta a agarrar logo (" + Data.grab.regrab + " s)", !again && a.z.regrabAt > 0); }
   const b = setup(); b.p.stamina = 100; b.p.cooldown = 0;
   check("agarrões: empurrar liberta, atordoa o infetado e abre contra-ataque", Sim.shove(b.s) && !(b.p.grabbed > 0) && b.z.stagger > 0 && b.z.exposed > b.s.elapsed);
   b.p.cooldown = 0; const before = b.z.hp; b.z.hp = 500; Sim.attack(b.s, b.z);
@@ -2944,5 +2974,70 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     manifest.icons.every(i => fs.existsSync(path.join(dir, i.src))) && fs.existsSync(path.join(dir, (html.match(/<link rel="apple-touch-icon" href="([^"]+)"/) || [])[1] || "x")));
 }
 
+{ // noite: mesmo sem lua vê-se um infetado a 3 tiles (antes menos de 1)
+  const s = fresh("survival"); s.minutes = 1440 + 2 * 60; s.world.enemies = [];
+  const tile = s.world.tiles.find(t => !t.building && !t.solid); Object.assign(s.player, {x: tile.x + .5, y: tile.y + .5, lightUid: null});
+  const o = Sim.sight(s);
+  check("noite: raio de visão sem luz é pelo menos " + Data.nightSight.base + " tiles", o.radius >= Data.nightSight.base * .79, o.radius.toFixed(2));
+}
+{ // sono por passos: o ecrã mostra a noite a passar, mexer acorda; porta sem tábuas deixa entrar um infetado
+  const risk = {...Data.sleepRisk}; Object.assign(Data.sleepRisk, {open: 0, closed: 0});
+  const s = fresh("training"), p = s.player; p.fatigue = 80; s.liveSleep = true; const t0 = s.minutes, h0 = p.hunger, w0 = p.hydration;
+  Sim.beginSleep(s); let steps = 0; while (Sim.sleepStep(s, 10) && steps < 400) steps++;
+  check("sono por passos: a noite passa em várias frames e a fome e a sede descem", steps > 20 && s.minutes - t0 >= 180 && p.hunger < h0 && p.hydration < w0 && !p.sleeping, steps + " frames, " + ((s.minutes - t0) / 60).toFixed(1) + " h");
+  const s2 = fresh("training"); s2.player.fatigue = 80; Sim.beginSleep(s2); Sim.sleepStep(s2, 10); const m = s2.minutes; Sim.wake(s2, "You get up. ");
+  check("sono por passos: acordar a meio para logo", !s2.player.sleeping && !s2.sleepRun && s2.minutes === m && /You get up/.test(s2.notice?.text ?? ""), s2.notice?.text);
+  Object.assign(Data.sleepRisk, {open: 1, closed: 1});
+  const s3 = fresh("training"), p3 = s3.player; p3.fatigue = 90; s3.world.enemies = [];
+  const home = World.tileAt(s3.world, p3.x, p3.y)?.building;
+  const doors = s3.world.objects.filter(o => o.action === "door" && o.kind === "door" && o.building === home);
+  for (const d of doors) Object.assign(d, {open: false, boards: 0});
+  Sim.beginSleep(s3); for (let i = 0; i < 100 && Sim.sleepStep(s3, 10); i++);
+  check("sono: porta sem tábuas, um infetado força-a e acorda-te", doors.length > 0 && s3.world.enemies.some(z => z.origin === "intruder" || /sleep-intruder/.test(z.id)) && /forced it open/.test(s3.notice?.text ?? ""), s3.notice?.text);
+  const s4 = fresh("training"), p4 = s4.player; p4.fatigue = 90; s4.world.enemies = [];
+  for (const d of s4.world.objects.filter(o => o.action === "door" && o.kind === "door" && o.building === World.tileAt(s4.world, p4.x, p4.y)?.building)) Object.assign(d, {open: false, boards: 3});
+  Sim.beginSleep(s4); for (let i = 0; i < 1000 && Sim.sleepStep(s4, 10); i++);
+  check("sono: com as portas tapadas com tábuas ninguém entra", !s4.world.enemies.some(z => /sleep-intruder/.test(z.id)));
+  Object.assign(Data.sleepRisk, risk);
+}
+{ // guardar: qualquer caixote, cacifo ou armário revistado aceita objetos (não só os caixotes do abrigo)
+  const s = fresh("survival"), p = s.player; s.world.enemies = [];
+  const locker = s.world.objects.find(o => o.active && o.action === "loot" && o.kind === "locker");
+  const spot = [[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy]) => ({x: locker.x + dx, y: locker.y + dy})).find(t => World.clear(s.world, t.x, t.y));
+  Object.assign(p, {x: spot.x, y: spot.y, path: []}); locker.searched = true; locker.loot = [];
+  p.bag = p.bag.filter(i => i.id !== "cloth"); p.bag.push({id: "cloth", qty: 2}); const index = p.bag.findIndex(i => i.id === "cloth");
+  check("guardar: um cacifo da rua é um sítio onde guardar", Sim.canStore(locker) && !Sim.isStash(locker));
+  const moved = Sim.drop(s, index, locker, true);
+  check("guardar: os objetos ficam dentro do cacifo e saem da mochila", moved === 2 && Sim.quantity(locker.loot, "cloth") === 2 && !Sim.quantity(p.bag, "cloth"));
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("guardar: o que guardaste continua lá depois de gravar", Sim.quantity(back.world.objects.find(o => o.id === locker.id).loot, "cloth") === 2);
+  check("guardar: uma bomba de água não é um contentor", !Sim.canStore({action: "loot", kind: "pump", loot: []}));
+}
+{ // cura do vírus: soro antiviral (clínica ou fabricado); cedo cura, tarde só atrasa
+  const s = fresh("survival"), p = s.player;
+  p.bag.push({id: "serum", qty: 2});
+  check("cura: sem vírus o soro não se gasta", Sim.use(s, p.bag.findIndex(i => i.id === "serum")) === false && Sim.quantity(p.bag, "serum") === 2);
+  p.exposure = 40; p.wounds.push({part: "arm", type: "bite", bleed: 0, bandaged: true, clean: true, infection: 30, age: 0});
+  Sim.use(s, p.bag.findIndex(i => i.id === "serum"));
+  check("cura: infeção cedo (40 %) fica curada", p.exposure === 0 && p.wounds.at(-1).infection === 0 && Sim.quantity(p.bag, "serum") === 1);
+  p.exposure = 90; Sim.use(s, p.bag.findIndex(i => i.id === "serum"));
+  check("cura: tarde (90 %) só atrasa o vírus", p.exposure === 90 - Data.cure.late && !Sim.quantity(p.bag, "serum"), String(p.exposure));
+  p.bag = p.bag.filter(i => !["bitterfold", "disinfectant", "painkiller"].includes(i.id));
+  p.bag.push({id: "bitterfold", qty: 2, born: s.minutes}, {id: "disinfectant", qty: 1}, {id: "painkiller", qty: 1});
+  check("cura: fabrica-se com bitterfold, desinfetante e analgésico", Sim.craft(s, "serum") && Sim.quantity(p.bag, "serum") === 1, s.notice?.text);
+  check("cura: a cache da clínica traz uma dose", Data.optionalAreas["opt.clinic"].loot.serum === 1);
+}
+{ // áreas fechadas: cada uma explica com bom senso porque ainda não abre
+  const C = context.Campaign, places = Object.entries(C.areas).filter(([, a]) => a.kind !== "event" && a.from > 1);
+  check("áreas fechadas: todas têm uma razão (why)", places.every(([, a]) => typeof a.why === "string" && a.why.length > 15), places.filter(([, a]) => !a.why).map(([id]) => id).join(","));
+  const msg = C.closedReason("cinema", 1, 12);
+  check("áreas fechadas: a mensagem dá a razão e o dia", /lorry/.test(msg) && /opens on day 2/.test(msg), msg);
+}
+{ // relógio de pulso: diz a hora e quanto falta para escurecer ou amanhecer
+  const s = fresh("survival"); s.minutes = 14 * 60 + 32; const day = Sim.watchReading(s);
+  check("relógio: de dia mostra a hora e o tempo até escurecer", day.clock === "14:32" && !day.night && day.left === 328 && /5 h 28 min until dark/.test(day.text), day.text);
+  s.minutes = 1440 + 23 * 60; const night = Sim.watchReading(s);
+  check("relógio: de noite mostra o tempo até amanhecer", night.night && night.left === 450 && /until first light/.test(night.text), night.text);
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

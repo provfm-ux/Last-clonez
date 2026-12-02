@@ -19,6 +19,7 @@ const rotations = [];
 const smokeFrames = [], canopyPositions = [], rippleFrames = [], propSprites = [];
 let beamOpacity = 1;
 let sheetsLoading = false;
+const labelTexts = [];
 let opLog = null;                                                           // when an array: order of label texts and sprite blits                                                  // images report their size but are still downloading
 const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
   get(t, k) { if (k in t) return t[k]; if (k === "canvas") return {width: 1280, height: 720}; if (k === "measureText") return () => ({width: 10});
@@ -27,6 +28,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
     if (k === "createRadialGradient" || k === "createLinearGradient") return () => { counts[k] = (counts[k] || 0) + 1; return {addColorStop() {}}; };
     return (...args) => {
       counts[k] = (counts[k] || 0) + 1;
+      if (k === "fillText") labelTexts.push({text: args[0], alpha: t.globalAlpha});
       if (opLog && (k === "fillText" || k === "drawImage" && args.length === 9)) opLog.push(k === "fillText" ? "text:" + args[0] : "sprite");
       if (k === "drawImage" && args.length === 3) t.drawn = args[0];          // what getImageData reads back
       if (k === "putImageData" && owner) owner.pixels = args[0].data;
@@ -309,6 +311,15 @@ const blind = per(() => View.renderAfterlife(shadow));
 check("afterlife draws a small field without filters or gradient passes",
   limited.fill <= 90 && blind.fill < limited.fill &&
   !limited.createRadialGradient && !limited.createLinearGradient);
+{ // rasto de cheiro: pontos espalhados ao longo do caminho, sem seta (antes: pegadas + seta)
+  const keep = {guide: shadow.guidePath, blind: shadow.blind}; shadow.blind = false;
+  shadow.guidePath = []; const none = per(() => View.renderAfterlife(shadow));
+  shadow.guidePath = [1,2,3,4].map(i => ({x: shadow.player.x + i, y: shadow.player.y}));
+  const scent = per(() => View.renderAfterlife(shadow));
+  const dots = (scent.fillRect || 0) - (none.fillRect || 0);
+  check("afterlife: rasto de cheiro desenha vários pontos (3 por passo) e nenhuma seta", dots >= 12 && (scent.stroke || 0) === (none.stroke || 0), dots + " rects");
+  shadow.guidePath = keep.guide; shadow.blind = keep.blind;
+}
 shadow.clock = 1;
 const intro = per(() => View.renderAfterlife(shadow));
 shadow.blind = false;
@@ -506,6 +517,22 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   check("rótulo de combate: com um infetado ao alcance não há rótulos de objetos por cima", log.filter(e => e.startsWith("text:")).length === 1,
     log.filter(e => e.startsWith("text:")).join(" | "));
 }
+{ // rótulos de objetos: tamanho fixo no ecrã com zoom e meio transparentes quando tapam o sobrevivente
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; r.world.enemies = []; const pl = r.player;
+  const crate = r.world.objects.filter(o => o.active && o.kind === "crate").sort((a, b) => Sim.distance(a, pl) - Sim.distance(b, pl))[0];
+  Object.assign(pl, {x: crate.x - 1, y: crate.y, path: []}); r.zoom = 3;
+  View.render(r, 0, 1/60); labelTexts.length = 0; const scales = counts.scale || 0; View.render(r, 0, 1/60);
+  const crateLabel = labelTexts.find(l => /crate/i.test(l.text));
+  check("rótulos: por cima do sobrevivente ficam meio transparentes", crateLabel && crateLabel.alpha < .6, crateLabel ? crateLabel.text + " " + crateLabel.alpha : "sem rótulo");
+  check("rótulos: com zoom são reduzidos (scale por rótulo)", (counts.scale || 0) - scales >= 2);
+}
+{ // a dormir: um rótulo diz como acordar
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; r.world.enemies = [];
+  r.player.fatigue = 80; Sim.beginSleep(r); labelTexts.length = 0; View.render(r, 0, 1/60);
+  check("sono: rótulo 'move to wake' sobre o sobrevivente", labelTexts.some(l => /move to wake/.test(l.text)));
+  Sim.wake(r); labelTexts.length = 0; View.render(r, 0, 1/60);
+  check("sono: acordado, o rótulo desaparece", !labelTexts.some(l => /move to wake/.test(l.text)));
+}
 { // sangue no chão: 80 manchas custam poucos rects e nenhum polígono ou gradiente a mais
   const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; View.render(r, 0, 1/60);
   const per1 = fn => { const before = {...counts}; fn(); return Object.fromEntries(Object.keys(counts).map(k => [k, counts[k] - (before[k] || 0)])); };
@@ -617,6 +644,18 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     const nw = cellOf("protagonist_mini"), brute = cellOf("obese_");
     check("personagens 8 direções: o jogador usa a Protagonista e a direção escolhe a célula (SE=3, NW=7)", se === 3 && nw === 7, "SE " + se + ", NW " + nw);
     check("personagens 8 direções: o infetado grande ('brute') é um obeso (homem ou mulher), não o musculado", brute >= 0 && cellOf("brute_mini") < 0, "célula " + brute);
+    { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
+      const walkerZ = cs.world.enemies[0], keep = {...walkerZ};
+      Object.assign(walkerZ, {kind: "walker", moving: true, alert: 0, x: cs.player.x + 2, y: cs.player.y, stats: context.Data.infected?.walker ?? walkerZ.stats});
+      const tops = new Set();
+      for (let i = 0; i < 16; i++) { walkerZ.x += .08; walkerZ.y -= .08; charDraws.length = 0; View.render(cs, 1 + i / 60, 1 / 60);
+        const d = charDraws.find(a => !a[0]._s.includes("protagonist")); if (d) tops.add(Math.round(d[6])); }
+      check("coxear: o infetado a andar sobe e desce no passo", tops.size >= 3, tops.size + " alturas");
+      Object.assign(walkerZ, {kind: "crawler", moving: false, alert: 20, x: keep.x, y: keep.y}); charDraws.length = 0; View.render(cs, 2, 1 / 60);
+      const cr = charDraws.find(a => a[0]._s.includes("crawler"));
+      check("rastejante: desenhado achatado (altura < célula)", cr && cr[8] < cr[4] * 1.0 * (cr[7] / cr[3]) - .5, cr ? cr[8] + " vs " + (cr[4] * cr[7] / cr[3]) : "sem desenho");
+      Object.assign(walkerZ, keep);
+    }
     charDraws.length = 0;                                                   // a andar: o ciclo de caminhada é desenhado e muda de linha com o passo
     cs.player.moving = true;
     for (let i = 0; i < 12; i++) { cs.player.x += .12; View.render(cs, .3 + i / 60, 1 / 60); }

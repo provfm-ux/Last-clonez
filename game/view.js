@@ -3483,7 +3483,7 @@ const View = (() => {
         // grabbed, resting or an infected in reach: no object labels over the survivor or over the combat label
         const held = Boolean(state.grab && player.grabbed > 0) || player.resting || Boolean(reachable);
         const actions = held ? [] : Sim.nearby(state).filter(o => (o.action || Sim.isFurniture(o)) && (!player.vehicle || o.action === "travel") &&
-          !(o.action==="loot"&&o.searched&&!o.loot.length&&!Sim.canStore(o)&&!hasNote(o)&&!hasCache(o)));
+          !(o.action==="loot"&&o.searched&&!o.loot.length&&!Sim.isStash(o)&&!hasNote(o)&&!hasCache(o)));
         const priority = o => {
           if (o.action === "travel") return 4;
           if ((o.action === "campfire" && Sim.fireBatch(state, o)?.remaining === 0) || hasHarvest(o)) return 3;

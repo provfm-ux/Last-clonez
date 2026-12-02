@@ -2977,6 +2977,19 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("sono: com as portas tapadas com tábuas ninguém entra", !s4.world.enemies.some(z => /sleep-intruder/.test(z.id)));
   Object.assign(Data.sleepRisk, risk);
 }
+{ // guardar: qualquer caixote, cacifo ou armário revistado aceita objetos (não só os caixotes do abrigo)
+  const s = fresh("survival"), p = s.player; s.world.enemies = [];
+  const locker = s.world.objects.find(o => o.active && o.action === "loot" && o.kind === "locker");
+  const spot = [[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy]) => ({x: locker.x + dx, y: locker.y + dy})).find(t => World.clear(s.world, t.x, t.y));
+  Object.assign(p, {x: spot.x, y: spot.y, path: []}); locker.searched = true; locker.loot = [];
+  p.bag = p.bag.filter(i => i.id !== "cloth"); p.bag.push({id: "cloth", qty: 2}); const index = p.bag.findIndex(i => i.id === "cloth");
+  check("guardar: um cacifo da rua é um sítio onde guardar", Sim.canStore(locker) && !Sim.isStash(locker));
+  const moved = Sim.drop(s, index, locker, true);
+  check("guardar: os objetos ficam dentro do cacifo e saem da mochila", moved === 2 && Sim.quantity(locker.loot, "cloth") === 2 && !Sim.quantity(p.bag, "cloth"));
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("guardar: o que guardaste continua lá depois de gravar", Sim.quantity(back.world.objects.find(o => o.id === locker.id).loot, "cloth") === 2);
+  check("guardar: uma bomba de água não é um contentor", !Sim.canStore({action: "loot", kind: "pump", loot: []}));
+}
 { // relógio de pulso: diz a hora e quanto falta para escurecer ou amanhecer
   const s = fresh("survival"); s.minutes = 14 * 60 + 32; const day = Sim.watchReading(s);
   check("relógio: de dia mostra a hora e o tempo até escurecer", day.clock === "14:32" && !day.night && day.left === 328 && /5 h 28 min until dark/.test(day.text), day.text);

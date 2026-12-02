@@ -910,7 +910,10 @@ const Sim = (() => {
     return nearby(s).filter(o => o.action === "loot").sort((a, b) => distance(s.player, a) - distance(s.player, b));
   }
 
-  const canStore = o => o.storage || o.kind === "car" || o.kind === "fridge";
+  // Dedicated storage (your crates, fridges, car boots) and any searched cupboard-like container you can put things back into.
+  const isStash = o => Boolean(o?.storage || o?.kind === "car" || o?.kind === "fridge");
+  const storeKinds = new Set(["crate", "shelf", "locker", "sideboard", "cupboard", "wardrobe", "drum", "cart", "bookcase"]);
+  const canStore = o => isStash(o) || Boolean(o?.action === "loot" && storeKinds.has(o.kind) && Array.isArray(o.loot));
   const isEquipped = (s, item) => weapon(s) === item || wornItem(s,Data.items[item.id].slot) === item ||
     item.id === "flashlight" && item.uid && item.uid === s.player.lightUid;
   const isBarrier = o => o?.kind === "fence" || o?.kind === "gate";
@@ -1053,7 +1056,7 @@ const Sim = (() => {
     const qty = all ? item.qty : 1;
     if (store) {
       const target = containers(s).find(o => canStore(o) && (store === true || store === o));
-      if (!target) { notify(s, "Move closer to a crate, fridge or car boot.", true); return 0; }
+      if (!target) { notify(s, "Move closer to a crate, cupboard, locker, fridge or car boot.", true); return 0; }
       add(target.loot, item.id, qty, itemState(item));
       target.searched = true;
     } else {
@@ -5187,7 +5190,7 @@ const Sim = (() => {
   }
 
   return {beginSleep, sleepStep, wake, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
-    canStore, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
+    canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,
     weapon, unequipWeapon, weaponData, weaponProblem, damageFactor, aimChance, attackTarget, touchAttackTarget, inAttackRange,

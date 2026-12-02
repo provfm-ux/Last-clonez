@@ -800,7 +800,7 @@
         o.action === "door" ? .2 : o.action === "harvest" ? 2 : .5;
     };
     const choices = Sim.nearby(state).filter(o => (o.action || Sim.isFurniture(o)) && (o.action !== "loot" || !o.searched || o.loot.length ||
-      Sim.canStore(o) || Sim.unreadClueAt(state, o) || Sim.isSupplyCache(state, o)))
+      Sim.isStash(o) || Sim.unreadClueAt(state, o) || Sim.isSupplyCache(state, o)))
       .sort((a, b) => rank(a) - rank(b) || Sim.distance(state.player, a) - Sim.distance(state.player, b));
     return includeDecor || !choices.some(o => !o.decor) ? choices : choices.filter(o => !o.decor);
   }

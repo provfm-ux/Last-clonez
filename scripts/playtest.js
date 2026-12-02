@@ -650,6 +650,24 @@ const scenarios = {
     return {pass: r.rowTop !== null && r.rowTop < 390 - 40 && r.closeOnTop && weight >= 0,
       notes: "first item row at " + r.rowTop + " px of 390, close button uncovered: " + r.closeOnTop + ", upright: weight " + (weight >= 0 ? "inside" : "cut by " + -weight + " px") + " (see phone-inventory.png)"};
   },
+  async "survivor-journal"(page) { // a death leaves a journal; the next story run starts with half the skill XP, shown as Inherited
+    await startCampaign(page);
+    await page.evaluate(() => { const s = pt.s(); s.player.skills.combat = Data.skillXp(4); s.player.hp = 0; });
+    await page.waitForFunction(() => window.__state?.mode === "dead", null, {timeout: 5000}).catch(() => {});
+    for (let i = 0; i < 20 && !(await page.$(".journal-note")); i++) {
+      const skip = await page.$('[data-action="afterlife-skip"]');
+      if (skip) await skip.click(); else await page.waitForTimeout(300);
+    }
+    const note = await page.evaluate(() => document.querySelector(".journal-note")?.innerText ?? "");
+    await page.click('[data-action="new"]'); await page.waitForTimeout(400);
+    for (let i = 0; i < 3 && !(await page.evaluate(() => window.__state?.mode === "play" && window.__state.player.hp === 100)); i++) {
+      await page.click("#story-btn"); await page.waitForTimeout(400);
+    }
+    const r = await page.evaluate(() => { const s = pt.s(); return {combat: Sim.level(s, "combat"), inherited: s.player.inherited?.combat > 0,
+      msg: s.messages.find(m => /journal/.test(m.text))?.text ?? "", left: localStorage.getItem("clonez-journal")}; });
+    return {pass: Boolean(note) && r.combat >= 2 && r.inherited && /Combat Lv/.test(r.msg) && !r.left,
+      notes: "death note: " + Boolean(note) + ", new run combat Lv " + r.combat + ", inherited: " + r.inherited + ", message: " + r.msg.slice(0, 90) + ", journal used up: " + !r.left};
+  },
   async "window-climb"(page) { // QA: an open window offers Climb through
     await startCampaign(page);
     const id = await page.evaluate(() => { const s = pt.s(); pt.calm(); s.world.enemies = [];

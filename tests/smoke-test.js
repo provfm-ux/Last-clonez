@@ -2900,6 +2900,24 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const ratio = dim ? (lum(dim) + .05) / (lum("1a1f1b") + .05) : 0;
   check("acessibilidade: --dim tem contraste ≥ 4.5 sobre os cartões", ratio >= 4.5, ratio.toFixed(2));
 }
+{ // diário do sobrevivente: metade do XP passa ao próximo; não acumula para lá da melhor corrida; guarda-se e saves antigos abrem
+  const dead = Sim.createControl("survival", "carer", "shelter", undefined, {seed: 5});
+  dead.player.skills.combat = Data.skillXp(4); dead.player.skills.medical = Data.skillXp(2) + 1;
+  const journal = Sim.journalOf(dead);
+  const next = Sim.createControl("survival", "carer", "shelter", undefined, {seed: 6}), before = {...next.player.skills};
+  const n = Sim.inheritSkills(next, journal);
+  check("diário: o novo sobrevivente herda metade do XP de combate e o nível sobe",
+    n > 0 && next.player.skills.combat === Math.floor(Data.skillXp(4) / 2) && Sim.level(next, "combat") >= 2 && next.player.inherited.combat > 0, JSON.stringify(next.player.inherited));
+  check("diário: perícias que já eram mais altas não descem", Object.keys(before).every(k => next.player.skills[k] >= before[k]));
+  const again = Sim.createControl("survival", "carer", "shelter", undefined, {seed: 7}); Sim.inheritSkills(again, Sim.journalOf(next));
+  check("diário: morrer outra vez não acumula (metade da metade)", again.player.skills.combat === Math.floor(next.player.skills.combat / 2));
+  check("diário: aparece uma mensagem com os níveis herdados", next.messages.some(m => /journal from the last survivor/.test(m.text)));
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(next))));
+  check("diário: 'Inherited' guarda-se e volta a carregar", back.player.inherited?.combat === next.player.inherited.combat);
+  const old = JSON.parse(JSON.stringify(Sim.snapshot(dead))); delete old.player.inherited; old.player.inherited = "lixo";
+  check("diário: save sem (ou com lixo em) 'inherited' abre com {}", JSON.stringify(Sim.restore(old).player.inherited) === "{}");
+  check("diário: um diário vazio ou estragado não muda nada", Sim.inheritSkills(Sim.createControl("survival", "carer", "shelter"), {combat: "x"}) === 0);
+}
 { // partilha e instalação: o cartão de partilha, os ícones e o manifest existem e apontam para ficheiros reais
   const meta = name => (html.match(new RegExp('<meta (?:property|name)="' + name + '" content="([^"]+)"')) || [])[1];
   const local = url => path.join(dir, url.replace(/^https:\/\/[^/]+\//, ""));

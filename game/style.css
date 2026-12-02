@@ -898,3 +898,6 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   .bag-search-toggle summary { padding:2px 0; }
   .bag-toolbar select { padding-block:5px; }
 }
+/* Survivor's journal: skills carried over from the last survivor. */
+.inherited-tag { margin-left:6px; padding:1px 6px; border:1px solid #6b5a38; border-radius:3px; color:var(--gold); font:700 9px var(--mono); letter-spacing:.06em; text-transform:uppercase; vertical-align:middle; }
+.journal-note { color:var(--gold) !important; }

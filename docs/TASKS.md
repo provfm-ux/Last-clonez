@@ -2,7 +2,7 @@
 
 Format: Goal | Files | Done when. Read the matching section of `docs/CONTENT_GUIDE.md` first.
 
-1. **Survivor's journal** | After death, a new game inherits 50% of each skill's XP (saved in localStorage, applied in `createControl`; show "Inherited" in Skills). | game/sim.js, game/game.js, tests/smoke-test.js | New game after death starts with 50% XP; test covers it.
+1. ~~**Survivor's journal**~~ (done 2026-12-02) | After death, a new game inherits 50% of each skill's XP (saved in localStorage, applied in `createControl`; show "Inherited" in Skills). | game/sim.js, game/game.js, tests/smoke-test.js | New game after death starts with 50% XP; test covers it.
 2. **Solo option** | Rule `companion: on/off`; off = Eva never appears, objective list skips her, radio part given at start. | game/data.js (ruleFields), game/sim.js, game/game.js, game/view.js | Custom game can turn Eva off; story still reachable.
 3. **Dynamic blood decals** | Killing/hurting leaves blood on the ground and on the player's tile that persists while on the map (transient list, cap 80). | game/sim.js, game/view.js | Decals drawn cheaply; render test shows no big op increase.
 4. **Micro-pixel sprites** | Bake player/infected/Eva sprites (mockup style: dark, bloody, less cartoon) to offscreen canvases and draw with `drawImage`; 2-frame walk. | game/view.js | Characters keep animation; per-frame ops lower than before.

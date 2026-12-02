@@ -42,6 +42,17 @@
   let soundVolumes = (() => { try { return Soundscape.setVolumes(JSON.parse(read(volumeKey))); } catch { return Soundscape.setVolumes({}); } })();
   const skipKey = "clonez-tutorial-skip-time";
   const openingKey = "clonez-story-opening-done";
+  const journalKey = "clonez-journal";                  // survivor's journal: half the skill XP of the last dead survivor
+  function keepJournal() {
+    if (state.difficulty === "training" || lesson || afterlifeDemo) return false;
+    const skills = Sim.journalOf(state);
+    return Object.keys(skills).length > 0 && write(journalKey, JSON.stringify({name: state.player.name, day: day(), skills}));
+  }
+  function applyJournal(run) {
+    let journal = null; try { journal = JSON.parse(read(journalKey) || "null"); } catch {}
+    write(journalKey, "");
+    return journal?.skills ? Sim.inheritSkills(run, journal.skills) : 0;
+  }
   const guideHints = [
     "Pick up the wooden bat nearby.",
     "Open Inventory and equip the bat.",
@@ -286,6 +297,7 @@
       "<p>Cause of death: " + esc(state.deathCause || "unknown causes") + ".</p>" +
       (afterlifeResult ? "<p>After death: " + esc(afterlifeResult) + "</p>" : "") +
       (assistsOn() ? "<p>Assists on</p>" : "") +
+      (keepJournal() ? '<p class="journal-note">' + esc(state.player.name) + "'s journal survives: the next survivor starts with half of what they learned.</p>" : "") +
       '<div class="item-actions death-actions">' + button("Back to main menu", "new", false, "primary") + button("Share your run", "share-run") +
       button("Playtest report", "playtest") + button("Export save", "export") + "</div>", "dead");
     body.querySelector('[data-action="new"]').focus();
@@ -353,6 +365,7 @@
     }
     const seed = enteredSeed ? Number(enteredSeed) : Math.floor(Math.random()*1000000000);
     const run = Sim.createControl(preset, role, startPoint, preset === "custom" ? customRules : undefined, {...profile,seed});
+    applyJournal(run);
     run.difficultyOptions = Sim.difficultyOptions(run, savedAssists());
     run.pinStory = preset !== "longhaul";
     run.waypoint = "";
@@ -394,6 +407,7 @@
       skip ? Number(skip) : null, savedAssists());
     Object.assign(run.player,survivorProfile("setup"));
     run.traitEffects = Data.traitLoadout(run.player.traits).effects;
+    applyJournal(run);
     activate(run);
     write(skipKey, "");
     write(startChoiceKey, "recommended");
@@ -748,7 +762,8 @@
       const xp = state.player.skills[id] ?? 0, lv = Sim.level(state, id), max = Data.skillMax;
       const floor = Data.skillXp(lv), next = Data.skillXp(lv + 1);
       const detail = lv >= max ? " Maxed." : " " + Math.round((xp - floor) / (next - floor) * 100) + "% to level " + (lv + 1) + ".";
-      return [id, '<div class="effect-row"><b>' + esc(skill.name) + " · LV " + lv + "</b><p>" + esc(skill.desc) + detail + "</p></div>"];
+      const inherited = state.player.inherited?.[id] > 0 ? ' <span class="inherited-tag">Inherited</span>' : "";
+      return [id, '<div class="effect-row"><b>' + esc(skill.name) + " · LV " + lv + inherited + "</b><p>" + esc(skill.desc) + detail + "</p></div>"];
     }));
     return '<div style="margin-top:14px"><div class="section-label">SKILLS</div>' +
       Object.entries(Data.skillGroups).map(([group,ids]) =>

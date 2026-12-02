@@ -41,6 +41,7 @@ Jogo de sobrevivência isométrica para teclado, rato e toque. Escolhe uma apar�
 ## Skills, estados e sono (0.21)
 
 - **Skills até ao nível 10.** Há sete: Combat, Strength, Fitness, Sneaking, Building, First aid e Gardening. Fitness cresce a correr, Strength a lutar corpo a corpo e Sneaking a andar furtivamente. Vê o progresso em **Health → Skills**.
+- **Diário do sobrevivente.** Quando morres, o diário guarda metade do XP de cada skill. O próximo jogo novo começa com esse XP (marcado **Inherited** nas Skills). Morrer outra vez não acumula: vale sempre a metade da última corrida.
 - **Estados graduados.** Fome, sede, cansaço, dor, frio, carga e outros passam por vários níveis (ex.: Peckish, Hungry, Very hungry, Starving). Os quatro mais graves aparecem no ecrã.
 - **Dormir.** Numa cama, com cansaço de 35 ou mais, o botão passa a **Sleep**: o tempo avança até ao fim da noite (máx. 10 h). Dormir recupera fadiga e saúde, gasta menos fome e sede, e perigo ou dor acordam-te.
 

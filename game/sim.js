@@ -50,6 +50,24 @@ const Sim = (() => {
     const after = level(s, skill);
     if (after > before) { notify(s, Data.skills[skill].name + " reached level " + after + "."); hear(s,"uiLevelUp",s.player); }
   }
+  // Survivor's journal: what a dead survivor learned, at half strength (the journal is made by game.js from journalOf).
+  // A new survivor keeps whichever is higher per skill, so dying again and again never stacks past the best run.
+  const journalShare = .5;
+  function journalOf(s) {
+    return Object.fromEntries(Object.keys(Data.skills).map(k => [k, Math.floor((s.player.skills[k] ?? 0) * journalShare)]).filter(([, xp]) => xp > 0));
+  }
+  function inheritSkills(s, journal) {
+    const p = s.player, gained = {};
+    for (const k of Object.keys(Data.skills)) {
+      const xp = Number(journal?.[k]);
+      if (!Number.isFinite(xp) || xp <= (p.skills[k] ?? 0)) continue;
+      gained[k] = Math.round(xp - (p.skills[k] ?? 0)); p.skills[k] = xp;
+    }
+    p.inherited = gained;
+    const raised = Object.keys(gained).filter(k => level(s, k) > 0);
+    if (raised.length) notify(s, "Your journal from the last survivor: " + raised.map(k => Data.skills[k].name + " Lv. " + level(s, k)).join(", ") + ".");
+    return Object.keys(gained).length;
+  }
   const windupTime = .5, bruteWindup = .18;
   const legacyWoundParts = new Map([["Braço", "arm"], ["Perna", "leg"]]);
   const legacyWoundTypes = new Map([["mordida", "bite"], ["corte", "cut"], ["arranhão", "scratch"]]);
@@ -4948,7 +4966,8 @@ const Sim = (() => {
     }
     s.player = {...s.player, ...p, ...Data.character(p), bag:p.bag.map(item => ({...item})), skills: {...s.player.skills, ...p.skills}, gear, wounds, pinned:[...new Set(p.pinned ?? [])],
       belt:[...(p.belt ?? Data.beltDefaults)], headingX:validHeading ? p.headingX / heading : 0, headingY:validHeading ? p.headingY / heading : 1,
-      lightUid:null, path:[], moving:false, resting:false, grabbed:0, grabCool:0};
+      lightUid:null, path:[], moving:false, resting:false, grabbed:0, grabCool:0,
+      inherited:Object.fromEntries(Object.entries(p.inherited ?? {}).filter(([k, xp]) => Data.skills[k] && Number.isFinite(xp) && xp > 0))};
     s.traitEffects = Data.traitLoadout(s.player.traits).effects;
     s.player.weapon = p.weapon;
     s.player.weaponUid = p.weaponUid;
@@ -5106,7 +5125,7 @@ const Sim = (() => {
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,
     weapon, unequipWeapon, weaponData, weaponProblem, damageFactor, aimChance, attackTarget, touchAttackTarget, inAttackRange,
-    threats, notify, level, addXp, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
+    threats, notify, level, addXp, journalOf, inheritSkills, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
     vehicle, enterVehicle, exitVehicle, refuel, repairVehicle, vehicleRepairProblem, vehicleRepairAmount, brake, canListen, listenAtDoor,
     destination, markDestination, markStation, exploredTile, saveMapPin, markPin, removePin,
     travel, travelProblem, nearbyTrack, inspectTrack, knownMushrooms, isMushroom, itemName, mushroomProblem, harvestMushroom, readFieldNote, wildProblem, useWild, sceneProblem, resolveScene, dispatchProblem, sendDispatch, readDispatchReport, touchFungus, inspectCrib, armWatch, waitWithWatch, isFurniture, dismantleFurniture, moonlight,

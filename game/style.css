@@ -805,3 +805,76 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .radio-needs td.num { text-align:right; font-variant-numeric:tabular-nums; }
 
 .setup-divider.warn { color:#e3a289; font-weight:600; }
+
+/* Phone landscape HUD: the world fills the whole screen and the HUD floats on it in small translucent pieces
+   (top-left status and goal, top-right menu buttons, bottom-centre vitals and quick buttons between the stick and
+   the touch actions). Before this the frame, title bar and bottom panel took about half of a 390 px tall screen. */
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .app, .app.fullscreen-layout {
+    position:relative; grid-template-rows:minmax(0,1fr); gap:0; padding:0; height:100dvh;
+    --safe-l:max(8px,env(safe-area-inset-left)); --safe-r:max(8px,env(safe-area-inset-right));
+    --hud-bg:#121913c2; --hud-line:#4d5a45b0;
+  }
+  .mast { position:absolute; z-index:12; top:max(4px,env(safe-area-inset-top)); right:var(--safe-r); padding:0; pointer-events:none; }
+  .mast .brand, .mast .save-state, .mast .quarantine { display:none; }
+  .mast .nav { gap:4px; pointer-events:auto; }
+  .mast .nav .icon-button { width:36px; height:36px; background:var(--hud-bg); border-color:var(--hud-line); }
+  .console, .stage { height:100%; }
+  .stage {
+    position:relative; display:block; border:0; border-radius:0;
+    --touch-inset:8px; --touch-stick:84px; --touch-action-height:46px; --touch-actions:216px;
+  }
+  .viewport { position:absolute; inset:0; padding-left:0; --touch-inset:inherit; --touch-stick:inherit; --touch-action-height:inherit; }
+  .move-stick { left:var(--safe-l); }
+  .touch-controls { right:var(--safe-r); width:var(--touch-actions); grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .stage-top {
+    position:absolute; z-index:10; top:max(4px,env(safe-area-inset-top)); left:var(--safe-l); height:24px; padding:0 8px; gap:8px;
+    border:1px solid var(--hud-line); border-radius:5px; background:var(--hud-bg); font-size:9px; pointer-events:none;
+  }
+  .stage-top #location { max-width:22vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hud-stack {
+    position:absolute; z-index:10; top:calc(max(4px,env(safe-area-inset-top)) + 28px); left:var(--safe-l);
+    width:min(46vw,400px); display:flex; flex-direction:column; gap:3px; pointer-events:none;
+  }
+  .hud-stack > * { pointer-events:auto; }
+  .hud-strip { flex:none; height:24px; border:1px solid var(--hud-line); border-radius:5px; background:var(--hud-bg); }
+  .condition-bar { background:transparent; }
+  .event-status { display:flex; align-items:center; min-width:0; padding:0 8px; font-size:10px; }
+  #event-text { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .event-status[hidden] { display:none; }
+  .onboarding { flex:none; display:block; padding:3px 8px; border:1px solid var(--hud-line); border-radius:5px; background:var(--hud-bg); font-size:10px; line-height:1.3; }
+  .onboarding strong { display:block; }
+  #guide-hint { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+  .onboarding[hidden], .hud-strip[hidden] { display:none; }
+  .destination-tag { top:auto; bottom:calc(var(--touch-inset) + var(--touch-stick) + 22px); left:var(--safe-l); min-height:36px; max-width:40vw; }
+  .world-tools { top:calc(max(4px,env(safe-area-inset-top)) + 42px); right:var(--safe-r); }
+  .world-tools button { width:36px; height:36px; }
+  .lesson { top:auto; bottom:calc(var(--touch-inset) + var(--touch-action-height) + 64px); }
+  .stage-bottom {
+    position:absolute; z-index:6; bottom:var(--touch-inset);
+    left:calc(var(--safe-l) + var(--touch-stick) + 10px); right:calc(var(--safe-r) + var(--touch-actions) + 10px);
+    display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:3px; padding:0; border:0; background:none;
+  }
+  .vitals { grid-column:1 / -1; grid-row:1; gap:6px; padding:3px 6px; border:1px solid var(--hud-line); border-radius:5px; background:var(--hud-bg); }
+  .vital { font-size:7px; }
+  .vital b { font-size:8px; }
+  .vital > div:first-child { margin-bottom:2px; }
+  .track { height:4px; }
+  #gear-btn, #craft-btn, .actions button, .belt-slot { min-height:36px; background:var(--hud-bg); border-color:var(--hud-line); }
+  #gear-btn { grid-column:1; grid-row:2; }
+  #craft-btn { grid-column:2; grid-row:2; }
+  .actions { grid-column:3 / 5; grid-row:2; }
+  .quick-belt { grid-column:5 / -1; grid-row:2; }
+  .belt-slot span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:9px; }
+  /* The start menu fills the screen: the floating HUD stays out of its way. */
+  .stage:has(#hero:not([hidden])) :is(.stage-bottom, .hud-stack, .stage-top) { display:none; }
+  .hero { padding-top:calc(max(4px,env(safe-area-inset-top)) + 44px); }
+  .scope { display:none; }
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:760px) {
+  .stage { --touch-stick:72px; --touch-actions:188px; }
+  .belt-slot { grid-template-columns:minmax(0,1fr); justify-items:center; }
+  .belt-slot span { display:none; }
+  .equipped .equip-label, #craft-btn { font-size:8px; }
+  .vital > div:first-child span { display:none; }
+}

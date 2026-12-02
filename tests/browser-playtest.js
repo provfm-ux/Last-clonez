@@ -78,11 +78,35 @@ async function playtest(browser, device) {
   }
 }
 
+// Phone held sideways: the world fills the screen and the floating HUD pieces never cover each other or the touch controls.
+async function phoneLandscape(browser) {
+  const page = await browser.newPage(devices["Pixel 7 landscape"]);
+  try {
+    await page.goto(url);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.locator("#recommended-btn").click();
+    await page.locator("#hero").waitFor({state:"hidden"});
+    await page.locator("#touch-use").waitFor();
+    const boxes = await page.evaluate(() => Object.fromEntries(["world", "move-stick", "touch-controls", "vitals", "gear-btn", "quick-belt", "pause-btn", "hud-strip"]
+      .map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [id, {x:r.left, y:r.top, r:r.right, b:r.bottom, w:r.width, h:r.height}]; })));
+    const screen = page.viewportSize(), hit = (a, b) => a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+    assert.ok(boxes.world.h >= screen.height * .95 && boxes.world.w >= screen.width * .95, "the world fills the phone screen: " + JSON.stringify(boxes.world));
+    for (const hud of ["vitals", "gear-btn", "quick-belt"]) for (const control of ["move-stick", "touch-controls"])
+      assert.ok(!hit(boxes[hud], boxes[control]), hud + " must not cover " + control);
+    assert.ok(!hit(boxes["hud-strip"], boxes["pause-btn"]), "status strip must not cover Pause");
+    console.log("phone landscape: world fills the screen, floating HUD clear of the controls OK");
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({executablePath});
   try {
     await playtest(browser, "desktop");
     await playtest(browser, "mobile");
+    await phoneLandscape(browser);
   } finally {
     await browser.close();
   }

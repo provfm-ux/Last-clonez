@@ -3004,6 +3004,12 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("cura: fabrica-se com bitterfold, desinfetante e analgésico", Sim.craft(s, "serum") && Sim.quantity(p.bag, "serum") === 1, s.notice?.text);
   check("cura: a cache da clínica traz uma dose", Data.optionalAreas["opt.clinic"].loot.serum === 1);
 }
+{ // áreas fechadas: cada uma explica com bom senso porque ainda não abre
+  const C = context.Campaign, places = Object.entries(C.areas).filter(([, a]) => a.kind !== "event" && a.from > 1);
+  check("áreas fechadas: todas têm uma razão (why)", places.every(([, a]) => typeof a.why === "string" && a.why.length > 15), places.filter(([, a]) => !a.why).map(([id]) => id).join(","));
+  const msg = C.closedReason("cinema", 1, 12);
+  check("áreas fechadas: a mensagem dá a razão e o dia", /lorry/.test(msg) && /opens on day 2/.test(msg), msg);
+}
 { // relógio de pulso: diz a hora e quanto falta para escurecer ou amanhecer
   const s = fresh("survival"); s.minutes = 14 * 60 + 32; const day = Sim.watchReading(s);
   check("relógio: de dia mostra a hora e o tempo até escurecer", day.clock === "14:32" && !day.night && day.left === 328 && /5 h 28 min until dark/.test(day.text), day.text);

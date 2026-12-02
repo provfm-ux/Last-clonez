@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Areas that are not open yet now say why in plain terms (a burning lorry on the cinema road, flood water on the FatHill road, a gas alarm at the clinic...) before the day they open.
 - Cure for the virus: Antiviral serum. One dose waits in the village clinic cache, or brew it (2 bitterfold, 1 disinfectant, 1 painkiller). It clears an infection below 75 %; later it only knocks the virus back by 40 %. The bite warning now says where to look.
 - Store items in any searched crate, shelf, locker, sideboard, cupboard or wardrobe, not only your shelter crates, fridges and car boots (Inventory, Carried, Store in).
 - Sleep plays out on screen: the survivor lies in bed while time runs fast (about 7 s for a night), hunger and thirst keep dropping, and moving or tapping wakes you. Each hour asleep, a door to the outside that is open (30 %) or closed but not boarded (4 %) can let an infected force its way in and wake you; boarded doors keep you safe. Old saves keep their notes where they were.

@@ -453,6 +453,17 @@ const Data = (() => {
       {name:"Child's school bag", kind:"crate", stories:["A drawing of a house with a red door and five stick people. One is crossed out.", "Spelling homework: shelter, water, brave."]}
     ]
   };
+  // Game feel per weapon family (view and controller only): knock back in tiles, hit-stop in seconds, shake trauma, phone buzz in ms,
+  // particles in the spray. A kill adds `kill` on top.
+  const hitFeel = {
+    unarmed:{push:.06, stop:.025, impact:.03, buzz:8, burst:3, life:.35, color:"#8f2a1f"},
+    quick:{push:.08, stop:.03, impact:.05, buzz:10, burst:5, life:.4, color:"#8f2a1f"},
+    blunt:{push:.2, stop:.055, impact:.12, buzz:16, burst:7, life:.45, color:"#7e3526"},
+    reach:{push:.26, stop:.045, impact:.08, buzz:14, burst:5, life:.45, color:"#8f2a1f"},
+    heavy:{push:.24, stop:.075, impact:.18, buzz:22, burst:9, life:.5, color:"#9b2b1f"},
+    firearm:{push:.14, stop:.035, impact:.2, buzz:20, burst:6, life:.35, color:"#9b2b1f"},
+    kill:{stop:.05, impact:.15, buzz:30, burst:6}
+  };
   // Grabs: an infected that lands a hit may hold on. Break free before biteAt (seconds) by shoving, by attacking (each swing
   // struggles `struggle` seconds off the hold) or by pulling away (moving struggles at `pull` x time); a freed infected is
   // staggered and open to a counter (x counterMult damage for `counter` s). Held too long, it bites (x biteDamage, bite wound likelier).
@@ -752,6 +763,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {specialInfected,randomFinds,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {specialInfected,randomFinds,hitFeel,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

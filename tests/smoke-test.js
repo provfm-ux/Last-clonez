@@ -2990,6 +2990,20 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("guardar: o que guardaste continua lá depois de gravar", Sim.quantity(back.world.objects.find(o => o.id === locker.id).loot, "cloth") === 2);
   check("guardar: uma bomba de água não é um contentor", !Sim.canStore({action: "loot", kind: "pump", loot: []}));
 }
+{ // cura do vírus: soro antiviral (clínica ou fabricado); cedo cura, tarde só atrasa
+  const s = fresh("survival"), p = s.player;
+  p.bag.push({id: "serum", qty: 2});
+  check("cura: sem vírus o soro não se gasta", Sim.use(s, p.bag.findIndex(i => i.id === "serum")) === false && Sim.quantity(p.bag, "serum") === 2);
+  p.exposure = 40; p.wounds.push({part: "arm", type: "bite", bleed: 0, bandaged: true, clean: true, infection: 30, age: 0});
+  Sim.use(s, p.bag.findIndex(i => i.id === "serum"));
+  check("cura: infeção cedo (40 %) fica curada", p.exposure === 0 && p.wounds.at(-1).infection === 0 && Sim.quantity(p.bag, "serum") === 1);
+  p.exposure = 90; Sim.use(s, p.bag.findIndex(i => i.id === "serum"));
+  check("cura: tarde (90 %) só atrasa o vírus", p.exposure === 90 - Data.cure.late && !Sim.quantity(p.bag, "serum"), String(p.exposure));
+  p.bag = p.bag.filter(i => !["bitterfold", "disinfectant", "painkiller"].includes(i.id));
+  p.bag.push({id: "bitterfold", qty: 2, born: s.minutes}, {id: "disinfectant", qty: 1}, {id: "painkiller", qty: 1});
+  check("cura: fabrica-se com bitterfold, desinfetante e analgésico", Sim.craft(s, "serum") && Sim.quantity(p.bag, "serum") === 1, s.notice?.text);
+  check("cura: a cache da clínica traz uma dose", Data.optionalAreas["opt.clinic"].loot.serum === 1);
+}
 { // relógio de pulso: diz a hora e quanto falta para escurecer ou amanhecer
   const s = fresh("survival"); s.minutes = 14 * 60 + 32; const day = Sim.watchReading(s);
   check("relógio: de dia mostra a hora e o tempo até escurecer", day.clock === "14:32" && !day.night && day.left === 328 && /5 h 28 min until dark/.test(day.text), day.text);

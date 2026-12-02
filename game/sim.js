@@ -1168,6 +1168,16 @@ const Sim = (() => {
       if (p.splinted) { notify(s, "Your leg is already splinted."); return false; }
       p.splinted = true;
       addXp(s, "medical", 6);
+    } else if (data.use === "serum") {
+      if (!(p.exposure > 0)) { notify(s, "You are not infected. Keep the serum for a bite."); return false; }
+      const early = p.exposure < Data.cure.clears;
+      p.exposure = early ? 0 : Math.max(1, p.exposure - Data.cure.late);
+      p.wounds.forEach(w => { if (w.type === "bite") w.infection = 0; });
+      addXp(s, "medical", 4);
+      item.qty--; if (!item.qty) p.bag.splice(index, 1);
+      notify(s, early ? "The serum burns going in. By evening the fever breaks: the virus is gone." :
+        "Too late to clear it, but the fever eases. The virus is held back for now: find or brew another dose.", true);
+      return true;
     } else if (data.use === "painkiller") {
       if (p.pain < 1) return false;
       p.medicine = 150;
@@ -4041,7 +4051,7 @@ const Sim = (() => {
       const infected = type === "bite" ? s.rules.infection !== "off" :
         s.rules.infection === "wounds" && s.world.rng() < (type === "cut" ? .25 : .07);
       if (infected) p.exposure = Math.max(1, p.exposure);
-      notify(s, infected ? "The " + type + " transmitted the virus. Treat the wound." :
+      notify(s, infected ? "The " + type + " transmitted the virus. Treat the wound, then find antiviral serum (village clinic) or brew one (Craft: bitterfold, disinfectant, painkiller)." :
         (part === "arm" ? "Arm " : "Leg ") + type + ". Apply a bandage.", true);
     }
     s.effects.push({x: p.x, y: p.y, text: "−" + Math.round(amount), color: "#ff9778", life: .7, impact: Math.min(.35, .1 + amount / 80), buzz: 40});

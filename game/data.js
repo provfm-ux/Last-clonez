@@ -162,12 +162,12 @@ const Data = (() => {
     {id:"mend",name:"Mend worn clothing",mend:true,inputs:{cloth:1,tape:1},desc:"Restores condition to damaged clothing from Equipment."}
   ];
   const combatStyles = {
-    unarmed:{name:"Unarmed", damage:{brute:.6}},
-    quick:{name:"Quick", damage:{runner:1.2, brute:.72}},
-    blunt:{name:"Blunt", damage:{walker:1.12, brute:.78}},
-    reach:{name:"Reach", damage:{runner:1.12, brute:.87}},
-    heavy:{name:"Heavy", damage:{runner:.9, brute:1.15}},
-    firearm:{name:"Firearm", damage:{}}
+    unarmed:{name:"Unarmed", damage:{brute:.6, armored:.3}},
+    quick:{name:"Quick", damage:{runner:1.2, brute:.72, armored:.35, screamer:1.2}},
+    blunt:{name:"Blunt", damage:{walker:1.12, brute:.78, crawler:1.25, armored:.5}},
+    reach:{name:"Reach", damage:{runner:1.12, brute:.87, screamer:1.15, bloater:1.1, armored:.55}},
+    heavy:{name:"Heavy", damage:{runner:.9, brute:1.15, crawler:1.2, armored:1.1}},
+    firearm:{name:"Firearm", damage:{armored:.6, bloater:1.2}}
   };
 
   const baseline = {count:65, mix:"mixed", hordes:"normal", damage:100, loot:100, needs:100, clock:2, startHour:8,
@@ -480,7 +480,25 @@ const Data = (() => {
   // Grabs: an infected that lands a hit may hold on. Break free before biteAt (seconds) by shoving, by attacking (each swing
   // struggles `struggle` seconds off the hold) or by pulling away (moving struggles at `pull` x time); a freed infected is
   // staggered and open to a counter (x counterMult damage for `counter` s). Held too long, it bites (x biteDamage, bite wound likelier).
-  const grab = {packFlash:.3, pinnedWindup:.6, pinnedDamage:1.3, crowdDrag:.6, pushThrough:.45, chance:{walker:.32, runner:.15, brute:.4}, hold:2.6, assistHold:1.3, biteAt:1.9, struggle:.6, pull:.6, counter:1.6, counterMult:1.5,
+  // Special infected (new worlds and hordes): a share of would-be walkers, picked from the spawn phase (no extra rng() calls).
+  // Crawler: low and slow, hard to see until close, grabs your legs, too low to shove, stamp it with blunt or heavy weapons.
+  // Screamer: keeps its distance and screams when it sees you, calling every infected in `radius`; kill it first or from range.
+  // Bloater: bursts into a gas cloud when it dies; standing in it hurts, sickens and tires you. Kill it from range or step back.
+  // Riot infected: armour shrugs off light hits; shove it over and hit it while it is down (x `exposed`), or use a heavy weapon.
+  const specialInfected = {
+    share:{crawler:.05, screamer:.03, bloater:.04, armored:.04}, calm:["crawler"],
+    hideRange:3,
+    scream:{radius:14, every:12, keepAway:5},
+    gas:{radius:1.5, seconds:9, hp:1.6, sick:7, stamina:8},
+    armored:{down:2.4, exposed:1.8},
+    firstSeen:{
+      crawler:"A crawler drags itself through the debris. It grabs at legs and is too low to shove: stamp on it.",
+      screamer:"A screamer! It calls every infected nearby. Kill it first, or from range.",
+      bloater:"A bloater. When it bursts the gas makes you sick: kill it from range or step back after the blow.",
+      armored:"Riot gear: light hits glance off. Shove it over and hit it while it is down, or use a heavy weapon."
+    }
+  };
+  const grab = {packFlash:.3, pinnedWindup:.6, pinnedDamage:1.3, crowdDrag:.6, pushThrough:.45, chance:{walker:.32, runner:.15, brute:.4, crawler:.55, screamer:0, bloater:.2, armored:.25}, hold:2.6, assistHold:1.3, biteAt:1.9, struggle:.6, pull:.6, counter:1.6, counterMult:1.5,
     biteDamage:1.4, biteWound:3, stagger:1.1, cool:3};
   // Shelter radio repair (external QA): what it needs, why, and where to look. Same amounts as the radio action in sim.js.
   const radioNeeds = [
@@ -675,6 +693,10 @@ const Data = (() => {
     walker:{name:"Walker",speed:.9,hp:60,damage:11,color:"#8b8e6b"},
     runner:{name:"Runner",speed:1.55,hp:34,damage:9,color:"#a17a61"},
     brute:{name:"Brute",speed:.68,hp:88,damage:19,color:"#777e68"},
+    crawler:{name:"Crawler",speed:.42,hp:32,damage:8,color:"#6f735a"},
+    screamer:{name:"Screamer",speed:1.25,hp:28,damage:4,color:"#9a8a7a"},
+    bloater:{name:"Bloater",speed:.55,hp:46,damage:10,color:"#7d8a55"},
+    armored:{name:"Riot infected",speed:.8,hp:70,damage:13,color:"#5d6470"},
     pierwoman:{name:"The woman on the pier",speed:.72,hp:100,damage:12,color:"#8a7d70",boss:true},
     david:{name:"David",speed:.62,hp:130,damage:17,color:"#75806f",boss:true},
     pip:{name:"Pip",speed:.74,hp:320,damage:24,color:"#7a6a58",boss:true},
@@ -754,6 +776,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {randomFinds,hitFeel,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {specialInfected,randomFinds,hitFeel,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

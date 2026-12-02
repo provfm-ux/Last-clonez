@@ -1834,6 +1834,8 @@ const View = (() => {
   // The big infected ("brute" kind) are obese men and women. The muscular Brute sprite is kept for mutated infected: kind "mutant"
   // (nothing spawns it yet).
   const bigInfected = ["obese_male", "obese_female"];
+  const bigKind = kind => kind === "brute" || kind === "bloater";
+  // Special infected borrow existing sprites (crawler, elderly_female, obese_*, police); lookKinds below gives them their own colours.
 
   // Player customisation on top of the sprites: skin, hair and jacket are recoloured from region masks when the atlas loads
   // (target colour x source brightness, so the shading survives). Masks and reference colours come from index.json (recolor).
@@ -2057,7 +2059,10 @@ const View = (() => {
     if (a.stats) {                                    // infected: kind, then outfit, then a stable pick from the spawn phase
       if (a.kind === "runner") return "runner";
       if (a.kind === "mutant") return "brute";
-      if (a.kind === "brute") return bigInfected[Math.floor((Number.isFinite(a.phase) ? a.phase : 0) * 997) % bigInfected.length];
+      if (a.kind === "crawler") return "crawler";
+      if (a.kind === "screamer") return "elderly_female";
+      if (a.kind === "armored") return "police";
+      if (bigKind(a.kind)) return bigInfected[Math.floor((Number.isFinite(a.phase) ? a.phase : 0) * 997) % bigInfected.length];
       const phase = Number.isFinite(a.phase) ? a.phase : 0;
       return infectedByOutfit[a.outfit] ?? pickPlainInfected(phase % 1);
     }
@@ -2174,7 +2179,7 @@ const View = (() => {
       direction & 2 ? (direction & 1 ? 7 : 1) : (direction & 1 ? 5 : 3);
     if (reaching && index === 4) index = reachSide > 0 ? 3 : 5;
     if (reaching && index === 0) index = reachSide > 0 ? 1 : 7;
-    const kindScale = a.kind === "brute" ? 1.28 : a.kind === "runner" ? .94 : 1;   // already baked into those atlases
+    const kindScale = bigKind(a.kind) ? 1.28 : a.kind === "runner" ? .94 : 1;   // already baked into those atlases
     const z = scale / kindScale * charTiers[charTier], vec = charVectors[index];
     let sheet = img;                                   // the player's skin, hair and jacket follow the character settings
     const rc = isPlayer && entry.recolor?.[charTier], maskFile = rc && (posed ? rc[anim[0] + "Mask"] : baked ? rc.walkMask : rc.mask);
@@ -2294,10 +2299,20 @@ const View = (() => {
     return Math.min(1, Math.max(0, (clock - deathTimes.get(a)) / fallSeconds));
   }
 
+  // A crawler that has not noticed anyone lies low in the debris: drawn faint until the survivor is close.
   function actor(a, isPlayer, state, clock, inReach) {
+    const lurking = !isPlayer && a.kind === "crawler" && a.hp > 0 && !(a.alert > 0) &&
+      Math.hypot(a.x - state.player.x, a.y - state.player.y) > Data.specialInfected.hideRange;
+    if (!lurking) return actorBody(a, isPlayer, state, clock, inReach);
+    ctx.save(); ctx.globalAlpha *= .3;
+    actorBody(a, isPlayer, state, clock, inReach);
+    ctx.restore();
+  }
+
+  function actorBody(a, isPlayer, state, clock, inReach) {
     const alive = isPlayer || a.hp > 0;
     const [x, y] = p(a.x, a.y);
-    const scale = a.kind === "brute" ? 1.28 : a.kind === "runner" ? .94 : 1;
+    const scale = bigKind(a.kind) ? 1.28 : a.kind === "runner" ? .94 : 1;
     const posed = isPlayer && darkLook && charState === 2 && restPoses && restPoseFor(state, a);
     if (posed) { deferredPose = {a, state, clock}; return; }   // drawn after the furniture, so the sofa never hides it
     shadow(a.x, a.y, alive ? 11 * scale : 15, alive ? 5 : 7, "#080e09aa");
@@ -2316,13 +2331,15 @@ const View = (() => {
       const fallen = !alive && a.stats ? deathFall(a, clock) : 1;
       const hit = alive && a.stats && a.flash > 0 ? Math.min(1, a.flash / .25) : 0;
       const down = !alive && a.stats; // infected corpses keep the same sprite they fell with, so there is no pop at the end
-      if (down || hit > 0) {
+      const knocked = alive && a.kind === "armored" && (a.downUntil ?? 0) > state.elapsed;   // shoved over, getting back up
+      if (down || knocked || hit > 0) {
         const side = (a.face ?? 1) < 0 ? -1 : 1, ease = fallen * fallen; // topple: slow start, gravity speeds it up
         ctx.save();
         ctx.translate(x, y);
         if (down) { ctx.rotate(side * ease * 1.35); ctx.globalAlpha *= 1 - .18 * ease; }
+        else if (knocked) ctx.rotate(side * 1.2);
         else ctx.scale(1 + .14 * hit, 1 - .12 * hit);
-        ctx.translate(-x, -y + (down ? ease * 3 : 0));
+        ctx.translate(-x, -y + (down ? ease * 3 : knocked ? 3 : 0));
         microActor(down ? Object.assign(Object.create(a), {hp: 1, flash: .03, moving: false, swing: 0, windup: 0, alert: 0}) : a,
           isPlayer, state, true, x, y, scale, clock);
         ctx.restore();
@@ -3390,7 +3407,8 @@ const View = (() => {
           const firearm = Sim.weaponData(state).firearm;
           const label = entity !== reachable ? "Closing in" : Sim.weaponProblem(state) ||
             (player.cooldown > 0 ? "Recovering" : firearm ? Math.round(Sim.aimChance(state, entity) * 100) + "% hit chance" : "In range");
-          marker(entity.x, entity.y, entity.kind === "brute" ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" : label);
+          marker(entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" :
+            (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label);
         }
         if (entry.kind === "player" && state.grab && player.grabbed > 0) {   // the grab: how long before it bites
           marker(player.x, player.y, 88, "Break free! " + Math.max(0, Data.grab.biteAt - state.grab.t).toFixed(1) + " s", "#e3a289");
@@ -3406,7 +3424,7 @@ const View = (() => {
       const grabber = player.grabbed > 0 ? world.enemies.find(z => z.hp > 0 && Math.hypot(z.x - player.x, z.y - player.y) < 1.3) : null;
       ctx.save();
       ctx.globalAlpha = .42;
-      if (grabber) { const [gx, gy] = p(grabber.x, grabber.y); microActor(grabber, false, state, true, gx, gy, grabber.kind === "brute" ? 1.28 : 1, clock); }
+      if (grabber) { const [gx, gy] = p(grabber.x, grabber.y); microActor(grabber, false, state, true, gx, gy, bigKind(grabber.kind) ? 1.28 : 1, clock); }
       const [px, py] = p(player.x, player.y);
       microActor(player, true, state, true, px, py, 1, clock);
       ctx.restore();
@@ -3482,6 +3500,15 @@ const View = (() => {
           ctx.beginPath();ctx.ellipse(fx,fy,7+flick*4,4+flick*3,0,0,Math.PI*2);ctx.fill();
         }
         ctx.globalAlpha=1;
+      }
+      for (const cloud of state.gasClouds ?? []) {        // bloater gas: three soft green blobs, fading as it clears
+        const left = Math.max(0, Math.min(1, (cloud.until - state.elapsed) / 2));
+        ctx.fillStyle = "#9fb85a";
+        for (let k = 0; k < 3; k++) {
+          const a = state.elapsed * .6 + k * 2.1, [gx, gy] = p(cloud.x + Math.cos(a) * .35, cloud.y + Math.sin(a) * .35, 8 + k * 4);
+          ctx.globalAlpha = .16 * left; ctx.beginPath(); ctx.ellipse(gx, gy, 30 - k * 4, 15 - k * 2, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
       for(const effect of state.effects){
         if (effect.burst) { drawBurst(effect); if (!effect.text) continue; }

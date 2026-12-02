@@ -108,10 +108,10 @@ const fresh = mode => Sim.createControl(mode, "carer", "shelter");
 {
   const s = fresh("training");
   const tile = s.world.tiles.find(t => !t.building && !t.solid &&
-    !World.tileAt(s.world,t.x+2,t.y)?.building && !World.tileAt(s.world,t.x+2,t.y)?.solid &&
-    World.sees(s.world,t.x+.5,t.y+.5,t.x+2.5,t.y+.5));
+    !World.tileAt(s.world,t.x+4,t.y)?.building && !World.tileAt(s.world,t.x+4,t.y)?.solid &&
+    World.sees(s.world,t.x+.5,t.y+.5,t.x+4.5,t.y+.5));
   Object.assign(s.player,{x:tile.x+.5,y:tile.y+.5,lightUid:null});
-  const x = s.player.x+2, y = s.player.y;
+  const x = s.player.x+4, y = s.player.y;
   s.minutes = 1260;
   const moonless = Sim.moonlight(s) === 0 && !Sim.canSee(s,x,y);
   s.minutes = 1440+180;
@@ -2947,5 +2947,17 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     manifest.icons.every(i => fs.existsSync(path.join(dir, i.src))) && fs.existsSync(path.join(dir, (html.match(/<link rel="apple-touch-icon" href="([^"]+)"/) || [])[1] || "x")));
 }
 
+{ // noite: mesmo sem lua vê-se um infetado a 3 tiles (antes menos de 1)
+  const s = fresh("survival"); s.minutes = 1440 + 2 * 60; s.world.enemies = [];
+  const tile = s.world.tiles.find(t => !t.building && !t.solid); Object.assign(s.player, {x: tile.x + .5, y: tile.y + .5, lightUid: null});
+  const o = Sim.sight(s);
+  check("noite: raio de visão sem luz é pelo menos " + Data.nightSight.base + " tiles", o.radius >= Data.nightSight.base * .79, o.radius.toFixed(2));
+}
+{ // relógio de pulso: diz a hora e quanto falta para escurecer ou amanhecer
+  const s = fresh("survival"); s.minutes = 14 * 60 + 32; const day = Sim.watchReading(s);
+  check("relógio: de dia mostra a hora e o tempo até escurecer", day.clock === "14:32" && !day.night && day.left === 328 && /5 h 28 min until dark/.test(day.text), day.text);
+  s.minutes = 1440 + 23 * 60; const night = Sim.watchReading(s);
+  check("relógio: de noite mostra o tempo até amanhecer", night.night && night.left === 450 && /until first light/.test(night.text), night.text);
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

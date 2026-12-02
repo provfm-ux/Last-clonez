@@ -1,6 +1,9 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- At night your eyes adjust: without a light you now see about 3 tiles around you (up to 5.5 under a full moon) instead of less than one.
+- Every infected now limps (an alerted runner excepted): the bad leg drags and the body dips on it. The crawler is drawn flat to the ground and hauls itself forward in jerks.
+- Wristwatch: with one in the bag the top bar shows the time and how long until dark (or until first light), and Gear spells it out.
 - Fix: an infected that grabbed and bit you now lets go, staggers back chewing and cannot grab you again for 12 s; before, the same infected could grab you again and again so it felt like it never let go.
 - Fix: lying on a bed now follows the bed (head on the pillow) instead of lying across it.
 - Seats (sofa, armchair, chair) show "Sit" on their label and action button, so resting on them is easy to find.

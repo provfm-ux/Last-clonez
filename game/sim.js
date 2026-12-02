@@ -3113,6 +3113,13 @@ const Sim = (() => {
   const gridPower = s => gridOnline(s, s.rules.powerDays);
   const mainsWater = s => gridOnline(s, s.rules.waterDays);
   const isNight = s => s.minutes % 1440 < 390 || s.minutes % 1440 >= 1200;
+  // What the wristwatch tells you: the time and how long until dark (20:00) or until first light (06:30).
+  function watchReading(s) {
+    const m = Math.floor(s.minutes % 1440), clock = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+    const night = isNight(s), left = night ? (390 - m + 1440) % 1440 : 1200 - m;
+    const span = (left >= 60 ? Math.floor(left / 60) + " h " : "") + (left % 60) + " min";
+    return {clock, night, left, text: clock + " · " + span + (night ? " until first light" : " until dark")};
+  }
   const shelterGenerator = s => s.world.objects.find(o => o.id === "shelter-generator");
   const generatorReaches = (o, gen) => gen?.active && distance(o, gen) <= Data.utilities.generatorRange;
   const hasPower = (s, o) => {
@@ -3131,7 +3138,7 @@ const Sim = (() => {
     const p = s.player, inside = World.tileAt(s.world, p.x, p.y)?.building;
     const dark = isNight(s) && !(inside && hasPower(s, p));
     const fires = (s.world.underground || dark) ? s.world.objects.filter(o => o.active && o.kind === "campfire" && distance(p,o) <= 5) : null;
-    return {radius:(s.world.underground ? 1.25 : dark ? .65 + moonlight(s) * 4.55 : 8.5) * trait(s,"sight"), lamp:activeLight(s),fires};
+    return {radius:(s.world.underground ? 1.25 : dark ? Data.nightSight.base + moonlight(s) * Data.nightSight.moon : 8.5) * trait(s,"sight"), lamp:activeLight(s),fires};
   }
 
   function canSee(s, x, y, optics = sight(s)) {
@@ -5133,7 +5140,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

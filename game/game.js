@@ -893,7 +893,9 @@
       $(id + "-bar").style.width = Math.max(0, value) + "%";
     }
     $("day").textContent = "DAY " + String(day()).padStart(2, "0") + " · " + Sim.season(state).short;
-    $("timer").textContent = time(state.minutes);
+    const watch = itemCount("watch") > 0, reading = watch ? Sim.watchReading(state) : null;
+    $("timer").textContent = time(state.minutes) + (watch ? " · " + (reading.left >= 60 ? Math.floor(reading.left / 60) + "h" : reading.left + "m") + (reading.night ? " to dawn" : " to dark") : "");
+    $("timer").title = watch ? "Wristwatch: " + reading.text : "";
     $("weather").textContent = state.weather;
     const area = Regions.definitions[state.world.region], zone = World.zoneAt(state.world, p.x, p.y);
     $("location").textContent = state.mode === "menu" ? "COLD VALE" : state.world.region === Regions.home || zone.short === area.name.toUpperCase() ?
@@ -1332,6 +1334,7 @@
       (p.traits?.length ? '<p class="item-meta">' + p.traits.map(id => esc(Data.traits[id].name + " (" + Data.traits[id].description + ")")).join(" · ") + '</p>' : "") +
       '<div class="stats-summary"><span>LOAD · ' + formatWeight(Sim.weight(p.bag)) + " / " + Sim.capacity(state) + " kg</span></div>" +
       '<div class="item-actions">' + button("Backpack", "equipment-backpack") + button("Customize survivor", "edit-survivor") + button("Customize quick belt", "belt-edit", false, "primary") +
+      (itemCount("watch") ? '<p class="item-meta watch-reading">Wristwatch: ' + esc(Sim.watchReading(state).text) + ".</p>" : "") +
       (itemCount("watch") ? button("Wait with wristwatch", "watch-wait", Boolean(p.vehicle)) +
         button("Place watch alarm · 10 s", "arm-watch", Boolean(p.vehicle || state.atmosphere.alarm)) : "") + "</div>" +
       (lighting.length ? '<section class="inventory-section"><h3>LIGHTING</h3><div class="inventory-items">' + lighting.join("") + "</div></section>" : "") +

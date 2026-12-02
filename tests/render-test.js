@@ -628,6 +628,18 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     const nw = cellOf("protagonist_mini"), brute = cellOf("obese_");
     check("personagens 8 direções: o jogador usa a Protagonista e a direção escolhe a célula (SE=3, NW=7)", se === 3 && nw === 7, "SE " + se + ", NW " + nw);
     check("personagens 8 direções: o infetado grande ('brute') é um obeso (homem ou mulher), não o musculado", brute >= 0 && cellOf("brute_mini") < 0, "célula " + brute);
+    { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
+      const walkerZ = cs.world.enemies[0], keep = {...walkerZ};
+      Object.assign(walkerZ, {kind: "walker", moving: true, alert: 0, x: cs.player.x + 2, y: cs.player.y, stats: context.Data.infected?.walker ?? walkerZ.stats});
+      const tops = new Set();
+      for (let i = 0; i < 16; i++) { walkerZ.x += .08; walkerZ.y -= .08; charDraws.length = 0; View.render(cs, 1 + i / 60, 1 / 60);
+        const d = charDraws.find(a => !a[0]._s.includes("protagonist")); if (d) tops.add(Math.round(d[6])); }
+      check("coxear: o infetado a andar sobe e desce no passo", tops.size >= 3, tops.size + " alturas");
+      Object.assign(walkerZ, {kind: "crawler", moving: false, alert: 20, x: keep.x, y: keep.y}); charDraws.length = 0; View.render(cs, 2, 1 / 60);
+      const cr = charDraws.find(a => a[0]._s.includes("crawler"));
+      check("rastejante: desenhado achatado (altura < célula)", cr && cr[8] < cr[4] * 1.0 * (cr[7] / cr[3]) - .5, cr ? cr[8] + " vs " + (cr[4] * cr[7] / cr[3]) : "sem desenho");
+      Object.assign(walkerZ, keep);
+    }
     charDraws.length = 0;                                                   // a andar: o ciclo de caminhada é desenhado e muda de linha com o passo
     cs.player.moving = true;
     for (let i = 0; i < 12; i++) { cs.player.x += .12; View.render(cs, .3 + i / 60, 1 / 60); }

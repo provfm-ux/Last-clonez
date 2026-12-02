@@ -2195,17 +2195,35 @@ const View = (() => {
       if (sheet === undefined) return false;           // mask still loading: draw the procedural sprite meanwhile
       sheet ||= img;
     } else if (!isPlayer && a.stats && entry.looks) sheet = infectedSheet(img, src, entry, a);   // every infected its own look
-    const frame = posed ? anim[1] ?? Math.floor(stride * named.frames) % named.frames : baked ? Math.floor(stride * walk.frames) % walk.frames : 0;
+    // Every infected limps (a sprinting runner excepted): the bad leg drags, so half the cycle is slow and the body dips on it.
+    const limp = !isPlayer && a.stats && a.moving && !posed && !reaching && !(a.kind === "runner" && a.alert > 0) && a.kind !== "crawler";
     let dx = 0, dy = 0;
+    if (limp) {
+      const side = (a.phase ?? 0) * 7 % 1 < .5 ? 1 : -1;            // which leg is bad, stable per infected
+      const drag = stride % 1 >= .5, u = drag ? (stride % 1 - .5) * 2 : 0;
+      stride = drag ? .5 + u * u * .5 : stride % 1;                  // the dragging step lingers, then catches up
+      dy += Math.sin(u * Math.PI) * 1.8 * scale; dx += side * Math.sin(u * Math.PI) * .9 * scale;
+    }
+    const frame = posed ? anim[1] ?? Math.floor(stride * named.frames) % named.frames : baked ? Math.floor(stride * walk.frames) % walk.frames : 0;
     if (a.moving && !baked && !posed) {                // no baked cycle for this size: step bob + sway on the stride phase
       const wave = Math.sin(stride * Math.PI * 2);
       dy = -Math.abs(wave) * 1.5 * scale; dx = wave * .6 * scale;
     }
     const lunge = a.swing > 0 ? 2.5 : a.windup > 0 ? -1.2 : a.flash > 0 ? -1.5 : 0;   // strike, wind-up, recoil
     dx += vec[0] * lunge * scale; dy += vec[1] * lunge * scale * .5;
-    const left = Math.round(x - src.anchor[0] * z + dx), top = Math.round(y - src.anchor[1] * z + dy);
+    // The crawler has no walk cycle: pressed flat to the ground, it hauls itself forward in jerks (reach, pull, rest).
+    let squash = 1;
+    if (!isPlayer && a.kind === "crawler" && a.hp > 0) {
+      squash = .8;
+      if (a.moving) {
+        const c = stride % 1, pull = c < .35 ? -c / .35 : c < .6 ? -1 + (c - .35) / .25 * 1.6 : .6 - (c - .6) / .4 * .6;
+        dx += vec[0] * pull * 2.2 * scale; dy += vec[1] * pull * 1.1 * scale;
+        squash = .8 - Math.max(0, -pull) * .07;                       // flattens as it reaches, rises a little on the pull
+      }
+    }
+    const left = Math.round(x - src.anchor[0] * z + dx), top = Math.round(y - src.anchor[1] * z * squash + dy);
     ctx.drawImage(sheet, index * src.cell[0], frame * src.cell[1], src.cell[0], src.cell[1],
-      left, top, Math.round(src.cell[0] * z), Math.round(src.cell[1] * z));
+      left, top, Math.round(src.cell[0] * z), Math.round(src.cell[1] * z * squash));
     const hand = posed ? named.hands?.[frame]?.[index] : baked ? walk.hands?.[frame]?.[index] : t.hands?.[index];   // the weapon hand on this pose
     if (hand) charHand = [left + hand[0] * z, top + hand[1] * z];
     if (posed) charAnim = anim[0];

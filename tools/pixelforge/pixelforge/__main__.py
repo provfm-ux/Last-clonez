@@ -59,6 +59,9 @@ def main(argv=None):
     rc = sub.add_parser("reach", help="reaching poses (arms forward) for the infected, from the game-tier atlases")
     rc.add_argument("-o", "--out", default="out/chars")
     rc.add_argument("--only", nargs="*")
+    rd = sub.add_parser("readable", help="outline + contrast on the finished atlases (run last: sheets -> reach -> poses -> readable)")
+    rd.add_argument("-o", "--out", default="out/chars")
+    rd.add_argument("--only", nargs="*")
     a = p.parse_args(argv)
 
     if a.cmd == "styles":
@@ -68,6 +71,10 @@ def main(argv=None):
     if a.cmd == "fetch":
         for u in a.urls:
             print(fetch(u))
+        return
+    if a.cmd == "readable":
+        from .readable import build as build_readable
+        build_readable(a.out, a.only)
         return
     if a.cmd == "reach":
         from .reach import build as build_reach

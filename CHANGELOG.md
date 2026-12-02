@@ -1,6 +1,10 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Fix: an infected that grabbed and bit you now lets go, staggers back chewing and cannot grab you again for 12 s; before, the same infected could grab you again and again so it felt like it never let go.
+- Fix: lying on a bed now follows the bed (head on the pillow) instead of lying across it.
+- Seats (sofa, armchair, chair) show "Sit" on their label and action button, so resting on them is easy to find.
+- Object labels keep one size on screen when you zoom in and fade to half when they cover the survivor or an infected.
 - Fix: an open interior door (the shelter's bedroom door starts open) no longer calls the street's infected into the building. Standing still on day 1 used to kill 15 of 20 new games within two minutes; only doors that open to the outside lure infected now.
 - Fix: shoving a crawler that grabs your leg now frees you (it still cannot be pushed or staggered) and opens the counter window; before, it showed TOO LOW and held on until the bite. The first opening hint names the button you see (Take bat).
 - Survivor's journal: when you die, half of each skill's XP carries over to your next new game (story or survival), marked Inherited in Skills. Dying again never stacks past half the last run.

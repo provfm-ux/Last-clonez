@@ -500,7 +500,7 @@ const Data = (() => {
     }
   };
   const grab = {packFlash:.3, pinnedWindup:.6, pinnedDamage:1.3, crowdDrag:.6, pushThrough:.45, chance:{walker:.32, runner:.15, brute:.4, crawler:.55, screamer:0, bloater:.2, armored:.25}, hold:2.6, assistHold:1.3, biteAt:1.9, struggle:.6, pull:.6, counter:1.6, counterMult:1.5,
-    biteDamage:1.4, biteWound:3, stagger:1.1, cool:3};
+    biteDamage:1.4, biteWound:3, stagger:1.1, cool:3, regrab:12, chew:1.2};
   // Shelter radio repair (external QA): what it needs, why, and where to look. Same amounts as the radio action in sim.js.
   const radioNeeds = [
     {id:"part", qty:2, why:"replace the burnt-out radio board", where:"the drawer marked MISC in the workshop, or the police station"},

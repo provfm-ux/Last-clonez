@@ -3948,7 +3948,7 @@ const Sim = (() => {
 
   function tryGrab(s, z) {
     const p = s.player, G = Data.grab;
-    if (p.grabbed > 0 || p.grabCool > 0 || p.vehicle || z.stats.boss || z.tutorial || s.world.rng() >= (G.chance[z.kind] ?? G.chance.walker)) return false;
+    if (p.grabbed > 0 || p.grabCool > 0 || p.vehicle || z.stats.boss || z.tutorial || (z.regrabAt ?? 0) > s.elapsed || s.world.rng() >= (G.chance[z.kind] ?? G.chance.walker)) return false;
     p.grabbed = assistHold(s) ? G.assistHold : G.hold;
     s.grab = {id: z.id, t: 0};
     p.resting = false; p.path = [];
@@ -3961,6 +3961,7 @@ const Sim = (() => {
   function releaseGrab(s, broke, text) {
     const p = s.player, G = Data.grab, z = s.grab && s.world.enemies.find(e => e.id === s.grab.id);
     p.grabbed = 0; p.grabCool = G.cool; s.grab = null;
+    if (z) z.regrabAt = s.elapsed + G.regrab;                  // the same infected does not grab again straight away
     if (broke && z && z.hp > 0) {
       z.stagger = Math.max(z.stagger, G.stagger); z.exposed = s.elapsed + G.counter; endWindup(z);
       s.effects.push({x: z.x, y: z.y, text: "FREE", color: "#c9d6ae", life: .7});
@@ -3979,6 +3980,8 @@ const Sim = (() => {
     hear(s, "bitten", p);
     hearZombie(s, "attack", z);
     s.grab = null; p.grabbed = 0; p.grabCool = G.cool;
+    z.regrabAt = s.elapsed + G.regrab; z.stagger = Math.max(z.stagger, G.chew); endWindup(z);   // it lets go and chews
+    knockBack(s, z, p, .35);
     notify(s, infected ? "It bites down. The wound looks bad: clean and bandage it." : "It sinks its teeth in, but only tears your sleeve and skin.", true);
   }
 

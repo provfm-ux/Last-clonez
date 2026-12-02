@@ -1448,23 +1448,26 @@ const View = (() => {
 
   function marker(x, y, z, text, color = "#ebc278", alpha = 1) {
     const [sx, sy] = p(x, y, z);
+    // Labels keep one size on screen: zooming in enlarges the world, not the label over the survivor's head.
+    const k = Math.min(1, 1.2 / (camera.zoom || 1));
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = "#111811ee";
+    ctx.translate(sx, sy); ctx.scale(k, k);
+    ctx.fillStyle = "#111811dd";
     ctx.strokeStyle = color;
     ctx.font = "700 12px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const w = ctx.measureText(text).width + 15;
     ctx.beginPath();
-    ctx.roundRect(sx - w / 2, sy - 10, w, 20, 3);
+    ctx.roundRect(-w / 2, -10, w, 20, 3);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = color;
-    ctx.fillText(text, sx, sy + 1);
-    poly([[sx - 3, sy + 12], [sx + 3, sy + 12], [sx, sy + 17]], color);
+    ctx.fillText(text, 0, 1);
+    poly([[-3, 12], [3, 12], [0, 17]], color);
     ctx.restore();
-    return {x:sx, y:sy, width:w};
+    return {x:sx, y:sy, width:w * k};
   }
 
   // Frame cells share a native pixel grid and fixed equipment palettes.
@@ -2087,7 +2090,7 @@ const View = (() => {
     if (gear === "bag") return {pose: "bag", x: wake.x, y: wake.y, lift: 0};
     const bed = near(o => o.action === "bed");
     if (bed?.kind === "tent") return {pose: "bag", x: bed.x + .35, y: bed.y + .55, lift: 0};
-    if (bed && (a.resting || gear)) return {pose: "lie", x: bed.x - .08, y: bed.y, lift: 11, fit: .82};
+    if (bed && (a.resting || gear)) return {pose: "lie", x: bed.x, y: bed.y + .04, lift: 13, fit: .9};   // beds run along world y, pillow at the far end
     const seat = a.resting && near(o => seatKinds.has(o.kind));
     if (seat) return {pose: "sit", x: seat.x, y: seat.y, lift: 9};
     return null;
@@ -2133,8 +2136,9 @@ const View = (() => {
       ctx.drawImage(sheet, rx, ry, w, h, Math.round(sx - sprite.anchor[0] * z), Math.round(sy - sprite.anchor[1] * z), Math.round(w * z), Math.round(h * z));
       return true;
     }
-    ctx.save();                                       // lying figures follow the floor grid (the world x axis on screen)
+    ctx.save();                                       // lying figures follow the bed: the world y axis on screen, head on the pillow
     ctx.translate(Math.round(sx), Math.round(sy));
+    ctx.scale(-1, 1);
     ctx.rotate(Math.atan2(halfH, halfW));
     ctx.drawImage(sheet, rx, ry, w, h, -Math.round(sprite.anchor[0] * z), -Math.round(sprite.anchor[1] * z), Math.round(w * z), Math.round(h * z));
     ctx.restore();
@@ -3482,7 +3486,12 @@ const View = (() => {
             else if (o.id?.startsWith("find-") && !o.searched) label += " · Find";
             else if (hasCache(o)) label += " · Cache";
             else if (hasNote(o)) label += " · Note";
-            objectLabels.push({...marker(o.x,o.y,["locker","fridge","exit"].includes(o.kind)?47:34,label), object:o});
+            if (Sim.isSeat(o)) label += " · Sit";
+            const lz = ["locker","fridge","exit"].includes(o.kind)?47:34, [lx, ly] = p(o.x,o.y,lz), [px, py] = p(player.x,player.y,22);
+            // a label over the survivor (or an infected) fades so the sprite under it stays readable
+            const covers = (x, y) => Math.abs(x - lx) < label.length * 4 + 14 && Math.abs(y - ly) < 30;
+            const over = covers(px, py) || world.enemies.some(z => z.hp > 0 && Math.abs(z.x - o.x) < 2 && Math.abs(z.y - o.y) < 2 && covers(...p(z.x, z.y, 22)));
+            objectLabels.push({...marker(o.x,o.y,lz,label,"#ebc278",over ? .45 : 1), object:o});
           }
           else {
             const [x,y]=p(o.x,o.y,30);

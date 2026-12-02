@@ -2764,6 +2764,9 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("agarrões: um ataque pode ser um agarrão sem dano", a.grabbed && a.p.hp === 100 && Boolean(a.s.grab));
   const hp = a.p.hp; for (let i = 0; i < 80 && a.s.mode === "play"; i++) Sim.tick(a.s, .033, idle);
   check("agarrões: parado, ao fim de " + Data.grab.biteAt + " s é mordido", a.p.hp < hp && a.p.wounds.length > 0 && !a.s.grab, String(a.p.hp));
+  { let again = false; a.s.world.rng = () => 0;
+    for (let i = 0; i < Math.floor((Data.grab.regrab - 1) / .033) && a.s.mode === "play" && !again; i++) { a.p.hp = 100; Object.assign(a.z, {windup: Math.min(a.z.windup || .01, .01), windupTarget: "player"}); Sim.tick(a.s, .033, idle); again = a.p.grabbed > 0; }
+    check("agarrões: depois de morder, solta e não volta a agarrar logo (" + Data.grab.regrab + " s)", !again && a.z.regrabAt > 0); }
   const b = setup(); b.p.stamina = 100; b.p.cooldown = 0;
   check("agarrões: empurrar liberta, atordoa o infetado e abre contra-ataque", Sim.shove(b.s) && !(b.p.grabbed > 0) && b.z.stagger > 0 && b.z.exposed > b.s.elapsed);
   b.p.cooldown = 0; const before = b.z.hp; b.z.hp = 500; Sim.attack(b.s, b.z);

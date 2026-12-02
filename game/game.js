@@ -812,6 +812,7 @@
   }
 
   function interactionLabel(o) {
+    if (Sim.isSeat(o)) return "Sit";
     if (Sim.isFurniture(o)) return "Furniture";
     if (o.kind === "car") return "Vehicle";
     if (o.action === "loot") return "Loot";

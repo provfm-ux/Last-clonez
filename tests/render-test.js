@@ -19,6 +19,7 @@ const rotations = [];
 const smokeFrames = [], canopyPositions = [], rippleFrames = [], propSprites = [];
 let beamOpacity = 1;
 let sheetsLoading = false;
+const labelTexts = [];
 let opLog = null;                                                           // when an array: order of label texts and sprite blits                                                  // images report their size but are still downloading
 const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
   get(t, k) { if (k in t) return t[k]; if (k === "canvas") return {width: 1280, height: 720}; if (k === "measureText") return () => ({width: 10});
@@ -27,6 +28,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
     if (k === "createRadialGradient" || k === "createLinearGradient") return () => { counts[k] = (counts[k] || 0) + 1; return {addColorStop() {}}; };
     return (...args) => {
       counts[k] = (counts[k] || 0) + 1;
+      if (k === "fillText") labelTexts.push({text: args[0], alpha: t.globalAlpha});
       if (opLog && (k === "fillText" || k === "drawImage" && args.length === 9)) opLog.push(k === "fillText" ? "text:" + args[0] : "sprite");
       if (k === "drawImage" && args.length === 3) t.drawn = args[0];          // what getImageData reads back
       if (k === "putImageData" && owner) owner.pixels = args[0].data;
@@ -505,6 +507,15 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     reach && label >= 0 && label > lastSprite, "alvo " + reach + ", rótulo " + label + ", último sprite " + lastSprite);
   check("rótulo de combate: com um infetado ao alcance não há rótulos de objetos por cima", log.filter(e => e.startsWith("text:")).length === 1,
     log.filter(e => e.startsWith("text:")).join(" | "));
+}
+{ // rótulos de objetos: tamanho fixo no ecrã com zoom e meio transparentes quando tapam o sobrevivente
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; r.world.enemies = []; const pl = r.player;
+  const crate = r.world.objects.filter(o => o.active && o.kind === "crate").sort((a, b) => Sim.distance(a, pl) - Sim.distance(b, pl))[0];
+  Object.assign(pl, {x: crate.x - 1, y: crate.y, path: []}); r.zoom = 3;
+  View.render(r, 0, 1/60); labelTexts.length = 0; const scales = counts.scale || 0; View.render(r, 0, 1/60);
+  const crateLabel = labelTexts.find(l => /crate/i.test(l.text));
+  check("rótulos: por cima do sobrevivente ficam meio transparentes", crateLabel && crateLabel.alpha < .6, crateLabel ? crateLabel.text + " " + crateLabel.alpha : "sem rótulo");
+  check("rótulos: com zoom são reduzidos (scale por rótulo)", (counts.scale || 0) - scales >= 2);
 }
 { // sangue no chão: 80 manchas custam poucos rects e nenhum polígono ou gradiente a mais
   const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; View.render(r, 0, 1/60);

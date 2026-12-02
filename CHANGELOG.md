@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Fix: rain heard from inside a house was louder than standing in it outside; the indoor rain and its drip now sit well below the outdoor rain (heavy rain still a little more present than light).
 - Four new infected, a share of the walkers in new worlds and hordes, each with its own answer: the crawler (low and slow, faint in the debris until you are close, grabs your legs, too low to shove: stamp on it), the screamer (keeps its distance and screams, calling every infected nearby: kill it first or from range), the bloater (bursts into a gas cloud that hurts, sickens and tires you: kill it from range or step back) and the riot infected (armour shrugs off light hits: shove it over and hit it while it is down, or use a heavy weapon). The first time you see each one, a message says how to deal with it; the target marker names them.
 - They borrow existing bodies with their own colours: pale and grey-haired screamers, sickly green bloaters, slate riot gear on the armoured. Saved games keep the infected they had; world layouts and loot are unchanged.
 - Story opening: the first Story campaign (beginner hints on) starts with a short guided fight. Take the bat, equip it, and one lone walker comes in through the shelter door (it cannot grab); kill it and close the door, then the torn pages begin. No other infected are drawn by the open door meanwhile, and the first-night protection applies. Each step has its own hint with the touch button and the key; it runs once per browser.

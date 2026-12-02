@@ -286,7 +286,7 @@
       "<p>Cause of death: " + esc(state.deathCause || "unknown causes") + ".</p>" +
       (afterlifeResult ? "<p>After death: " + esc(afterlifeResult) + "</p>" : "") +
       (assistsOn() ? "<p>Assists on</p>" : "") +
-      '<div class="item-actions death-actions">' + button("Back to main menu", "new", false, "primary") +
+      '<div class="item-actions death-actions">' + button("Back to main menu", "new", false, "primary") + button("Share your run", "share-run") +
       button("Playtest report", "playtest") + button("Export save", "export") + "</div>", "dead");
     body.querySelector('[data-action="new"]').focus();
   }
@@ -2181,6 +2181,52 @@
     close();
   }
 
+  // A 1200×630 card of the run (the last frame of the world, days, kills, cause) for the phone's share sheet or a download.
+  // Every death becomes something a player can post; the link brings new players in.
+  const gameLink = "https://last-clonez.pro-vfm.workers.dev/";
+  function runCard() {
+    const card = document.createElement("canvas"); card.width = 1200; card.height = 630;
+    const g = card.getContext("2d"), days = day(), region = Regions.definitions[state.world.region].name;
+    g.fillStyle = "#0f120f"; g.fillRect(0, 0, 1200, 630);
+    if (canvas.width && canvas.height) {                 // the place it ended, cropped to fill the card
+      const k = Math.max(1200 / canvas.width, 630 / canvas.height), w = canvas.width * k, h = canvas.height * k;
+      g.filter = "brightness(1.7) saturate(1.1)"; g.drawImage(canvas, (1200 - w) / 2 + 220, (630 - h) / 2, w, h); g.filter = "none";
+    }
+    const shade = g.createLinearGradient(0, 0, 1200, 0);
+    shade.addColorStop(0, "#0f120ff7"); shade.addColorStop(.42, "#0f120fd8"); shade.addColorStop(.7, "#0f120f30"); shade.addColorStop(1, "#0f120f00");
+    g.fillStyle = shade; g.fillRect(0, 0, 1200, 630);
+    g.textBaseline = "alphabetic";
+    g.fillStyle = "#dfb579"; g.font = "700 20px ui-monospace, monospace"; g.fillText("LAST CLONEZ · " + region.toUpperCase(), 64, 92);
+    g.fillStyle = "#f1ead6"; g.font = "900 96px system-ui, sans-serif";
+    g.fillText("Survived " + (days === 1 ? "1 day" : days + " days"), 60, 214);
+    g.font = "600 34px system-ui, sans-serif"; g.fillStyle = "#d5d0bd";
+    g.fillText(state.player.name + " fell on day " + days + " at " + time(state.minutes) + ".", 64, 274);
+    const lines = [state.kills + " infected killed", "Killed by " + (state.deathCause || "unknown causes")];
+    if (afterlifeResult) lines.push("After death: " + afterlifeResult);
+    g.font = "500 28px system-ui, sans-serif"; g.fillStyle = "#c9c3ae";
+    lines.forEach((t, i) => g.fillText(t.length > 54 ? t.slice(0, 53) + "…" : t, 64, 350 + i * 44));
+    g.fillStyle = "#dfb579"; g.fillRect(64, 516, 410, 56);
+    g.fillStyle = "#1a1912"; g.font = "800 24px system-ui, sans-serif"; g.fillText("How long can you last?", 84, 553);
+    g.fillStyle = "#a4b29a"; g.font = "600 20px ui-monospace, monospace"; g.fillText(gameLink.replace(/^https:\/\/|\/$/g, ""), 500, 552);
+    return card;
+  }
+
+  function shareRun() {
+    const text = state.player.name + " survived " + day() + (day() === 1 ? " day" : " days") + " in Last CloneZ and killed " + state.kills +
+      " infected. How long can you last?";
+    runCard().toBlob(async blob => {
+      const file = blob && new File([blob], "last-clonez-day-" + day() + ".png", {type: "image/png"});
+      try {
+        if (file && navigator.canShare?.({files: [file]})) return await navigator.share({files: [file], text, url: gameLink});
+        if (navigator.share) return await navigator.share({text, url: gameLink});
+      } catch (e) { if (e?.name === "AbortError") return; }
+      if (!blob) return;
+      const url = URL.createObjectURL(blob), link = document.createElement("a");
+      link.href = url; link.download = file.name; document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, "image/png");
+  }
+
   function exportSave() {
     const blob = new Blob([JSON.stringify(Sim.snapshot(state))], {type: "application/json"});
     const url = URL.createObjectURL(blob), link = document.createElement("a");
@@ -2297,6 +2343,7 @@
     else if (action === "afterlife-skip") skipAfterlife();
     else if (action === "save") { save(true); updateHud(); }
     else if (action === "export") exportSave();
+    else if (action === "share-run") shareRun();
     else if (action === "import") $("import-input").click();
     else if (action === "research") research();
     else if (action === "releases") releases();

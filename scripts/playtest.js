@@ -617,6 +617,23 @@ const scenarios = {
     const newGame = await page.evaluate(() => !document.getElementById("story-btn").hidden);
     return {pass: /View summary/.test(label) && newGame, notes: "Continue label after death: " + label + ", new game button visible: " + newGame};
   },
+  async "share-run"(page) { // the death summary offers Share your run: a 1200×630 card with days, kills and cause
+    await startCampaign(page);
+    await page.evaluate(() => { const s = pt.s(); s.kills = 7; s.deathCause = "a walker's bite"; s.player.hp = 0; });
+    await page.waitForFunction(() => window.__state?.mode === "dead", null, {timeout: 5000}).catch(() => {});
+    for (let i = 0; i < 20 && !(await page.$('[data-action="share-run"]')); i++) {
+      const skip = await page.$('[data-action="afterlife-skip"]');
+      if (skip) await skip.click(); else await page.waitForTimeout(300);
+    }
+    const button = await page.$('[data-action="share-run"]');
+    if (!button) return {pass: false, notes: "No Share your run button on the death summary"};
+    await page.evaluate(() => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; }); // headless: take the download path
+    const [download] = await Promise.all([page.waitForEvent("download", {timeout: 5000}).catch(() => null), button.click()]);
+    if (!download) return {pass: false, notes: "Share your run gave no image"};
+    const file = path.join(out, "share-run.png"); await download.saveAs(file);
+    const png = fs.readFileSync(file), w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+    return {pass: w === 1200 && h === 630 && png.length > 20000, notes: "card " + w + "×" + h + ", " + Math.round(png.length / 1024) + " KB, " + download.suggestedFilename() + " (see share-run.png)"};
+  },
   async "window-climb"(page) { // QA: an open window offers Climb through
     await startCampaign(page);
     const id = await page.evaluate(() => { const s = pt.s(); pt.calm(); s.world.enemies = [];

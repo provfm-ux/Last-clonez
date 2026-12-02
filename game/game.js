@@ -41,6 +41,7 @@
   }
   let soundVolumes = (() => { try { return Soundscape.setVolumes(JSON.parse(read(volumeKey))); } catch { return Soundscape.setVolumes({}); } })();
   const skipKey = "clonez-tutorial-skip-time";
+  const openingKey = "clonez-story-opening-done";
   const guideHints = [
     "Pick up the wooden bat nearby.",
     "Open Inventory and equip the bat.",
@@ -379,6 +380,8 @@
     $("start-point").value = "shelter";
     showStartDetail();
     start();
+    // First story run with guidance on: a short guided first fight before the torn pages (Data.opening).
+    if (active() && !read(openingKey) && $("guide-enabled").checked && Sim.startOpening(state)) { updateHud(); save(); }
     if (active()) { write(startChoiceKey, "story"); $("advanced-start").open = false; } // next visit: options stay folded
   }
 
@@ -788,7 +791,7 @@
   }
 
   function guidedBat(choices) {
-    if (state.guideStep !== 0 || !$("guide-enabled").checked) return null;
+    if ((state.guideStep !== 0 || !$("guide-enabled").checked) && state.opening?.step !== 0) return null;
     return choices.find(o => o.kind === "drop" && !o.corpse &&
       o.loot.length === 1 && o.loot[0].id === "bat");
   }
@@ -828,7 +831,8 @@
     $("lesson").hidden = !lesson;
     const inRun = active() && !lesson;
     const goal = inRun ? state.longHaul ? state.longHaul.days + "/30 days" + (state.longHaul.complete ? " · complete" : "") : Sim.pinnedGoal(state) ?? "" : "";
-    const tip = inRun && !state.longHaul ? Sim.campaignTip(state) : "";   // campaign: always a next step, whatever the guide toggle says
+    if (state.flags?.openingDone && !read(openingKey)) write(openingKey, "1");
+    const tip = inRun ? Sim.openingHint(state) || (!state.longHaul ? Sim.campaignTip(state) : "") : "";   // campaign: always a next step, whatever the guide toggle says
     const radio = inRun ? Sim.radioChecklist(state) : "";
     const hint = [tip || (inRun && $("guide-enabled").checked ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : ""), radio].filter(Boolean).join(" · ");
     $("onboarding").hidden = !goal && !hint;

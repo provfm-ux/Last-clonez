@@ -8,6 +8,23 @@ const View = (() => {
   const halfW = 32, halfH = 16;
   const wallWidth = .14, wallInset = (1 - wallWidth) / 2;
   const camera = {x: 0, y: 0, zoom: 1, ready: false};
+  // Hit spray (game feel): a few dark specks thrown away from the blow, arcing up and falling, fading with the effect.
+  // At most ~15 small rects per landed blow, so it stays cheap.
+  function drawBurst(effect) {
+    const t = 1 - effect.life / (effect.span || .45), along = (effect.dx - effect.dy) * halfW, down = (effect.dx + effect.dy) * halfH;
+    const len = Math.hypot(along, down) || 1, ux = along / len, uy = down / len;
+    const [ox, oy] = p(effect.x, effect.y, 18);
+    ctx.globalAlpha = Math.min(1, effect.life * 3); ctx.fillStyle = effect.color;
+    for (let i = 0; i < effect.burst; i++) {
+      const h = Math.sin((effect.seed + 1) * 12.9898 + i * 78.233) * 43758.5453, r = h - Math.floor(h);
+      const spread = (r - .5) * 1.5, speed = 16 + 26 * ((i * .37 + r) % 1);
+      const vx = ux * Math.cos(spread) - uy * Math.sin(spread), vy = ux * Math.sin(spread) + uy * Math.cos(spread);
+      const size = i % 3 ? 2 : 3;
+      ctx.fillRect(ox + vx * speed * t - size / 2, oy + vy * speed * t * .6 - 14 * t + 30 * t * t - size / 2, size, size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // Screen shake (game-feel): effects with an `impact` add trauma; the shake is trauma^2 on the final draw offset only,
   // decays in real time and never touches the simulation or the cached ground. Off with Reduce flicker.
   const feltImpacts = new WeakSet(), shakeDecay = 1.2;
@@ -3467,6 +3484,7 @@ const View = (() => {
         ctx.globalAlpha=1;
       }
       for(const effect of state.effects){
+        if (effect.burst) { drawBurst(effect); if (!effect.text) continue; }
         const [x,y]=p(effect.x,effect.y,25+(1-effect.life)*23);
         ctx.globalAlpha=Math.min(1,effect.life*2);ctx.fillStyle=effect.color;ctx.font="800 15px monospace";ctx.textAlign="center";ctx.fillText(effect.text,x,y);ctx.globalAlpha=1;
       }

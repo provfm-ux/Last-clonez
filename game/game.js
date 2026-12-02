@@ -26,6 +26,19 @@
   let atmosphereChoice = read(atmosphereKey);
   const storedFlicker = read(flickerKey);
   let reduceFlicker = storedFlicker === null ? Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) : storedFlicker === "1";
+  const vibrationKey = "clonez-vibration";
+  let vibration = read(vibrationKey) !== "0";
+  // Game feel: a landed blow freezes the simulation for a few hundredths of a second (hit-stop) and buzzes the phone.
+  const feltHits = new WeakSet();
+  let hitStopUntil = 0;
+  function feelHits(now) {
+    for (const effect of state.effects) {
+      if (!(effect.stop || effect.buzz) || feltHits.has(effect)) continue;
+      feltHits.add(effect);
+      if (effect.stop) hitStopUntil = Math.max(hitStopUntil, now + Math.min(.12, effect.stop) * 1000);
+      if (effect.buzz && vibration) try { navigator.vibrate?.(effect.buzz); } catch {}
+    }
+  }
   let soundVolumes = (() => { try { return Soundscape.setVolumes(JSON.parse(read(volumeKey))); } catch { return Soundscape.setVolumes({}); } })();
   const skipKey = "clonez-tutorial-skip-time";
   const guideHints = [
@@ -2142,7 +2155,8 @@
       .map(([id,label]) => '<option value="' + id + '"' + (id === selected ? " selected" : "") + '>' + label + '</option>').join("");
     show("Atmosphere effects", '<form id="atmosphere-form"><div class="rules-grid"><label>Effects<select name="effects">' +
       options + '</select></label></div><label class="onboarding-option"><input type="checkbox" name="reduce-flicker"' +
-      (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><div class="section-label">SOUND</div><div class="rules-grid">' +
+      (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><label class="onboarding-option"><input type="checkbox" name="vibration"' +
+      (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="section-label">SOUND</div><div class="rules-grid">' +
       Object.entries(volumeLabels).map(([id,label]) => '<label>' + label + '<input type="range" name="vol-' + id + '" min="0" max="100" step="5" value="' +
         Math.round(soundVolumes[id] * 100) + '"></label>').join("") + '</div><div class="item-actions">' +
       '<button type="submit" class="small-button primary">Apply</button></div></form>', "atmosphere-options");
@@ -2156,6 +2170,8 @@
     reduceFlicker = form.has("reduce-flicker");
     write(atmosphereKey, atmosphereChoice);
     write(flickerKey, reduceFlicker ? "1" : "0");
+    vibration = form.has("vibration");
+    write(vibrationKey, vibration ? "1" : "0");
     soundVolumes = Soundscape.setVolumes(Object.fromEntries(Object.keys(volumeLabels).map(id => [id, Number(form.get("vol-" + id)) / 100])));
     write(volumeKey, JSON.stringify(soundVolumes));
     close();
@@ -2839,7 +2855,8 @@
         }
       } else {
         const previousDay = state.daily.day;
-        for (let i = 0; i < steps && active(); i++) Sim.tick(state, delta / steps, input);
+        if (now >= hitStopUntil) for (let i = 0; i < steps && active(); i++) Sim.tick(state, delta / steps, input);
+        feelHits(now);
         updateLesson();
         if (state.campaign?.epilogue === "pending" && !dialog.open && Sim.seeEpilogue(state)) {
           save();

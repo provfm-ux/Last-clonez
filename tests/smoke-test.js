@@ -1019,6 +1019,20 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const closeKnife = strike("knife","runner");
   check("combate: lança alcança e desequilibra runner, faca é melhor de perto",
     spear.hit && spear.z.stagger === .48 && !knife.hit && closeKnife.hit && closeKnife.z.hp === 12);
+  {                                                       // game feel: a landed blow knocks back, sprays, hit-stops and buzzes
+    const before = spot.x + .8;
+    const bat = strike("bat","walker"), spray = run.effects.filter(e => e.burst).at(-1);
+    check("game feel: um golpe com o taco empurra o walker para trás e cria spray, hit-stop e vibração",
+      bat.hit && bat.z.x > before + .1 && Boolean(spray) && spray.burst === Data.hitFeel.blunt.burst &&
+      spray.stop === Data.hitFeel.blunt.stop && spray.buzz === Data.hitFeel.blunt.buzz && spray.dx > .9 && spray.text === "",
+      bat.z.x.toFixed(2) + " " + JSON.stringify(spray));
+    run.player.cooldown = 0; run.player.stamina = 100;
+    const z = enemy("walker"); z.hp = 5; run.world.enemies = [z];
+    Sim.attack(run, z);
+    const kill = run.effects.filter(e => e.burst).at(-1);
+    check("game feel: matar soma hit-stop, abanão e partículas",
+      z.hp === 0 && kill.stop > Data.hitFeel.blunt.stop && kill.impact > Data.hitFeel.blunt.impact && kill.burst > Data.hitFeel.blunt.burst);
+  }
   const brute = enemy("brute");
   run.world.enemies = [brute];
   run.player.cooldown = 0;

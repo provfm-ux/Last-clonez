@@ -1,6 +1,8 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Combat feel: a landed blow now knocks the infected back a little (not bosses), freezes the action for a few hundredths of a second (longer for heavy weapons and kills), shakes the screen and throws a spray of dark specks away from the hit. Taking a hit shakes the screen too.
+- Phones vibrate briefly on hits, kills and when you get hurt. Turn it off in Pause → Atmosphere → Vibrate on hits.
 - Logbook tests (till, cellar knock and the others) have a "Review clue" button that opens the record which unlocked them; "Back" returns to the test without losing the inputs already accepted.
 - Fix: in the death games your body could stay invisible for the whole run when its sprite sheet was still downloading; the darkened copy is now made only once the sheet has fully loaded.
 - Fix: the seated (and lying) survivor is drawn after the furniture, so a sofa or bed sorted in front no longer hides them; object labels hide while resting.

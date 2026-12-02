@@ -482,6 +482,15 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   run.effects.push({x: run.player.x, y: run.player.y, text: "CLICK", color: "#fff", life: 1, impact: .8});
   const calm = frame(1/60);
   check("game-feel com Reduce flicker o ecrã não abana", calm[0] === rest[0] && calm[1] === rest[1]);
+  run.effects.length = 0;
+  const per = fn => { const before = {...counts}; fn(); return Object.fromEntries(Object.keys(counts).map(k => [k, counts[k] - (before[k] || 0)])); };
+  const plain = per(() => View.render(run, 0, 1/60));
+  run.effects.push({x: run.player.x + 1, y: run.player.y, text: "", life: .3, span: .45, burst: 9, dx: 1, dy: 0, color: "#7a221c", seed: 4});
+  const spray = per(() => View.render(run, 0, 1/60));
+  check("game-feel o spray de um golpe desenha poucos rects e nenhum texto ou gradiente",
+    (spray.fillRect || 0) - (plain.fillRect || 0) === 9 && (spray.fillText || 0) === (plain.fillText || 0) &&
+    (spray.createRadialGradient || 0) === (plain.createRadialGradient || 0), ((spray.fillRect || 0) - (plain.fillRect || 0)) + " rects");
+  run.effects.length = 0;
 }
 { // ironworks: o terminal do computador da linha desenha-se, barato e sem gradientes
   const run = Sim.createControl("campaign","carer","shelter"); Sim.testJump(run, 6, {}, {anyMode: true});

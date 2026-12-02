@@ -59,7 +59,10 @@ def main(argv=None):
     rc = sub.add_parser("reach", help="reaching poses (arms forward) for the infected, from the game-tier atlases")
     rc.add_argument("-o", "--out", default="out/chars")
     rc.add_argument("--only", nargs="*")
-    rd = sub.add_parser("readable", help="outline + contrast on the finished atlases (run last: sheets -> reach -> poses -> readable)")
+    an = sub.add_parser("anim", help="strike / run / sneak / hurt for the player characters, from sources/clean (then run readable)")
+    an.add_argument("-o", "--out", default="out/chars")
+    an.add_argument("--only", nargs="*")
+    rd = sub.add_parser("readable", help="outline + contrast on the finished atlases (run last: sheets -> reach -> poses -> anim -> readable)")
     rd.add_argument("-o", "--out", default="out/chars")
     rd.add_argument("--only", nargs="*")
     a = p.parse_args(argv)
@@ -71,6 +74,10 @@ def main(argv=None):
     if a.cmd == "fetch":
         for u in a.urls:
             print(fetch(u))
+        return
+    if a.cmd == "anim":
+        from .anim import build as build_anim
+        build_anim(a.out, a.only)
         return
     if a.cmd == "readable":
         from .readable import build as build_readable

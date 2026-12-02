@@ -2215,8 +2215,19 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
       const d = dims(v.file);
       if (!d || d[0] !== v.cell[0] * 8 || d[1] !== v.cell[1] * v.frames || v.frames < 4 || v.anchor[0] >= v.cell[0] || v.anchor[1] > v.cell[1]) bad.push(c.id + "/walk-" + t);
     }
+    const anims = {strike: 4, run: 8, sneak: 8, hurt: 2};                  // animações do jogador (pixelforge anim): golpe, correr, agachado, ferido
+    for (const id of ["protagonist", "survivor_female"]) {
+      const c = idx.characters.find(ch => ch.id === id);
+      for (const [name, frames] of Object.entries(anims)) for (const t of ["mini", "game"]) {
+        const v = c?.[name]?.[t], d = v && dims(v.file);
+        const inside = p => Array.isArray(p) && p[0] >= 0 && p[0] <= v.cell[0] && p[1] >= 0 && p[1] <= v.cell[1];
+        if (!d || v.frames !== frames || d[0] !== v.cell[0] * 8 || d[1] !== v.cell[1] * frames || v.anchor[0] >= v.cell[0] || v.anchor[1] > v.cell[1] ||
+          v.hands?.length !== frames || !v.hands.every(row => row.length === 8 && row.every(inside))) bad.push(id + "/" + name + "-" + t);
+      }
+    }
     for (const c of idx.characters) for (const [t, v] of Object.entries(c.recolor ?? {})) {          // máscaras de recolor: mesmo tamanho do atlas
-      for (const [atlas, mask] of [[c.tiers[t].file, v.mask], [c.walk?.[t]?.file, v.walkMask]]) {
+      for (const [atlas, mask] of [[c.tiers[t].file, v.mask], [c.walk?.[t]?.file, v.walkMask],
+        ...Object.keys(anims).map(name => [c[name]?.[t]?.file, v[name + "Mask"]])]) {
         if (!atlas || !mask) continue;
         const a = dims(atlas), k = fs.existsSync(path.join(cdir, mask)) && dims(mask);
         if (!a || !k || a[0] !== k[0] || a[1] !== k[1]) bad.push(c.id + "/mask-" + t);

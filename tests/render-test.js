@@ -532,6 +532,8 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
         for (const c of charIndex.characters) {
           for (const t of Object.values(c.tiers)) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
           for (const t of Object.values(c.walk ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
+          for (const anim of ["run", "sneak", "strike", "hurt"]) for (const t of Object.values(c[anim] ?? {}))
+            if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
         }
       }
       get src() { return this._s; }
@@ -581,6 +583,38 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const ok = Boolean(body && hand && heldWeaponAt) && Math.abs(heldWeaponAt[0] + 18 - (body[5] + hand[0])) <= 1 && Math.abs(heldWeaponAt[1] + 18 - (body[6] + hand[1])) <= 1;
       check("personagens 8 direções: a arma empunhada fica na mão do sprite do jogador", ok,
         body && hand && heldWeaponAt ? "arma " + (heldWeaponAt[0] + 18) + "," + (heldWeaponAt[1] + 18) + " mão " + (body[5] + hand[0]) + "," + (body[6] + hand[1]) : "sem dados");
+    }
+    {                                                                       // animações do jogador (pixelforge anim): golpe, correr, agachado, ferido
+      const p = cs.player, info = charIndex.characters.find(c => c.id === "protagonist");
+      const drawn = name => charDraws.filter(a => a[0]._s.endsWith("protagonist_" + name + "_mini.png")).at(-1);
+      const row = d => d ? d[2] / d[4] : -1;
+      p.moving = false; p.flash = 0; cs.swingVisual = {weapon: "bat", dx: 1, dy: 0};
+      const rows = [], hands = [];
+      for (const left of [.17, .1, .03]) {                                  // the swing counts down: raised, swing, follow-through
+        p.swing = left; charDraws.length = 0; heldWeaponAt = null; View.render(cs, 1 + left, 1 / 60);
+        const d = drawn("strike"), r = row(d), hand = info.strike?.mini.hands[r]?.[3];
+        rows.push(r);
+        hands.push(Boolean(d && hand && heldWeaponAt) && Math.abs(heldWeaponAt[0] + 18 - (d[5] + hand[0])) <= 1 && Math.abs(heldWeaponAt[1] + 18 - (d[6] + hand[1])) <= 1);
+      }
+      check("animações do jogador: o golpe usa o atlas de golpe (levantado, golpe, acompanhamento)", rows.join() === "1,2,3", rows.join());
+      check("animações do jogador: a arma acompanha a mão em cada frame do golpe", hands.every(Boolean), hands.join());
+      p.swing = 0;
+      cs.running = true; p.moving = true; charDraws.length = 0;
+      for (let i = 0; i < 10; i++) { p.x += .2; View.render(cs, 2 + i / 60, 1 / 60); }
+      const runRows = new Set(charDraws.filter(a => a[0]._s.endsWith("protagonist_run_mini.png")).map(row));
+      check("animações do jogador: a correr usa o ciclo de corrida", runRows.size >= 3 && !drawn("walk"), runRows.size + " frames");
+      cs.running = false; cs.quiet = true; charDraws.length = 0;
+      for (let i = 0; i < 10; i++) { p.x += .08; View.render(cs, 3 + i / 60, 1 / 60); }
+      const sneaking = Boolean(drawn("sneak"));
+      p.moving = false; charDraws.length = 0; View.render(cs, 3.5, 1 / 60);
+      check("animações do jogador: agachado usa o ciclo agachado e, parado, fica de cócoras (frame 0)", sneaking && row(drawn("sneak")) === 0);
+      cs.quiet = false; p.flash = .4; charDraws.length = 0; View.render(cs, 4, 1 / 60);
+      const hit = row(drawn("hurt"));
+      p.flash = .1; charDraws.length = 0; View.render(cs, 4.1, 1 / 60);
+      check("animações do jogador: ferido recua e depois recompõe-se", hit === 0 && row(drawn("hurt")) === 1, hit + " -> " + row(drawn("hurt")));
+      p.flash = 0;
+      check("animações do jogador: pede as máscaras de recolor das animações",
+        ["strike", "run", "sneak", "hurt"].every(n => charRequests.some(r => r.endsWith("protagonist_" + n + "_mini_mask.png"))));
     }
     cs.player.appearance = "female"; charDraws.length = 0;
     for (let i = 0; i < 3; i++) View.render(cs, .5 + i / 60, 1 / 60);

@@ -2234,6 +2234,16 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
       }
       if (!["skin", "hair", "jacket"].every(r => v.refs?.[r]?.length === 3)) bad.push(c.id + "/refs-" + t);
     }
+    const lookIds = ["walker", "limping", "elderly_female", "missing_left_arm", "missing_right_forearm", "runner", "obese_male", "obese_female",
+      "police", "construction", "paramedic", "hiker"];                     // zombies sem clones (pixelforge looks): cor da paleta -> região
+    for (const id of lookIds) for (const t of ["mini", "game"]) {
+      const c = idx.characters.find(ch => ch.id === id), lk = c?.looks?.[t], cell = c?.tiers[t].cell;
+      const colours = lk && Object.entries(lk.colors).every(([hex, r]) => /^[0-9a-f]{6}$/.test(hex) && (typeof r === "string" ? /^[0-5]{4}$/.test(r) : r >= 0 && r <= 5));
+      const lines = lk?.lines?.length === 3 && lk.lines[0] > lk.lines[1] && lk.lines[1] > lk.lines[2] && lk.lines[2] >= 0 && lk.lines[0] < cell[1];
+      const refs = lk && "skin" in lk.refs && Object.entries(lk.refs).every(([k, v]) => ["skin", "hair", "top", "bottom", "blood"].includes(k) && v.length === 3);
+      const stains = lk && lk.stains.every(hex => /[34]/.test(String(lk.colors[hex])));
+      if (!colours || !lines || !refs || !stains) bad.push(id + "/looks-" + t);
+    }
     check("assets.characters 22 personagens x 3 tamanhos, 8 células iguais por PNG, âncora dentro da célula",
       idx.characters.length === 22 && idx.order.join() === "N,NE,E,SE,S,SW,W,NW" && idx.default_tier in idx.tiers && !bad.length, bad.join(","));
   }

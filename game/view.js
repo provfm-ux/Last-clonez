@@ -1974,7 +1974,6 @@ const View = (() => {
       if (t) paint(p, t);
     }
     c.putImageData(out, 0, 0);
-    canvas.look = look.key;
     return canvas;
   }
 
@@ -1997,6 +1996,7 @@ const View = (() => {
     }
     lookBudget--;
     const canvas = paintLook(base, look);
+    canvas.look = key;                                      // "<atlas file>|<skin hair top bottom blood>": for tests and debugging
     lookSheets.set(key, {canvas, used: lookFrame});
     return canvas;
   }

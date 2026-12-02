@@ -3770,8 +3770,10 @@ const Sim = (() => {
         z.stagger = Math.max(z.stagger, z.kind === "runner" && w.combat === "reach" ? .48 : .28);
         z.swing = 0;
         endWindup(z);
+        if (!z.stats.boss) knockBack(s, z, p, Data.hitFeel[w.combat]?.push ?? 0);   // bosses hold their ground
       }
     }
+    if (hit) hitFeel(s, z, p, w, z.hp <= 0);
     s.effects.push({x: z.x, y: z.y, text: hit ? (matchup < 1 ? "RESISTED " : matchup > 1 ? "STRONG " : "") + (z.guard ? "GUARDED " : "") + "−" + dealt : "MISS", color: hit ? "#efc785" : "#d2cfb6", life: .8});
     addXp(s, "combat", hit ? 1.5 : .2);
     if (hit && family) addXp(s,family,1.5);
@@ -3845,6 +3847,23 @@ const Sim = (() => {
   }
 
   // Instead of a blow, an infected sometimes reaches out and grabs: no damage yet, but it bites if you do not break free.
+  // Game feel of a landed blow (no effect on the outcome): a short knock back, a hit-stop and a phone buzz read by game.js,
+  // screen shake and a spray of particles drawn by view.js. Values per weapon family in Data.hitFeel.
+  function knockBack(s, z, from, amount) {
+    const d = distance(z, from);
+    if (!(amount > 0) || d < 1e-3) return;
+    const face = z.face;
+    move(s, z, (z.x - from.x) / d * amount, (z.y - from.y) / d * amount);
+    z.face = face;
+  }
+
+  function hitFeel(s, z, from, w, kill) {
+    const feel = Data.hitFeel[w.combat] ?? Data.hitFeel.blunt, d = Math.max(1e-3, distance(z, from)), k = kill ? Data.hitFeel.kill : null;
+    s.effects.push({x: z.x, y: z.y, text: "", life: feel.life, span: feel.life, burst: feel.burst + (k?.burst ?? 0),
+      dx: (z.x - from.x) / d, dy: (z.y - from.y) / d, color: feel.color, seed: s.serial % 97,
+      impact: feel.impact + (k?.impact ?? 0), stop: feel.stop + (k?.stop ?? 0), buzz: k?.buzz ?? feel.buzz});
+  }
+
   function tryGrab(s, z) {
     const p = s.player, G = Data.grab;
     if (p.grabbed > 0 || p.grabCool > 0 || p.vehicle || z.stats.boss || z.tutorial || s.world.rng() >= (G.chance[z.kind] ?? G.chance.walker)) return false;
@@ -3925,7 +3944,7 @@ const Sim = (() => {
       notify(s, infected ? "The " + type + " transmitted the virus. Treat the wound." :
         (part === "arm" ? "Arm " : "Leg ") + type + ". Apply a bandage.", true);
     }
-    s.effects.push({x: p.x, y: p.y, text: "−" + Math.round(amount), color: "#ff9778", life: .7});
+    s.effects.push({x: p.x, y: p.y, text: "−" + Math.round(amount), color: "#ff9778", life: .7, impact: Math.min(.35, .1 + amount / 80), buzz: 40});
   }
 
   function move(s, actor, dx, dy) {

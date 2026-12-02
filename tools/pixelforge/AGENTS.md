@@ -45,7 +45,7 @@ Weapon hand: for the customisable characters (`recolor.IDS`) `sheets` also write
 
 Limits: one photo gives one view. `--dirs` makes S,SE,E,SW,W by squashing; N-facing needs a back view.
 Web images may be copyrighted: keep refs/*.json (source URL), do not commit refs/ or out/.
-Tests: `python3 tests/test_core.py && python3 tests/test_pipeline.py && python3 tests/test_voxel.py && python3 tests/test_organic.py` (healthy = `Tudo OK` x4).
+Tests: `python3 tests/test_core.py && python3 tests/test_pipeline.py && python3 tests/test_voxel.py && python3 tests/test_organic.py && python3 tests/test_readable.py && python3 tests/test_anim.py && python3 tests/test_looks.py && python3 tests/test_icons.py` (healthy = `Tudo OK` x8).
 
 Reaching poses (infected and bosses): `python3 -m pixelforge reach -o ../../game/assets/characters` writes `<id>_reach_game.png`
 and `<id>_reach_mini.png` (one row of 8 cells, cell padded so outstretched arms fit) and adds `reach` to each entry in
@@ -53,3 +53,34 @@ and `<id>_reach_mini.png` (one row of 8 cells, cell padded so outstretched arms 
 entries). Front/diagonal arm strips are moved, side views reuse the front-diagonal arm turned horizontal; S and N stay as
 idle and the game shows the diagonal towards the victim. Only `missing_*` characters keep a missing arm.
 Rest poses: `python3 -m pixelforge poses -o ../../game/assets/characters` (sheet in sources/rest_poses_sheet.png).
+
+Readability pass (art style B, the one style of the game): `python3 -m pixelforge readable -o ../../game/assets/characters` adds a dark
+outline one mini pixel wide (mini 1 px, game 2, hd 4, rest poses 3: one pixel at the scale view.js draws each tier) and more contrast
+(brightness x1.25 around the character's mean, never below 60 %, faces +12 % on the player characters). It works in place: cells grow
+by the outline width, anchors, hands and masks follow, recolour refs are re-measured. Done entries carry `outline` and are skipped.
+Run it after the other atlas steps: `sheets` -> `reach` -> `poses` -> `anim` -> `readable` -> `looks` (`reach` refuses outlined atlases).
+Props (bags, tent) get no outline.
+
+Player animations: `python3 -m pixelforge anim -o ../../game/assets/characters` (then `readable`) builds strike (guard, raised, swing,
+follow-through), run (8), sneak (8) and hurt (2) for protagonist, survivor_female and survivor_male by puppetry of the clean HD idle
+cells in `sources/clean/` (saved before `readable`; refresh them from a new `sheets` run before its outline pass). A region image
+(skin / hair / jacket) goes through the same moves, so recolour masks follow a raised arm; each frame stores its weapon hand. Pose angles,
+leans and crouch are the constants at the top of `pixelforge/anim.py`. The game picks the frame in `view.js` (`microActor` -> `drawCharacter`).
+
+Zombie looks (no two infected alike): `python3 -m pixelforge looks -o ../../game/assets/characters --sheet /tmp/looks.png` writes `looks` into
+`index.json` for every infected in `looks.json` `ids`: per tier (mini, game) a table palette colour -> region (1 skin, 2 hair, 3 top, 4 bottom,
+5 blood, 0 keep: outline, shoes, eyes, badges, helmets), the zone lines (neck, hip, ankle in pixels above the feet), the mean colour of each
+region and the `stains` (rare mid-tone clothes colours that turn to blood on a bloody look). A colour used in more than one body zone gets one
+region per zone as a string, head torso legs feet (`"2344"`). Walk and reach atlases use the idle palette, so one table covers every frame.
+The rules are ordered HSV boxes per character in `looks.json` (first match per zone wins); check the sheet (green skin, brown hair, red top,
+blue bottom, magenta blood, grey kept) on both tiers after any change, then run `tests/test_looks.py`. The game picks each infected's colours
+from its spawn phase (`view.js` `infectedLook`; per-sprite choices and uniforms in `lookOwn`, job looks in `lookJobs`, special kinds in
+`lookKinds`) and recolours each atlas once per look.
+Run `looks` again after `readable` or any `sheets` run (they rewrite the palettes).
+
+Item icons: `python3 -m pixelforge icons --sheet /tmp/icons.png` draws one 16 x 16 icon per item of `game/data.js` (ids read with node, in
+`Data.items` order) from the recipes in `pixelforge/icons.py`, and writes `game/assets/icons/items.png` (12 per row) + `items.json`.
+A recipe registers materials (`i.m(colour)`) and fills them with shapes (`rect`, `ell`, `poly`, `line`, `grid`); `px` adds detail pixels.
+Every icon gets the same finish: each material lit on its top-left edge and shaded on its bottom-right edge (pass `flat=True` to skip),
+stray single pixels dropped, and the dark outline of art style B. Weapons reuse the held-weapon art of `view.js` (`WEAPON_ART`), drawn
+diagonally. A missing recipe stops the build. After a change: bump `itemIconsVersion` (game.js) and `items.png?v=` (style.css).

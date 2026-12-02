@@ -1046,6 +1046,20 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const closeKnife = strike("knife","runner");
   check("combate: lança alcança e desequilibra runner, faca é melhor de perto",
     spear.hit && spear.z.stagger === .48 && !knife.hit && closeKnife.hit && closeKnife.z.hp === 12);
+  {                                                       // game feel: a landed blow knocks back, sprays, hit-stops and buzzes
+    const before = spot.x + .8;
+    const bat = strike("bat","walker"), spray = run.effects.filter(e => e.burst).at(-1);
+    check("game feel: um golpe com o taco empurra o walker para trás e cria spray, hit-stop e vibração",
+      bat.hit && bat.z.x > before + .1 && Boolean(spray) && spray.burst === Data.hitFeel.blunt.burst &&
+      spray.stop === Data.hitFeel.blunt.stop && spray.buzz === Data.hitFeel.blunt.buzz && spray.dx > .9 && spray.text === "",
+      bat.z.x.toFixed(2) + " " + JSON.stringify(spray));
+    run.player.cooldown = 0; run.player.stamina = 100;
+    const z = enemy("walker"); z.hp = 5; run.world.enemies = [z];
+    Sim.attack(run, z);
+    const kill = run.effects.filter(e => e.burst).at(-1);
+    check("game feel: matar soma hit-stop, abanão e partículas",
+      z.hp === 0 && kill.stop > Data.hitFeel.blunt.stop && kill.impact > Data.hitFeel.blunt.impact && kill.burst > Data.hitFeel.blunt.burst);
+  }
   const brute = enemy("brute");
   run.world.enemies = [brute];
   run.player.cooldown = 0;
@@ -2242,16 +2256,52 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
       const d = dims(v.file);
       if (!d || d[0] !== v.cell[0] * 8 || d[1] !== v.cell[1] * v.frames || v.frames < 4 || v.anchor[0] >= v.cell[0] || v.anchor[1] > v.cell[1]) bad.push(c.id + "/walk-" + t);
     }
+    const anims = {strike: 4, run: 8, sneak: 8, hurt: 2};                  // animações do jogador (pixelforge anim): golpe, correr, agachado, ferido
+    for (const id of ["protagonist", "survivor_female"]) {
+      const c = idx.characters.find(ch => ch.id === id);
+      for (const [name, frames] of Object.entries(anims)) for (const t of ["mini", "game"]) {
+        const v = c?.[name]?.[t], d = v && dims(v.file);
+        const inside = p => Array.isArray(p) && p[0] >= 0 && p[0] <= v.cell[0] && p[1] >= 0 && p[1] <= v.cell[1];
+        if (!d || v.frames !== frames || d[0] !== v.cell[0] * 8 || d[1] !== v.cell[1] * frames || v.anchor[0] >= v.cell[0] || v.anchor[1] > v.cell[1] ||
+          v.hands?.length !== frames || !v.hands.every(row => row.length === 8 && row.every(inside))) bad.push(id + "/" + name + "-" + t);
+      }
+    }
     for (const c of idx.characters) for (const [t, v] of Object.entries(c.recolor ?? {})) {          // máscaras de recolor: mesmo tamanho do atlas
-      for (const [atlas, mask] of [[c.tiers[t].file, v.mask], [c.walk?.[t]?.file, v.walkMask]]) {
+      for (const [atlas, mask] of [[c.tiers[t].file, v.mask], [c.walk?.[t]?.file, v.walkMask],
+        ...Object.keys(anims).map(name => [c[name]?.[t]?.file, v[name + "Mask"]])]) {
         if (!atlas || !mask) continue;
         const a = dims(atlas), k = fs.existsSync(path.join(cdir, mask)) && dims(mask);
         if (!a || !k || a[0] !== k[0] || a[1] !== k[1]) bad.push(c.id + "/mask-" + t);
       }
       if (!["skin", "hair", "jacket"].every(r => v.refs?.[r]?.length === 3)) bad.push(c.id + "/refs-" + t);
     }
+    const lookIds = ["walker", "limping", "elderly_female", "missing_left_arm", "missing_right_forearm", "runner", "obese_male", "obese_female",
+      "police", "construction", "paramedic", "hiker"];                     // zombies sem clones (pixelforge looks): cor da paleta -> região
+    for (const id of lookIds) for (const t of ["mini", "game"]) {
+      const c = idx.characters.find(ch => ch.id === id), lk = c?.looks?.[t], cell = c?.tiers[t].cell;
+      const colours = lk && Object.entries(lk.colors).every(([hex, r]) => /^[0-9a-f]{6}$/.test(hex) && (typeof r === "string" ? /^[0-5]{4}$/.test(r) : r >= 0 && r <= 5));
+      const lines = lk?.lines?.length === 3 && lk.lines[0] > lk.lines[1] && lk.lines[1] > lk.lines[2] && lk.lines[2] >= 0 && lk.lines[0] < cell[1];
+      const refs = lk && "skin" in lk.refs && Object.entries(lk.refs).every(([k, v]) => ["skin", "hair", "top", "bottom", "blood"].includes(k) && v.length === 3);
+      const stains = lk && lk.stains.every(hex => /[34]/.test(String(lk.colors[hex])));
+      if (!colours || !lines || !refs || !stains) bad.push(id + "/looks-" + t);
+    }
     check("assets.characters 22 personagens x 3 tamanhos, 8 células iguais por PNG, âncora dentro da célula",
       idx.characters.length === 22 && idx.order.join() === "N,NE,E,SE,S,SW,W,NW" && idx.default_tier in idx.tiers && !bad.length, bad.join(","));
+  }
+}
+
+{ // ícones dos itens (pixelforge icons): um ícone de 16 px por item no atlas; o CSS e o JS pedem a mesma versão
+  const idir = path.join(dir, "assets/icons"), file = path.join(idir, "items.json");
+  if (fs.existsSync(file)) {
+    const idx = JSON.parse(fs.readFileSync(file, "utf8")), png = fs.readFileSync(path.join(idir, "items.png"));
+    const w = png.readUInt32BE(16), h = png.readUInt32BE(20), ids = Object.keys(Data.items), cells = Object.values(idx.icons);
+    const version = /itemIconsVersion = "([^"]+)"/.exec(fs.readFileSync(path.join(dir, "game.js"), "utf8"))?.[1];
+    const css = fs.readFileSync(path.join(dir, "style.css"), "utf8");
+    const missing = ids.filter(id => !Number.isInteger(idx.icons[id]));
+    check("itens: cada item tem o seu ícone de 16 px no atlas; o CSS e o JS pedem a mesma versão do atlas",
+      idx.cell === 16 && !missing.length && new Set(cells).size === cells.length && w === idx.cols * 16 &&
+      h === (Math.floor(Math.max(...cells) / idx.cols) + 1) * 16 && Boolean(version) && css.includes("items.png?v=" + version),
+      missing.length ? "sem ícone: " + missing.join(",") + " (python3 -m pixelforge icons)" : w + "x" + h + " v=" + version);
   }
 }
 

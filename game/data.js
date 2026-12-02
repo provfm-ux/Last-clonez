@@ -356,7 +356,7 @@ const Data = (() => {
   // touch button and the key.
   const opening = {
     goal:"First steps",
-    hints:["Pick up the wooden bat next to you: tap Use (or press F).",
+    hints:["Pick up the wooden bat next to you: tap Take bat (or press F).",
       "Equip it: Inventory → Backpack → Equip (or press I).",
       "One of them is coming in through the door. Hit it when it is close: Attack (Space). If it grabs you, Shove (X).",
       "Close the shelter door: walk to it and tap Use (or press F)."],

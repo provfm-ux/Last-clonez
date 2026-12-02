@@ -2889,6 +2889,10 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("gritador: afasta-se em vez de atacar", Sim.distance(z, p) >= d0 - .2, d0.toFixed(2) + " → " + Sim.distance(z, p).toFixed(2));
 }
 
+{ // abertura: a primeira dica usa o nome que o botão mostra ao lado do taco ("Take bat", game.js), não "Use"
+  const ui = fs.readFileSync(path.join(dir, "game.js"), "utf8");
+  check("abertura: a dica do taco diz o rótulo real do botão", /Take bat/.test(Data.opening.hints[0]) && /bat \? "Take bat"/.test(ui), Data.opening.hints[0]);
+}
 { // partilha e instalação: o cartão de partilha, os ícones e o manifest existem e apontam para ficheiros reais
   const meta = name => (html.match(new RegExp('<meta (?:property|name)="' + name + '" content="([^"]+)"')) || [])[1];
   const local = url => path.join(dir, url.replace(/^https:\/\/[^/]+\//, ""));

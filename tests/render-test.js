@@ -10,6 +10,8 @@ const pascal = f => f.split("-").map(w => w[0].toUpperCase() + w.slice(1)).join(
 const counts = {};
 let heldWeapon = null, heldWeaponAt = null;
 const infectedFrames = [], survivorFrames = [], charDraws = [], charRequests = [];
+const lookDraws = [];                                                       // zombie looks: recoloured sheets drawn (canvas.look = "file|look")
+let fakePixels = null;                                                      // (image, w, h) -> pixel data for getImageData, or null: no pixels
 const bagPigments = new Set(["#3b2822","#c4875e","#985b40","#714534","#513629","#e0b784"]);
 const bagPixels = [];
 let lastTranslate = null;
@@ -17,12 +19,15 @@ const rotations = [];
 const smokeFrames = [], canopyPositions = [], rippleFrames = [], propSprites = [];
 let beamOpacity = 1;
 let sheetsLoading = false;                                                  // images report their size but are still downloading
-const mk = () => new Proxy({globalAlpha:1, savedAlpha:[]}, {
+const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
   get(t, k) { if (k in t) return t[k]; if (k === "canvas") return {width: 1280, height: 720}; if (k === "measureText") return () => ({width: 10});
+    if (k === "getImageData" && fakePixels) return (x, y, w, h) => { counts[k] = (counts[k] || 0) + 1; return {data: fakePixels(t.drawn, w, h)}; };
     if (k === "createImageData") return (width,height) => ({data:new Uint8ClampedArray(width*height*4)});
     if (k === "createRadialGradient" || k === "createLinearGradient") return () => { counts[k] = (counts[k] || 0) + 1; return {addColorStop() {}}; };
     return (...args) => {
       counts[k] = (counts[k] || 0) + 1;
+      if (k === "drawImage" && args.length === 3) t.drawn = args[0];          // what getImageData reads back
+      if (k === "putImageData" && owner) owner.pixels = args[0].data;
       if (k === "fillRect" && (t.fillStyle === "#afc1c66b" || t.fillStyle === "#879fa840")) rippleFrames.push(args);
       if (k === "fillRect" && bagPigments.has(t.fillStyle)) bagPixels.push(t.fillStyle);
       if (k === "translate" && !lastTranslate) lastTranslate = args;
@@ -50,13 +55,14 @@ const mk = () => new Proxy({globalAlpha:1, savedAlpha:[]}, {
         infectedFrames.push(args.slice(1, 7));
       }
       if (k === "drawImage" && args.length === 9 && typeof args[0]?._s === "string" && args[0]._s.includes("assets/characters/")) charDraws.push(args);
+      if (k === "drawImage" && args.length === 9 && typeof args[0]?.look === "string") lookDraws.push(args);
       if (k === "drawImage" && args.length === 9 && args[3] === 36 && args[4] === 48) {
         counts.actorBlit = (counts.actorBlit || 0) + 1;
         survivorFrames.push(args.slice(1, 3).join(","));
       }
     }; },
   set(t, k, v) { t[k] = v; return true; }});
-const mkCanvas = () => ({width: 0, height: 0, getContext: () => mk(), getBoundingClientRect: () => ({left: 0, top: 0, width: 1280, height: 720}), style: {}, clientWidth: 160});
+const mkCanvas = () => { const canvas = {width: 0, height: 0, getContext: () => mk(canvas), getBoundingClientRect: () => ({left: 0, top: 0, width: 1280, height: 720}), style: {}, clientWidth: 160}; return canvas; };
 const worldCanvas = mkCanvas();
 const context = {console, Math: Object.assign(Object.create(Math), {random: (() => { let s = 3; return () => (s = s * 16807 % 2147483647) / 2147483647; })()}), Date, JSON, structuredClone, devicePixelRatio: 1,
   Image: class { naturalWidth = 672; naturalHeight = 800; get complete() { return !sheetsLoading; } },
@@ -476,6 +482,15 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   run.effects.push({x: run.player.x, y: run.player.y, text: "CLICK", color: "#fff", life: 1, impact: .8});
   const calm = frame(1/60);
   check("game-feel com Reduce flicker o ecrã não abana", calm[0] === rest[0] && calm[1] === rest[1]);
+  run.effects.length = 0;
+  const per = fn => { const before = {...counts}; fn(); return Object.fromEntries(Object.keys(counts).map(k => [k, counts[k] - (before[k] || 0)])); };
+  const plain = per(() => View.render(run, 0, 1/60));
+  run.effects.push({x: run.player.x + 1, y: run.player.y, text: "", life: .3, span: .45, burst: 9, dx: 1, dy: 0, color: "#7a221c", seed: 4});
+  const spray = per(() => View.render(run, 0, 1/60));
+  check("game-feel o spray de um golpe desenha poucos rects e nenhum texto ou gradiente",
+    (spray.fillRect || 0) - (plain.fillRect || 0) === 9 && (spray.fillText || 0) === (plain.fillText || 0) &&
+    (spray.createRadialGradient || 0) === (plain.createRadialGradient || 0), ((spray.fillRect || 0) - (plain.fillRect || 0)) + " rects");
+  run.effects.length = 0;
 }
 { // ironworks: o terminal do computador da linha desenha-se, barato e sem gradientes
   const run = Sim.createControl("campaign","carer","shelter"); Sim.testJump(run, 6, {}, {anyMode: true});
@@ -532,6 +547,8 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
         for (const c of charIndex.characters) {
           for (const t of Object.values(c.tiers)) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
           for (const t of Object.values(c.walk ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
+          for (const anim of ["run", "sneak", "strike", "hurt"]) for (const t of Object.values(c[anim] ?? {}))
+            if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
         }
       }
       get src() { return this._s; }
@@ -582,10 +599,132 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       check("personagens 8 direções: a arma empunhada fica na mão do sprite do jogador", ok,
         body && hand && heldWeaponAt ? "arma " + (heldWeaponAt[0] + 18) + "," + (heldWeaponAt[1] + 18) + " mão " + (body[5] + hand[0]) + "," + (body[6] + hand[1]) : "sem dados");
     }
+    {                                                                       // animações do jogador (pixelforge anim): golpe, correr, agachado, ferido
+      const p = cs.player, info = charIndex.characters.find(c => c.id === "protagonist");
+      const drawn = name => charDraws.filter(a => a[0]._s.endsWith("protagonist_" + name + "_mini.png")).at(-1);
+      const row = d => d ? d[2] / d[4] : -1;
+      p.moving = false; p.flash = 0; cs.swingVisual = {weapon: "bat", dx: 1, dy: 0};
+      const rows = [], hands = [];
+      for (const left of [.17, .1, .03]) {                                  // the swing counts down: raised, swing, follow-through
+        p.swing = left; charDraws.length = 0; heldWeaponAt = null; View.render(cs, 1 + left, 1 / 60);
+        const d = drawn("strike"), r = row(d), hand = info.strike?.mini.hands[r]?.[3];
+        rows.push(r);
+        hands.push(Boolean(d && hand && heldWeaponAt) && Math.abs(heldWeaponAt[0] + 18 - (d[5] + hand[0])) <= 1 && Math.abs(heldWeaponAt[1] + 18 - (d[6] + hand[1])) <= 1);
+      }
+      check("animações do jogador: o golpe usa o atlas de golpe (levantado, golpe, acompanhamento)", rows.join() === "1,2,3", rows.join());
+      check("animações do jogador: a arma acompanha a mão em cada frame do golpe", hands.every(Boolean), hands.join());
+      p.swing = 0;
+      cs.running = true; p.moving = true; charDraws.length = 0;
+      for (let i = 0; i < 10; i++) { p.x += .2; View.render(cs, 2 + i / 60, 1 / 60); }
+      const runRows = new Set(charDraws.filter(a => a[0]._s.endsWith("protagonist_run_mini.png")).map(row));
+      check("animações do jogador: a correr usa o ciclo de corrida", runRows.size >= 3 && !drawn("walk"), runRows.size + " frames");
+      cs.running = false; cs.quiet = true; charDraws.length = 0;
+      for (let i = 0; i < 10; i++) { p.x += .08; View.render(cs, 3 + i / 60, 1 / 60); }
+      const sneaking = Boolean(drawn("sneak"));
+      p.moving = false; charDraws.length = 0; View.render(cs, 3.5, 1 / 60);
+      check("animações do jogador: agachado usa o ciclo agachado e, parado, fica de cócoras (frame 0)", sneaking && row(drawn("sneak")) === 0);
+      cs.quiet = false; p.flash = .4; charDraws.length = 0; View.render(cs, 4, 1 / 60);
+      const hit = row(drawn("hurt"));
+      p.flash = .1; charDraws.length = 0; View.render(cs, 4.1, 1 / 60);
+      check("animações do jogador: ferido recua e depois recompõe-se", hit === 0 && row(drawn("hurt")) === 1, hit + " -> " + row(drawn("hurt")));
+      p.flash = 0;
+      check("animações do jogador: pede as máscaras de recolor das animações",
+        ["strike", "run", "sneak", "hurt"].every(n => charRequests.some(r => r.endsWith("protagonist_" + n + "_mini_mask.png"))));
+    }
     cs.player.appearance = "female"; charDraws.length = 0;
     for (let i = 0; i < 3; i++) View.render(cs, .5 + i / 60, 1 / 60);
     check("personagens 8 direções: aparência feminina usa o sprite da sobrevivente", cellOf("survivor_female_mini") >= 0);
     cs.player.appearance = "male";
+    {                                                                       // zombies sem clones (pixelforge looks): roupa, pele, cabelo e sangue de cada infetado
+      const lookOf = file => { for (const c of charIndex.characters) { const lk = c.looks?.mini;
+        if (lk && [c.tiers.mini, c.walk?.mini, c.reach?.mini].some(e => e && file.endsWith("/" + e.file))) return lk; } return null; };
+      const sourcePixels = (file, w, h) => {                                // a stand-in atlas: the sprite's palette colours in turn, some pixels clear
+        const data = new Uint8ClampedArray(w * h * 4), lk = lookOf(file);
+        if (!lk) return data;
+        const cols = Object.keys(lk.colors).map(hex => parseInt(hex, 16));
+        for (let p = 0; p < w * h; p++) if (p % 7) { const c = cols[p % cols.length]; data.set([c >> 16, c >> 8 & 255, c & 255, 255], p * 4); }
+        return data;
+      };
+      fakePixels = (img, w, h) => sourcePixels(typeof img?._s === "string" ? img._s : "", w, h);
+      const parts = key => key.match(/#[0-9a-f]{6}\+?|-/g);              // skin, hair, top, bottom, blood ("+": the stains turn to blood)
+      const ls = Sim.createControl("survival", "carer", "shelter"), walker = context.Data.infected.walker;
+      const zombie = (i, extra) => ({id: "look" + i, kind: "walker", stats: walker, hp: walker.hp, outfit: "plain", phase: i + .05 + (i % 8) * .04,
+        x: ls.player.x - 1.2 + (i % 4) * .7, y: ls.player.y - 1.2 + Math.floor(i / 4) * .7, homeX: 0, homeY: 0, alert: 0, chaseX: 0, chaseY: 0,
+        cooldown: 0, replan: 0, wander: 0, path: [], flash: 0, stagger: 0, face: 1, dormant: false, moving: false, windup: 0, swing: 0, ...extra});
+      ls.world.enemies = Array.from({length: 16}, (_, i) => zombie(i, i === 15 ? {outfit: "patrol"} : {}));   // 15 of the same sprite and a police officer
+      ls.look = "dark"; View.prepare(ls.world);
+      const made = new Set();
+      let most = 0, plainAtFirst = -1;
+      for (let i = 0; i < 8; i++) {
+        lookDraws.length = 0; charDraws.length = 0; View.render(ls, 6 + i / 60, 1 / 60);
+        const fresh = new Set(lookDraws.map(a => a[0]).filter(cv => !made.has(cv)));
+        for (const cv of fresh) made.add(cv);
+        most = Math.max(most, fresh.size);
+        if (i === 0) plainAtFirst = charDraws.filter(a => /\/(walker|police)_mini\.png$/.test(a[0]._s)).length;
+      }
+      const drawn = lookDraws.map(a => a[0].look.split("|")), walkers = drawn.filter(([file]) => file.startsWith("walker_")).map(([, k]) => k);
+      const police = drawn.filter(([file]) => file.startsWith("police_")).map(([, k]) => parts(k));
+      check("zombies sem clones: 16 infetados, cada um com a sua folha recolorida, e quase nenhum igual",
+        lookDraws.length === 16 && walkers.length === 15 && new Set(walkers).size >= 13, lookDraws.length + " folhas, " + new Set(walkers).size + " looks diferentes em " + walkers.length);
+      check("zombies sem clones: no máximo 4 folhas novas por frame; entretanto desenha o sprite normal", most <= 4 && plainAtFirst >= 12, "máx " + most + "/frame, " + plainAtFirst + " normais no 1.º frame");
+      check("zombies sem clones: a polícia mantém a farda (topo e calças como desenhados); os civis mudam de roupa",
+        police.length === 1 && police[0][2] === "-" && police[0][3] === "-" && walkers.filter(k => parts(k)[2] !== "-").length >= 8 && walkers.filter(k => parts(k)[3] !== "-").length >= 8,
+        police.map(p => p.join(" ")).join() + " | " + walkers.filter(k => parts(k)[2] !== "-").length + " topos mudados");
+      const info = charIndex.characters.find(c => c.id === "walker"), table = info.looks.mini, cell = info.tiers.mini.cell, anchor = info.tiers.mini.anchor;
+      const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), lum = ([r, g, b]) => .299 * r + .587 * g + .114 * b;
+      const names = [null, "skin", "hair", "top", "bottom", "blood"];
+      let wrong = 0, painted = 0, kept = 0, splashed = 0, bloody = 0;
+      for (const cv of made) {                                              // every pixel: target colour x its shading, or exactly as drawn
+        const [file, key] = cv.look.split("|");
+        if (file !== info.tiers.mini.file) continue;
+        const pick = parts(key), splash = pick[4].endsWith("+") ? rgbOf(pick[4]) : null, w = cv.width, h = cv.height;
+        const src = sourcePixels("/" + file, w, h), out = cv.pixels;
+        if (splash) bloody++;
+        for (let p = 0; p < w * h; p++) {
+          const i = p * 4, hex = ((src[i] << 16) | (src[i + 1] << 8) | src[i + 2]).toString(16).padStart(6, "0"), rgb = [src[i], src[i + 1], src[i + 2]];
+          let r = src[i + 3] ? table.colors[hex] ?? 0 : 0;
+          if (typeof r === "string") { const up = anchor[1] - Math.floor(p / w) % cell[1]; r = +r[up >= table.lines[0] ? 0 : up >= table.lines[1] ? 1 : up >= table.lines[2] ? 2 : 3]; }
+          const ref = r ? table.refs[names[r]] : null, stain = (r === 3 || r === 4) && table.stains.includes(hex);
+          const target = !ref ? null : stain && splash ? splash : pick[r - 1] !== "-" ? rgbOf(pick[r - 1]) : null;
+          const k = ref ? Math.min(255, Math.round(64 * lum(rgb) / Math.max(1, lum(ref)))) / 64 : 1;
+          const want = target ? target.map(c => Math.min(255, c * k)) : rgb;
+          if (target) { painted++; if (stain && splash) splashed++; } else if (src[i + 3]) kept++;
+          if (out[i + 3] !== src[i + 3] || want.some((c, j) => Math.abs(c - out[i + j]) > 1)) wrong++;
+        }
+      }
+      check("zombies sem clones: cada região fica com a cor escolhida e o seu sombreado; contorno, sapatos e olhos ficam como desenhados",
+        wrong === 0 && painted > 0 && kept > 0, wrong + " píxeis errados, " + painted + " pintados, " + kept + " iguais");
+      check("zombies sem clones: nos looks ensanguentados as manchas da roupa ficam sangue", bloody > 0 && splashed > 0, bloody + " looks com sangue, " + splashed + " píxeis");
+      const steady = per(n => { for (let i = 0; i < n; i++) View.render(ls, 7 + i / 60, 1 / 60); }, 5);
+      check("zombies sem clones: com as folhas feitas, um frame não lê nem pinta píxeis", !steady.getImageData && !steady.putImageData && !steady.createImageData,
+        "getImageData " + (steady.getImageData || 0) + ", putImageData " + (steady.putImageData || 0));
+      ls.world.enemies = [zombie(20, {kind: "bloater"}), zombie(21, {kind: "armored", outfit: "patrol"}), zombie(22, {kind: "screamer"})];
+      for (let i = 0; i < 3; i++) { lookDraws.length = 0; View.render(ls, 7.5 + i / 60, 1 / 60); }
+      const special = Object.fromEntries(lookDraws.map(a => a[0].look.split("|")).map(([file, k]) => [file.split("_")[0], parts(k)]));
+      const bloater = lookDraws.map(a => parts(a[0].look.split("|")[1])).find(k => ["#9aae4f", "#a9b45c", "#86a04a"].includes(k[0]));
+      check("infetados especiais: o inchado fica verde doentio, o blindado de aço por cima da farda, o gritador pálido",
+        lookDraws.length === 3 && Boolean(bloater) && special.police?.[2] === "#4b5563" && special.police?.[3] === "#2f343c" &&
+        lookDraws.some(a => parts(a[0].look.split("|")[1])[0] === "#cfcab9"), lookDraws.map(a => a[0].look).join(" "));
+      const jobs = {prisoner: "#bd5f2a", soldier: "#566139", doctor: "#d0d1c9", firefighter: "#a8873a", cook: "#dad7cc"};   // their top colour
+      ls.world.enemies = Object.keys(jobs).map((job, i) => zombie(30 + i, {outfit: job}));
+      for (let i = 0; i < 3; i++) { lookDraws.length = 0; View.render(ls, 7.6 + i / 60, 1 / 60); }
+      const tops = lookDraws.map(a => parts(a[0].look.split("|")[1])[2]);
+      check("tipos de infetado por cor: presidiário, soldado, médico, bombeiro e cozinheiro vestem a sua farda",
+        lookDraws.length === 5 && Object.values(jobs).every(top => tops.includes(top)), tops.join(" "));
+      ls.world.enemies = Array.from({length: 28}, (_, i) => zombie(100 + i, {x: ls.player.x - 1.5 + (i % 7) * .5, y: ls.player.y - 1.5 + Math.floor(i / 7) * .7}));   // a few stand behind walls
+      for (let i = 0; i < 10; i++) { lookDraws.length = 0; View.render(ls, 7.7 + i / 60, 1 / 60); }
+      const crowdTops = lookDraws.map(a => parts(a[0].look.split("|")[1])[2]), jobTops = crowdTops.filter(top => Object.values(jobs).includes(top));
+      check("tipos de infetado por cor: cerca de um em quatro civis usa a farda de uma profissão",
+        lookDraws.length >= 20 && jobTops.length >= 3 && jobTops.length <= 12 && new Set(jobTops).size >= 2, jobTops.length + " de " + lookDraws.length + ": " + jobTops.join(" "));
+      const solo = zombie(5);                                               // a corpse keeps the look it had alive
+      ls.world.enemies = [solo]; lookDraws.length = 0; View.render(ls, 8, 1 / 60);
+      const alive = lookDraws.at(-1)?.[0].look;
+      solo.hp = 0; lookDraws.length = 0;
+      for (let i = 0; i < 3; i++) View.render(ls, 8.1 + i * .3, 1 / 60);
+      check("zombies sem clones: morto, o infetado continua com a mesma roupa", Boolean(alive) && lookDraws.length > 0 && lookDraws.every(a => a[0].look === alive),
+        alive + " -> " + lookDraws.at(-1)?.[0].look);
+      fakePixels = null;
+    }
   }
 }
 

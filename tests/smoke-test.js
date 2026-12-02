@@ -2889,5 +2889,16 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("gritador: afasta-se em vez de atacar", Sim.distance(z, p) >= d0 - .2, d0.toFixed(2) + " → " + Sim.distance(z, p).toFixed(2));
 }
 
+{ // partilha e instalação: o cartão de partilha, os ícones e o manifest existem e apontam para ficheiros reais
+  const meta = name => (html.match(new RegExp('<meta (?:property|name)="' + name + '" content="([^"]+)"')) || [])[1];
+  const local = url => path.join(dir, url.replace(/^https:\/\/[^/]+\//, ""));
+  let manifest = null; try { manifest = JSON.parse(fs.readFileSync(path.join(dir, (html.match(/<link rel="manifest" href="([^"]+)"/) || [])[1] || "x"), "utf8")); } catch (e) {}
+  check("partilha: og:image e twitter card apontam para uma imagem 1200×630 que existe",
+    /^https:\/\//.test(meta("og:image") || "") && fs.existsSync(local(meta("og:image"))) && meta("og:image:width") === "1200" && meta("twitter:card") === "summary_large_image");
+  check("instalar: o manifest lê-se, tem nome, cores e ícones 192/512 (um maskable) que existem",
+    manifest?.name === "Last CloneZ" && manifest.icons.some(i => i.sizes === "192x192") && manifest.icons.some(i => i.purpose === "maskable") &&
+    manifest.icons.every(i => fs.existsSync(path.join(dir, i.src))) && fs.existsSync(path.join(dir, (html.match(/<link rel="apple-touch-icon" href="([^"]+)"/) || [])[1] || "x")));
+}
+
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

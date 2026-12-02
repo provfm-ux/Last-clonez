@@ -696,6 +696,17 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       check("infetados especiais: o inchado fica verde doentio, o blindado de aço por cima da farda, o gritador pálido",
         lookDraws.length === 3 && Boolean(bloater) && special.police?.[2] === "#4b5563" && special.police?.[3] === "#2f343c" &&
         lookDraws.some(a => parts(a[0].look.split("|")[1])[0] === "#cfcab9"), lookDraws.map(a => a[0].look).join(" "));
+      const jobs = {prisoner: "#bd5f2a", soldier: "#566139", doctor: "#d0d1c9", firefighter: "#a8873a", cook: "#dad7cc"};   // their top colour
+      ls.world.enemies = Object.keys(jobs).map((job, i) => zombie(30 + i, {outfit: job}));
+      for (let i = 0; i < 3; i++) { lookDraws.length = 0; View.render(ls, 7.6 + i / 60, 1 / 60); }
+      const tops = lookDraws.map(a => parts(a[0].look.split("|")[1])[2]);
+      check("tipos de infetado por cor: presidiário, soldado, médico, bombeiro e cozinheiro vestem a sua farda",
+        lookDraws.length === 5 && Object.values(jobs).every(top => tops.includes(top)), tops.join(" "));
+      ls.world.enemies = Array.from({length: 28}, (_, i) => zombie(100 + i, {x: ls.player.x - 1.5 + (i % 7) * .5, y: ls.player.y - 1.5 + Math.floor(i / 7) * .7}));   // a few stand behind walls
+      for (let i = 0; i < 10; i++) { lookDraws.length = 0; View.render(ls, 7.7 + i / 60, 1 / 60); }
+      const crowdTops = lookDraws.map(a => parts(a[0].look.split("|")[1])[2]), jobTops = crowdTops.filter(top => Object.values(jobs).includes(top));
+      check("tipos de infetado por cor: cerca de um em quatro civis usa a farda de uma profissão",
+        lookDraws.length >= 20 && jobTops.length >= 3 && jobTops.length <= 12 && new Set(jobTops).size >= 2, jobTops.length + " de " + lookDraws.length + ": " + jobTops.join(" "));
       const solo = zombie(5);                                               // a corpse keeps the look it had alive
       ls.world.enemies = [solo]; lookDraws.length = 0; View.render(ls, 8, 1 / 60);
       const alive = lookDraws.at(-1)?.[0].look;

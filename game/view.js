@@ -1883,6 +1883,21 @@ const View = (() => {
       bottom: [["#3a3c41", 1], ["#545a3a", 1]], blood: [["#4b2a22", 1], ["#8e171b+", 1]]},     // sickly yellow-green, stained
     armored: {top: [["#4b5563", 1]], bottom: [["#2f343c", 1]]}                                // riot gear: slate steel over the uniform
   };
+  // Infected types by recolour: a job you tell at a glance, on the sprites that fit it. About a quarter of the infected of the listed
+  // outfits wear one (picked from the spawn phase); an outfit with the job's name always does.
+  const lookJobs = {
+    prisoner: {from: ["plain", "watch"], sprites: ["walker", "limping", "missing_left_arm", "missing_right_forearm"],
+      top: [["#bd5f2a", 1]], bottom: [["#b35a29", 1]]},                                         // orange jumpsuit
+    soldier: {from: ["plain", "watch", "hiker"], sprites: ["walker", "hiker", "missing_right_forearm", "limping"],
+      top: [["#566139", 1]], bottom: [["#4c5434", 1]], hair: [["#2a2523", 2], ["#45322a", 1]]},  // olive drab
+    doctor: {from: ["plain", "medic"], sprites: ["walker", "paramedic", "elderly_female", "limping"],
+      top: [["#d0d1c9", 1]], bottom: [["#4f7f7a", 2], ["#3e5274", 1], [null, 1]]},             // white coat over scrubs
+    firefighter: {from: ["plain", "watch"], sprites: ["walker", "limping", "missing_left_arm", "missing_right_forearm"],
+      top: [["#a8873a", 1]], bottom: [["#9a7c36", 1]]},                                         // turnout gear
+    cook: {from: ["plain", "watch"], sprites: ["walker", "missing_left_arm", "missing_right_forearm", "limping"],
+      top: [["#dad7cc", 1]], hair: [["#e2dfd6", 1]], bottom: [["#3a3c41", 1]]}                  // whites and a cap
+  };
+  const lookJobShare = .25;
   const lookTables = new Map(), lookBases = new Map(), lookSheets = new Map(), lookPicks = new Map();
   let lookBudget = 0, lookFrame = 0;
   const lookLimit = () => charTier === "mini" ? 64 : 24;   // recoloured sheets kept (a mini walk sheet is ~0.3 MB)
@@ -1911,11 +1926,19 @@ const View = (() => {
     return (h >>> 0) / 4294967296;
   }
 
-  function infectedLook(id, kind, phase, table) {
-    const key = id + ":" + kind + ":" + phase;
+  function lookJob(id, outfit = "plain", phase = 0) {      // the job look of this infected (prisoner, soldier...), or null
+    if (lookJobs[outfit]) return outfit;
+    if (lookRandom(phase, 11) >= lookJobShare) return null;
+    const fits = Object.keys(lookJobs).filter(job => lookJobs[job].from.includes(outfit) && lookJobs[job].sprites.includes(id));
+    return fits.length ? fits[Math.floor(lookRandom(phase, 12) * fits.length)] : null;
+  }
+
+  function infectedLook(id, kind, outfit, phase, table) {
+    const key = id + ":" + kind + ":" + outfit + ":" + phase;
     let look = lookPicks.get(key);
     if (look) return look;
-    const own = lookOwn[id] ?? {}, special = lookKinds[kind] ?? {}, colours = [null], names = [];
+    const job = lookKinds[kind] ? null : lookJob(id, outfit, phase);   // special infected keep their own scheme
+    const own = lookOwn[id] ?? {}, special = lookKinds[kind] ?? lookJobs[job] ?? {}, colours = [null], names = [];
     let bloody = false;
     for (let r = 1; r < lookRegions.length; r++) {
       const name = lookRegions[r], list = name in special ? special[name] : name in own ? own[name] : lookColours[name];
@@ -1931,7 +1954,7 @@ const View = (() => {
       colours.push(pick ? hexRgb(pick) : null);
       names.push(pick ? pick + (bloody && r === 5 ? "+" : "") : "-");
     }
-    look = {colours, bloody, key: names.join("")};
+    look = {colours, bloody, job, key: names.join("")};
     if (lookPicks.size > 1024) lookPicks.clear();
     lookPicks.set(key, look);
     return look;
@@ -1988,7 +2011,7 @@ const View = (() => {
   function infectedSheet(img, src, entry, a) {
     const table = lookTable(entry);
     if (!table) return img;
-    const look = infectedLook(entry.id, a.kind, Number.isFinite(a.phase) ? a.phase : 0, table);
+    const look = infectedLook(entry.id, a.kind, a.outfit, Number.isFinite(a.phase) ? a.phase : 0, table);
     const key = src.file + "|" + look.key, hit = lookSheets.get(key);
     if (hit) { hit.used = lookFrame; return hit.canvas; }
     if (lookBudget <= 0) return img;

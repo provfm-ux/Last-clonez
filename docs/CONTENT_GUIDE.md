@@ -57,6 +57,8 @@ Art style (one style for the whole game): these sprites + a dark outline one pix
 `python3 -m pixelforge readable` as the last step. Characters and the player stand out; scenery and props stay without outline.
 Zombie looks: every infected gets its own clothes, skin, hair and blood, picked from its spawn phase (`view.js` `lookColours`, per sprite
 `lookOwn`: `null` keeps a uniform as drawn). Colour regions come from `python3 -m pixelforge looks` (rules in `tools/pixelforge/looks.json`).
+Infected types by recolour (`lookJobs`: prisoner, soldier, doctor, firefighter, cook) go on about a quarter of the infected of the
+listed outfits, on the sprites that fit; an outfit with the job's name always wears it. Special kinds have a fixed scheme (`lookKinds`).
 Each look is one recoloured sheet, made a few per frame and cached; check with `node tests/render-test.js game`.
 
 ## Add sound

@@ -74,5 +74,6 @@ region and the `stains` (rare mid-tone clothes colours that turn to blood on a b
 region per zone as a string, head torso legs feet (`"2344"`). Walk and reach atlases use the idle palette, so one table covers every frame.
 The rules are ordered HSV boxes per character in `looks.json` (first match per zone wins); check the sheet (green skin, brown hair, red top,
 blue bottom, magenta blood, grey kept) on both tiers after any change, then run `tests/test_looks.py`. The game picks each infected's colours
-from its spawn phase (`view.js` `infectedLook`; per-sprite choices and uniforms in `lookOwn`) and recolours each atlas once per look.
+from its spawn phase (`view.js` `infectedLook`; per-sprite choices and uniforms in `lookOwn`, job looks in `lookJobs`, special kinds in
+`lookKinds`) and recolours each atlas once per look.
 Run `looks` again after `readable` or any `sheets` run (they rewrite the palettes).

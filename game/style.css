@@ -164,7 +164,7 @@ kbd { color: #a7b4a1; font-family: var(--mono); font-size: 9px; font-weight: 700
 dialog { position: fixed; width: min(455px, calc(100% - 24px)); max-height: calc(100% - 30px); margin: auto; padding: 0; background: #1b221b; color: var(--text); border: 1px solid #56634e; border-radius: 10px; box-shadow: 0 18px 120px #000b; }
 dialog::backdrop { background: #080d0abf; backdrop-filter: blur(3px); }
 .dialog-inner { padding: 22px; position: relative; }
-.dialog-close { position: absolute; top: 13px; right: 13px; }
+.dialog-close { position: absolute; top: 13px; right: 13px; z-index: 3; }
 .dialog-inner h2 { margin: 11px 36px 15px 0; font-size: 32px; line-height: .99; letter-spacing: -.055em; }
 .dialog-inner p { font-size: 14px; line-height: 1.55; color: var(--muted); }
 .dialog-inner .start-button { margin-top: 8px; }
@@ -886,4 +886,15 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   .belt-slot span { display:none; }
   .equipped .equip-label, #craft-btn { font-size:8px; }
   .vital > div:first-child span { display:none; }
+}
+/* Phone held sideways: the dialog header (kicker, big title) took most of the 390 px height and hid the list below. */
+@media (orientation:landscape) and (max-height:500px) {
+  .dialog-inner { padding:12px 16px; }
+  .dialog-inner > .section-label { display:none; }
+  .dialog-inner h2 { font-size:22px; margin:2px 44px 8px 0; }
+  .bag-header { margin-bottom:4px; }
+  .bag-panes button { min-height:36px; padding-block:4px; }
+  .bag-filters button { min-height:36px; padding-block:4px; }
+  .bag-search-toggle summary { padding:2px 0; }
+  .bag-toolbar select { padding-block:5px; }
 }

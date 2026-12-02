@@ -634,6 +634,19 @@ const scenarios = {
     const png = fs.readFileSync(file), w = png.readUInt32BE(16), h = png.readUInt32BE(20);
     return {pass: w === 1200 && h === 630 && png.length > 20000, notes: "card " + w + "×" + h + ", " + Math.round(png.length / 1024) + " KB, " + download.suggestedFilename() + " (see share-run.png)"};
   },
+  async "phone-inventory"(page) { // phone held sideways: the inventory shows items without scrolling, and the close X is whole
+    await startCampaign(page);
+    await page.setViewportSize({width: 844, height: 390}); await page.waitForTimeout(300);
+    await page.evaluate(() => document.getElementById("pack-btn").click()); await page.waitForTimeout(500);
+    const r = await page.evaluate(() => {
+      const row = document.querySelector("#nearby-items > *, #inventory-items > *"), b = document.getElementById("close-dialog").getBoundingClientRect();
+      const lower = document.elementFromPoint(b.x + b.width / 2, b.y + b.height * .75);
+      return {rowTop: row ? Math.round(row.getBoundingClientRect().top) : null, closeOnTop: Boolean(lower?.closest("#close-dialog"))};
+    });
+    await page.screenshot({path: path.join(out, "phone-inventory.png")});
+    return {pass: r.rowTop !== null && r.rowTop < 390 - 40 && r.closeOnTop,
+      notes: "first item row at " + r.rowTop + " px of 390, close button uncovered: " + r.closeOnTop + " (see phone-inventory.png)"};
+  },
   async "window-climb"(page) { // QA: an open window offers Climb through
     await startCampaign(page);
     const id = await page.evaluate(() => { const s = pt.s(); pt.calm(); s.world.enemies = [];

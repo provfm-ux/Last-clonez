@@ -489,7 +489,12 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     return near; };
   const withOpen = lured(true), withClosed = lured(false);
   check("portas: com a porta aberta o infetado entra e chega ao jogador", withOpen === true);
-  check("portas: com a porta fechada o infetado (sem alerta) não vem", withClosed === false); }
+  check("portas: com a porta fechada o infetado (sem alerta) não vem", withClosed === false);
+  // A new game starts with the shelter's bedroom door open: an interior door must not call the street in.
+  const idleDeaths = [1, 2, 3, 6, 10].filter(seed => { const s = Sim.createControl("campaign", "carer", "shelter", undefined, {seed});
+    for (const o of s.world.objects) if (o.action === "door" && o.name !== "Bedroom door" && o.building === "b0") o.open = false;
+    for (let i = 0; i < 1800 && s.mode === "play"; i++) Sim.tick(s, .033, idle); return s.player.hp < 100; });
+  check("portas: uma porta interior aberta (quarto do abrigo) não atrai infetados da rua", idleDeaths.length === 0, "feridos nos seeds " + idleDeaths); }
 // ---- v0.26: mundo maior (geração 4) ----
 { check("mundo: jogos novos usam a geração 7", fresh("survival").world.generator === 7);
   for (const region of ["ridge", "ironworks", "coast", "fields"]) {

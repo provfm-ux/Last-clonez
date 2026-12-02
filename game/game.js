@@ -2044,7 +2044,7 @@
     if (o.action === "radio") {
       const rows = Sim.radioNeeds(state), ready = rows.every(r => Sim.available(state, r.id) >= r.qty);   // the repair also takes from crates in reach
       const list = '<table class="radio-needs"><thead><tr><th>Needed</th><th>Why</th><th>Carried</th><th>In shelter</th></tr></thead><tbody>' +
-        rows.map(r => "<tr><td>" + (r.carried + r.stored >= r.qty ? "✓ " : "") + r.qty + " " + esc(Data.items[r.id].name) + "</td><td>" + esc(r.why) +
+        rows.map(r => "<tr><td>" + (r.carried + r.stored >= r.qty ? "✓ " : "") + r.qty + " " + esc(r.id === "part" && r.qty > 1 ? "Radio components" : Data.items[r.id].name) + "</td><td>" + esc(r.why) +
           '</td><td class="num">' + r.carried + '</td><td class="num">' + r.stored + "</td></tr>").join("") + "</tbody></table>" +
         (rows.some(r => r.missing) ? "<p>Where to look: " + rows.filter(r => r.missing).map(r => esc(Data.items[r.id].name) + ", " + esc(r.where)).join("; ") + ".</p>" : "") +
         (!ready && rows.every(r => r.carried + r.stored >= r.qty) ? "<p>Everything is in the shelter. Carry it to the radio.</p>" : "");

@@ -626,8 +626,11 @@ const scenarios = {
       return {rowTop: row ? Math.round(row.getBoundingClientRect().top) : null, closeOnTop: Boolean(lower?.closest("#close-dialog"))};
     });
     await page.screenshot({path: path.join(out, "phone-inventory.png")});
-    return {pass: r.rowTop !== null && r.rowTop < 390 - 40 && r.closeOnTop,
-      notes: "first item row at " + r.rowTop + " px of 390, close button uncovered: " + r.closeOnTop + " (see phone-inventory.png)"};
+    await page.setViewportSize({width: 390, height: 844}); await page.waitForTimeout(300);   // and held upright
+    const weight = await page.evaluate(() => { const w = document.getElementById("bag-weight").getBoundingClientRect(), box = document.querySelector(".dialog-inner").getBoundingClientRect();
+      return Math.round(box.right - w.right); });
+    return {pass: r.rowTop !== null && r.rowTop < 390 - 40 && r.closeOnTop && weight >= 0,
+      notes: "first item row at " + r.rowTop + " px of 390, close button uncovered: " + r.closeOnTop + ", upright: weight " + (weight >= 0 ? "inside" : "cut by " + -weight + " px") + " (see phone-inventory.png)"};
   },
   async "window-climb"(page) { // QA: an open window offers Climb through
     await startCampaign(page);

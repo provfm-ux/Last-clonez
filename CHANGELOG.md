@@ -1,6 +1,10 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Sound: every melee blow now whooshes and lands on flesh (a wet chop for blades and axes, a meaty thud with a bone crack for bats, pipes and mauls) instead of a metal clang. Chopping a tree plays three axe chops and the split; boarding a door rings a hammer on a nail.
+- Sound: under a roof the world plays at 70 % (rain on the roof is much softer than the rain outside); refused actions click instead of bleeping.
+- Sound: the out-of-breath gasp comes out different each time (higher or lower, and every other time it trails away).
+- Death games: groans, bites and grabs use the real infected recordings, picked at random.
 - Death games: the guide is now a scent trail of scattered dots drifting along the way to the prey (redder as you close in), instead of footprints and an arrow.
 - PC: Run is now a button next to Sneak in the action row (toggle it, or keep holding Shift); both buttons explain themselves on hover.
 - Areas that are not open yet now say why in plain terms (a burning lorry on the cinema road, flood water on the FatHill road, a gas alarm at the clinic...) before the day they open.

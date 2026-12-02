@@ -97,6 +97,15 @@ const fresh = mode => Sim.createControl(mode, "carer", "shelter");
     const start = s.minutes;
     check("relógio não espera quando há perigo perto", !Sim.waitWithWatch(s, 15) && s.minutes === start);
   }
+  {                                                       // listening notes: an axe on a tree sounds like chopping wood
+    const tree = {id:"test-tree", kind:"tree", name:"Tree", action:"harvest", hp:55, x:p.x, y:p.y, active:true, solid:false};
+    s.world.objects.push(tree); s.world.enemies.forEach(z => { z.x += 60; }); s.player.bag.push({id:"axe",qty:1,condition:100,uid:"test-chop"});
+    s.sounds = [];
+    check("áudio: cortar árvore com machado soa a madeira a rachar", Sim.contextual(s,tree) &&
+      s.sounds.filter(c => c.kind === "chopWood").length === 4 && s.sounds.some(c => c.kind === "chopWood" && c.delay > 1),
+      s.sounds.map(c => c.kind + ":" + c.delay).join());
+    s.player.bag = s.player.bag.filter(i => i.uid !== "test-chop"); s.world.enemies.forEach(z => { z.x -= 60; });
+  }
   const chair = {id:"test-chair", kind:"chair", name:"Chair", x:p.x, y:p.y, active:true, solid:false};
   s.world.objects.push(chair);
   check("mobiliário exige ação explícita para desmontar",
@@ -696,6 +705,13 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     }
     check("afterlife success: " + id, winning.result === "success" && winning.finishAt >= 30);
   }
+  {                                                       // minigame voices come from the infected recordings, picked at random
+    const voiced = Afterlife.start(dead,.64,.42), kinds = [];
+    for (const kind of ["groan","bite","grab","groan","groan","grab"]) { voiced.cues = []; Afterlife.action(voiced,kind); kinds.push(...voiced.cues.map(c => c.kind)); }
+    check("afterlife: gemidos, mordida e agarrar usam gravações de infectado",
+      kinds.includes("zombie.common.attack") && kinds.every(k => !k.startsWith("zombie.common.") ||
+        ["idle","notice","chase","attack","hit"].includes(k.slice(14))) && kinds.filter(k => k.startsWith("zombie.common.")).length >= 6, kinds.join());
+  }
   const walking = Afterlife.start(dead,.1,.3);
   const start = {...walking.player};
   const next = walking.route[1];
@@ -1048,6 +1064,13 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     batWalker.hit && batWalker.z.hp === Data.infected.walker.hp - 28 && batBrute.hit && batBrute.z.hp === 68 && batBrute.z.windup === .4);
   check("combate: machado forte contra brute e interrompe o ataque",
     axeBrute.hit && axeBrute.z.hp === 39 && axeBrute.z.windup === 0);
+  {                                                       // listening notes: every melee blow whooshes, then lands on flesh — cut or thud, never a clang
+    run.sounds = []; strike("axe","walker"); const axe = run.sounds.map(c => c.kind);
+    run.sounds = []; strike("bat","walker"); const hammer = run.sounds.map(c => c.kind);
+    check("áudio: golpe faz whoosh, o machado corta e o taco bate em carne",
+      axe.includes("swing") && axe.includes("hitBlade") && hammer.includes("swing") && hammer.includes("hitBlunt") &&
+      !axe.includes("strike") && !hammer.includes("strike"), axe + " | " + hammer);
+  }
   const spear = strike("spear","runner",1.65), knife = strike("knife","runner",1.65);
   const closeKnife = strike("knife","runner");
   check("combate: lança alcança e desequilibra runner, faca é melhor de perto",

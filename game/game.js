@@ -680,10 +680,11 @@
   function uiSound(kind) { if (!muted && audio) Soundscape.play(audio, {kind, x: 0, y: 0}, {x: 0, y: 0}); }
   function updateSoundscape() {
     if (!audio || muted) return;
-    if (afterlife || !active()) { Soundscape.ambience(audio, {}); return; }
+    if (afterlife || !active()) { Soundscape.ambience(audio, {}); Soundscape.setIndoor(audio, false); return; }
     const p = state.player, world = state.world, tile = World.tileAt(world, p.x, p.y);
     const building = tile?.building ? world.buildings.find(b => b.id === tile.building) : null;
     const below = world.underground, inside = Boolean(building) || below;
+    Soundscape.setIndoor(audio, inside);
     Soundscape.setRoom(audio, below ? "cave" : !building ? "outdoors" : smallRooms.has(tile.room) ? "small-room" :
       building.type === "cinema" ? "cinema-hall" : "house");
     const raining = state.weather === "Rain", heavy = raining && state.rules.weather === "rain";
@@ -694,7 +695,7 @@
       levels.windBreeze = (heavy ? 1 : raining ? .9 : .8) * wind;
       if (heavy) levels.rainHeavy = inside ? 0 : 1;
       else if (raining) levels.rainLight = inside ? 0 : 1;
-      if (raining && inside) { levels.rainIndoor = heavy ? 1 : .3; levels.drip = .1; }
+      if (raining && inside) { levels.rainIndoor = heavy ? .45 : .15; levels.drip = .05; }   // on the roof: well under the rain outside
       if (night && !raining) levels.night = inside ? .3 : 1;
     } else levels.drip = .5;
     const flames = [...(state.fires ?? []).filter(f => f.until > state.elapsed).map(f => [f, 1]),
@@ -721,7 +722,7 @@
     if (state.notice !== lastNotice) {
       // Only for a refusal of your own action, never in a fight (hits and wounds post danger notices too).
       const fighting = world.enemies.some(z => z.hp > 0 && z.alert > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 10);
-      if (state.notice?.danger && performance.now() - lastInput < 400 && !fighting) uiSound("uiError");
+      if (state.notice?.danger && performance.now() - lastInput < 400 && !fighting) uiSound("uiClick");   // a click, not a bleep
       lastNotice = state.notice;
     }
     const done = state.campaign?.completed.length ?? 0;
@@ -2926,7 +2927,9 @@
         for (let i = 0; i < steps && afterlife; i++) {
           if (Afterlife.tick(afterlife,delta/steps,movement)) endAfterlife();
           else for (const cue of afterlife.cues.splice(0)) {
-            if (!muted) Soundscape.play(audio,cue,afterlife.player);
+            // the moaning that guides you is a real infected recording too, not the synth drone
+            const voice = cue.kind === "distant" || cue.kind === "near" ? {...cue, kind: "zombie.common.idle", entity: "afterlife-prey"} : cue;
+            if (!muted) Soundscape.play(audio,voice,afterlife.player);
           }
         }
       } else {

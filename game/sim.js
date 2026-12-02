@@ -2591,9 +2591,8 @@ const Sim = (() => {
 
   // What a struck object is made of, for the sound only (never saved).
   const surfaceOf = o => o.material === "stone" ? "stone" : o.kind === "gate" ? "metal" : "wood";
-  const weaponMaterial = id =>
-    ["bat","torch","spear","carvedspear","broom","rollingpin"].includes(id) ? "wood" : id === "flintknife" ? "stone" :
-    ["harpoon","pipe","axe","knife","machete","shovel","golfclub","foundrymaul","crowbar","hatchet","wrench","fryingpan"].includes(id) ? "metal" : "";
+  // Edged weapons cut (a wet chop); everything else lands as a meaty thud.
+  const cutting = new Set(["axe","hatchet","machete","knife","flintknife","spear","carvedspear","harpoon"]);
 
   // Which footstep texture a ground surface plays (sound only, never saved). Hard ground holds puddles in the rain.
   const stepSurfaces = {grass:"grass",field:"grass",sand:"sand",path:"gravel",rock:"gravel",cave:"gravel",
@@ -3612,6 +3611,7 @@ const Sim = (() => {
       s.world.objects.push({id: "built" + s.serial++, x: o.x, y: o.y, kind: "drop", active: true, solid: false,
         name: "Chopped wood", action: "loot", searched: true, loot: [{id: "wood", qty: 4}]});
       noise(s, o.x, o.y, 9);
+      for (const [i, at] of [0, .55, 1.05, 1.6].entries()) hear(s, "chopWood", o, i === 3 ? 1.2 : 1, at);   // three chops, then the split
     } else if (o.action === "radio") {
       if (s.flags.radio) {
         if (s.supplyRun === "return") {
@@ -3825,11 +3825,12 @@ const Sim = (() => {
     else if (conditionBefore >= 20 && item.condition < 20) notify(s, "Your " + Data.items[item.id].name + " is nearly worn out. Repair it or switch weapons.", true);
     noise(s, p.x, p.y, w.noise);
     const hit = !w.firearm || s.world.rng() < aimChance(s, z);
-    hear(s,w.firearm ? "shot" : "strike",w.firearm ? p : z,1,0,w.firearm ? "" : weaponMaterial(item.id));
+    hear(s,w.firearm ? "shot" : "swing",p);                 // the swing whooshes; the impact below is flesh, not the weapon ringing
     const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
     const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
     const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1)) : 0;
     const counter = hit && (z.exposed ?? 0) > s.elapsed;  // a freshly shaken-off infected takes a counter hit
+    if (hit && !w.firearm) hear(s, cutting.has(item.id) ? "hitBlade" : "hitBlunt", z, z.hp - amount <= 0 ? 1.15 : 1, .03);
     const dealt = bossDamage(s, z, counter ? Math.round(amount * Data.grab.counterMult) : amount);
     z.hp = Math.max(0, z.hp - dealt);
     if (counter) { z.exposed = 0; s.effects.push({x: z.x, y: z.y - .3, text: "COUNTER", color: "#f0d27a", life: .8, impact: .35}); }

@@ -4539,7 +4539,12 @@ const Sim = (() => {
     if (s.lureCheck > 0 || s.opening) return;            // the story opening brings one walker of its own
     s.lureCheck = 1.5;
     const world = s.world, p = s.player, here = World.tileAt(world, p.x, p.y)?.building;
-    const doors = world.objects.filter(o => o.action === "door" && o.kind === "door" && o.open && o.building);
+    // Only doors to the street count: an open bedroom or interior door lets nothing in from outside.
+    const outward = o => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+      const t = World.tileAt(world, o.x + dx, o.y + dy);
+      return t && !t.solid && t.building !== o.building;
+    });
+    const doors = world.objects.filter(o => o.action === "door" && o.kind === "door" && o.open && o.building && outward(o));
     if (!doors.length) return;
     let lured = 0;
     for (const z of world.enemies) {

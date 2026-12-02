@@ -351,6 +351,19 @@ const Data = (() => {
       done:"The fortress is yours", doneDetail:"Stay as long as you like. Garden, cook, collect water and hold the gates."}
   ];
   // Campaign tips (Sim.campaignTip): always one concrete next step, shown under the pinned goal.
+  // Story opening (first campaign run): a short guided first fight before the torn pages. Step 0 take the bat, 1 equip a
+  // weapon, 2 one lone walker comes in through the shelter door (no grab, low health), 3 close the door. Hints say both the
+  // touch button and the key.
+  const opening = {
+    goal:"First steps",
+    hints:["Pick up the wooden bat next to you: tap Use (or press F).",
+      "Equip it: Inventory → Backpack → Equip (or press I).",
+      "One of them is coming in through the door. Hit it when it is close: Attack (Space). If it grabs you, Shove (X).",
+      "Close the shelter door: walk to it and tap Use (or press F)."],
+    walkerHp:50,
+    spawnNote:"Something shuffles in the doorway. It has seen you.",
+    done:"Good. The shelter is yours for now. Pip's radio rumour starts with three torn pages in the houses around you."
+  };
   const campaignTips = {
     idle:"The next story step will show here. Keep food, water and rest up, and explore for supplies.",
     back:"Follow the arrow back to Cold Vale: the next step starts there.",
@@ -730,6 +743,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {randomFinds,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {randomFinds,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

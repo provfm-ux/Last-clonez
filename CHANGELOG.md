@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Story opening: the first Story campaign (beginner hints on) starts with a short guided fight. Take the bat, equip it, and one lone walker comes in through the shelter door (it cannot grab); kill it and close the door, then the torn pages begin. No other infected are drawn by the open door meanwhile, and the first-night protection applies. Each step has its own hint with the touch button and the key; it runs once per browser.
 - Logbook tests (till, cellar knock and the others) have a "Review clue" button that opens the record which unlocked them; "Back" returns to the test without losing the inputs already accepted.
 - Fix: in the death games your body could stay invisible for the whole run when its sprite sheet was still downloading; the darkened copy is now made only once the sheet has fully loaded.
 - Fix: the seated (and lying) survivor is drawn after the furniture, so a sofa or bed sorted in front no longer hides them; object labels hide while resting.

@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Death games: the guide is now a scent trail of scattered dots drifting along the way to the prey (redder as you close in), instead of footprints and an arrow.
 - PC: Run is now a button next to Sneak in the action row (toggle it, or keep holding Shift); both buttons explain themselves on hover.
 - Areas that are not open yet now say why in plain terms (a burning lorry on the cinema road, flood water on the FatHill road, a gas alarm at the clinic...) before the day they open.
 - Cure for the virus: Antiviral serum. One dose waits in the village clinic cache, or brew it (2 bitterfold, 1 disinfectant, 1 painkiller). It clears an infection below 75 %; later it only knocks the virus back by 40 %. The bite warning now says where to look.

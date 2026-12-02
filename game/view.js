@@ -3167,35 +3167,34 @@ const View = (() => {
       c.fillStyle = "#ededed";
       c.fillRect(lx-3,ly-10,6,3);
     }
-    // Footprints: the next few steps of the guide path, fading out ahead, so the way round scenery is visible.
-    if (session.guidePath?.length && !session.result && !session.blind) {
-      for (const [i,step] of session.guidePath.entries()) {
-        if (Math.hypot(step.x-player.x,step.y-player.y) > radius*.9) break;
-        const [fx,fy] = project(step.x,step.y), lit = (session.clock*2.2-i*.35)%2 < .4;
-        const side = (i%2 ? 4 : -4)*scale, w = Math.max(3,Math.round(5*scale)), h = Math.max(2,Math.round(3*scale));
-        c.fillStyle = lit ? "#efe2c8" : i < 3 ? "#c0392f" : "#8a2a22";
-        c.fillRect(Math.round(fx+side-w/2),fy-h,w,h);                       // sole
-        c.fillRect(Math.round(fx+side-w/2+1),fy-h-Math.round(3*scale),w-2,Math.max(1,h-1));   // toes
+    // Scent trail: like a line of pellets, dots scattered across the way ahead that drift towards the prey and fade with
+    // distance. Warmer (redder, denser) as the prey gets closer. No arrow: the dots are the direction.
+    if (session.guidePath?.length && !session.result && !session.blind && !Afterlife.ready(session)) {
+      const pts = [{x:player.x,y:player.y}, ...session.guidePath], warmth = Afterlife.heat(session), gap = .42;
+      const flow = (session.clock*.9)%gap, reach = radius*.95, dot = Math.max(3,Math.round(4*scale));
+      let walked = 0, n = 0;
+      for (let i = 1; i < pts.length && walked < reach; i++) {
+        const a = pts[i-1], b = pts[i], len = Math.hypot(b.x-a.x,b.y-a.y);
+        if (len < 1e-3) continue;
+        const ux = (b.x-a.x)/len, uy = (b.y-a.y)/len;
+        for (let m = Math.max(0,Math.ceil((walked-flow)/gap)); ; m++) {   // dot m sits at m*gap+flow along the path
+          const along = m*gap+flow, d = along-walked;
+          if (d >= len || along >= reach) break;
+          if (along < .45) continue;
+          n++;
+          const fade = 1-along/reach, seed = Math.imul(m+1,2654435761)>>>0;
+          for (const k of [0,1,2]) {                                       // three dots per step, spread across the way
+            const h = ((seed>>(k*8))&255)/255, side = (k-1)*.16+(h-.5)*.18;
+            const [fx,fy] = project(a.x+ux*d-uy*side, a.y+uy*d+ux*side);
+            c.globalAlpha = Math.max(.25,fade)*(.7+.3*warmth);
+            c.fillStyle = "#0a0a0a"; c.fillRect(Math.round(fx-dot/2)-1,Math.round(fy-dot/2)-1,dot+2,dot+2);
+            c.fillStyle = warmth > .7 ? "#ff7a66" : warmth > .4 ? "#f2c48e" : "#f4efe0";
+            c.fillRect(Math.round(fx-dot/2),Math.round(fy-dot/2),dot,dot);
+          }
+        }
+        walked += len;
       }
-    }
-    if (session.pathHint && !session.result && !Afterlife.ready(session)) {
-      const [sx,sy] = project(session.pathHint.x,session.pathHint.y);
-      const length = Math.hypot(sx-x,sy-y);
-      if (length > 2) {
-        const angle = Math.atan2(sy-y,sx-x);
-        c.save();
-        c.translate(x+Math.cos(angle)*43,y+Math.sin(angle)*43);
-        c.rotate(angle);
-        c.strokeStyle = "#0a0a0a";
-        c.lineWidth = 6;
-        c.beginPath();
-        c.moveTo(-5,-6); c.lineTo(3,0); c.lineTo(-5,6); c.stroke();
-        const warmth = Afterlife.heat(session);
-        c.strokeStyle = session.clock-session.pulseAt < .55 ? warmth > .75 ? "#ff8a7a" : "#fff" : "#b5b5b5";
-        c.lineWidth = 2.5+warmth*1.5;
-        c.stroke();
-        c.restore();
-      }
+      c.globalAlpha = 1;
     }
     afterlifeOverlay(session,width,height,{panelBottom,bodyTop:feetY-heroHeight-12,bodyBottom:feetY+14,compact});
   }

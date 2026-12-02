@@ -329,7 +329,7 @@ const Afterlife = (() => {
       const reachable = local.find(p => key(world,p) === key(world,destination));
       const path = reachable ? pathTo(reachable) : [];
       s.pathHint = path[1] ?? destination;
-      s.guidePath = path.slice(1,7).map(p => ({x:p.x,y:p.y}));   // a few steps ahead, drawn as footprints round the scenery
+      s.guidePath = path.slice(1,14).map(p => ({x:p.x,y:p.y}));  // the way ahead round the scenery, drawn as a scent trail of dots
       s.nextGuide = s.clock+.55;
     }
     if (s.clock >= s.nextCue || !s.soundLabel) {

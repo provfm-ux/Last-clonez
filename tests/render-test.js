@@ -311,6 +311,15 @@ const blind = per(() => View.renderAfterlife(shadow));
 check("afterlife draws a small field without filters or gradient passes",
   limited.fill <= 90 && blind.fill < limited.fill &&
   !limited.createRadialGradient && !limited.createLinearGradient);
+{ // rasto de cheiro: pontos espalhados ao longo do caminho, sem seta (antes: pegadas + seta)
+  const keep = {guide: shadow.guidePath, blind: shadow.blind}; shadow.blind = false;
+  shadow.guidePath = []; const none = per(() => View.renderAfterlife(shadow));
+  shadow.guidePath = [1,2,3,4].map(i => ({x: shadow.player.x + i, y: shadow.player.y}));
+  const scent = per(() => View.renderAfterlife(shadow));
+  const dots = (scent.fillRect || 0) - (none.fillRect || 0);
+  check("afterlife: rasto de cheiro desenha vários pontos (3 por passo) e nenhuma seta", dots >= 12 && (scent.stroke || 0) === (none.stroke || 0), dots + " rects");
+  shadow.guidePath = keep.guide; shadow.blind = keep.blind;
+}
 shadow.clock = 1;
 const intro = per(() => View.renderAfterlife(shadow));
 shadow.blind = false;

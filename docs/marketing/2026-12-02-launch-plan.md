@@ -2,7 +2,7 @@
 
 Skills usados: `evaluating-game-ideas` e `launching-on-zero-budget` (game-trend-skills). Termos de portais verificados
 online a 2026-12-02 (fontes no fim). Não há perfil de criador gravado: assumi dev a solo, orçamento ~0, forte em
-programação. Complementa o brief de design `docs/briefs/last-clonez-campanha.md` (metas da demo itch.io).
+programação. Complementa o brief de design `docs/briefs/last-clonez-campanha.md`. Sem itch.io por decisão do autor (2026-12-02).
 
 ## 1. Veredicto: GO (web primeiro), com uma condição
 
@@ -58,11 +58,10 @@ já tem os dados; falta desenhar o cartão e um botão "Share" (Web Share API no
 |---|---|---|
 | CrazyGames | Licença **não exclusiva** por defeito; anúncios só via SDK deles; receita só depois do Full Launch com QA. Split não publicado (60/70 aparece só nas regras de uma jam). Limite citado por terceiros: ≤50 MB inicial. | Confirmar no developer portal. O `single.html` (4.9 MB) cabe. |
 | Poki | 50/50 no tráfego Poki, mas pede **exclusividade web** (7 anos por defeito na página de deals; terceiros dizem 5). Programa em beta fechado. | Não assinar exclusividade no primeiro jogo. |
-| itch.io | Upload HTML5 grátis, sem exclusividade. | Página "oficial" + devlog. Já planeado no brief. |
 | Cloudflare Workers | Já em produção. | O link de partilha agora mostra o cartão. |
 
 ### Sequência
-1. **Esta semana:** itch.io (zip do `dist/`) + link de produção com cartão de partilha. GIF da horda do cinema e do agarrão.
+1. **Esta semana:** link de produção com cartão de partilha. GIF da horda do cinema e do agarrão para as redes.
 2. **Semana 2:** CrazyGames (não exclusivo). SDK só em `game.js` (regra 3: o `sim.js` não toca no DOM). Intersticial só na
    morte e ao mudar de região, nunca no dia 1. Rewarded opcional: "rever a última pista" ou "+1 slot de mochila por um dia".
 3. **Paralelo:** Google Play via TWA (o manifest é o primeiro passo). Abrir a conta já: contas pessoais novas precisam de
@@ -83,7 +82,7 @@ já tem os dados; falta desenhar o cartão e um botão "Share" (Web Share API no
 - **Tags:** zombie, survival, isometric, pixel art, crafting, story, singleplayer, mobile, html5.
 
 ## 7. Kill switch (para `tracking-game-metrics`)
-Usar as metas da demo do brief (≥ 60 % chegam ao cinema, ≥ 35 % saem com a estátua) e juntar D1 e sessão mediana.
+Usar as metas do brief (≥ 60 % chegam ao cinema, ≥ 35 % saem com a estátua), medidas no portal e juntar D1 e sessão mediana.
 Parar o investimento em portais se, após 2 semanas e ≥ 1 000 jogadores, D1 < 15 % ou sessão mediana < 4 min.
 Confirmar os valores de referência nos benchmarks do portal antes de os fixar.
 

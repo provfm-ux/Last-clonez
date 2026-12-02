@@ -489,7 +489,12 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     return near; };
   const withOpen = lured(true), withClosed = lured(false);
   check("portas: com a porta aberta o infetado entra e chega ao jogador", withOpen === true);
-  check("portas: com a porta fechada o infetado (sem alerta) não vem", withClosed === false); }
+  check("portas: com a porta fechada o infetado (sem alerta) não vem", withClosed === false);
+  // A new game starts with the shelter's bedroom door open: an interior door must not call the street in.
+  const idleDeaths = [1, 2, 3, 6, 10].filter(seed => { const s = Sim.createControl("campaign", "carer", "shelter", undefined, {seed});
+    for (const o of s.world.objects) if (o.action === "door" && o.name !== "Bedroom door" && o.building === "b0") o.open = false;
+    for (let i = 0; i < 1800 && s.mode === "play"; i++) Sim.tick(s, .033, idle); return s.player.hp < 100; });
+  check("portas: uma porta interior aberta (quarto do abrigo) não atrai infetados da rua", idleDeaths.length === 0, "feridos nos seeds " + idleDeaths); }
 // ---- v0.26: mundo maior (geração 4) ----
 { check("mundo: jogos novos usam a geração 7", fresh("survival").world.generator === 7);
   for (const region of ["ridge", "ironworks", "coast", "fields"]) {
@@ -2859,6 +2864,9 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   z = make("crawler"); ready(); Sim.shove(run);
   check("rastejante: baixo demais para empurrar e agarra mais vezes",
     z.stagger === 0 && Math.abs(z.x - (spot.x + .8)) < 1e-9 && Data.grab.chance.crawler > Data.grab.chance.walker && run.effects.some(e => e.text === "TOO LOW"));
+  z = make("crawler"); ready(); p.grabbed = Data.grab.hold; run.grab = {id: z.id, t: 0}; Sim.shove(run);
+  check("rastejante: empurrar quando te agarra solta a perna e abre contra-ataque (não fica preso até à mordida)",
+    !(p.grabbed > 0) && !run.grab && z.exposed > run.elapsed && z.stagger === 0);
 
   z = make("bloater"); z.hp = 1; ready(); Sim.attack(run, z);
   const hp = p.hp = 100; p.sick = 0;
@@ -2879,6 +2887,61 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     z.screamAt > run.elapsed && far.alert > 0 && run.flags.seen_screamer && run.effects.some(e => e.text === "SCREAM"));
   for (let i = 0; i < 30; i++) Sim.tick(run, .1);
   check("gritador: afasta-se em vez de atacar", Sim.distance(z, p) >= d0 - .2, d0.toFixed(2) + " → " + Sim.distance(z, p).toFixed(2));
+}
+
+{ // abertura: a primeira dica usa o nome que o botão mostra ao lado do taco ("Take bat", game.js), não "Use"
+  const ui = fs.readFileSync(path.join(dir, "game.js"), "utf8");
+  check("abertura: a dica do taco diz o rótulo real do botão", /Take bat/.test(Data.opening.hints[0]) && /bat \? "Take bat"/.test(ui), Data.opening.hints[0]);
+}
+{ // acessibilidade: o texto --dim (rótulos de 9 px dos cartões) tem contraste WCAG AA ≥ 4.5 sobre o fundo dos cartões #1a1f1b
+  const css = fs.readFileSync(path.join(dir, "style.css"), "utf8"), dim = (css.match(/--dim:\s*#([0-9a-f]{6})/i) || [])[1];
+  const lum = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(c => c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+    .reduce((a, c, i) => a + c * [.2126, .7152, .0722][i], 0);
+  const ratio = dim ? (lum(dim) + .05) / (lum("1a1f1b") + .05) : 0;
+  check("acessibilidade: --dim tem contraste ≥ 4.5 sobre os cartões", ratio >= 4.5, ratio.toFixed(2));
+}
+{ // diário do sobrevivente: metade do XP passa ao próximo; não acumula para lá da melhor corrida; guarda-se e saves antigos abrem
+  const dead = Sim.createControl("survival", "carer", "shelter", undefined, {seed: 5});
+  dead.player.skills.combat = Data.skillXp(4); dead.player.skills.medical = Data.skillXp(2) + 1;
+  const journal = Sim.journalOf(dead);
+  const next = Sim.createControl("survival", "carer", "shelter", undefined, {seed: 6}), before = {...next.player.skills};
+  const n = Sim.inheritSkills(next, journal);
+  check("diário: o novo sobrevivente herda metade do XP de combate e o nível sobe",
+    n > 0 && next.player.skills.combat === Math.floor(Data.skillXp(4) / 2) && Sim.level(next, "combat") >= 2 && next.player.inherited.combat > 0, JSON.stringify(next.player.inherited));
+  check("diário: perícias que já eram mais altas não descem", Object.keys(before).every(k => next.player.skills[k] >= before[k]));
+  const again = Sim.createControl("survival", "carer", "shelter", undefined, {seed: 7}); Sim.inheritSkills(again, Sim.journalOf(next));
+  check("diário: morrer outra vez não acumula (metade da metade)", again.player.skills.combat === Math.floor(next.player.skills.combat / 2));
+  check("diário: aparece uma mensagem com os níveis herdados", next.messages.some(m => /journal from the last survivor/.test(m.text)));
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(next))));
+  check("diário: 'Inherited' guarda-se e volta a carregar", back.player.inherited?.combat === next.player.inherited.combat);
+  const old = JSON.parse(JSON.stringify(Sim.snapshot(dead))); delete old.player.inherited; old.player.inherited = "lixo";
+  check("diário: save sem (ou com lixo em) 'inherited' abre com {}", JSON.stringify(Sim.restore(old).player.inherited) === "{}");
+  check("diário: um diário vazio ou estragado não muda nada", Sim.inheritSkills(Sim.createControl("survival", "carer", "shelter"), {combat: "x"}) === 0);
+}
+{ // sangue no chão: golpes e feridas deixam manchas; máximo Data.splats.cap; não se gravam nem gastam o rng do mundo
+  const s = Sim.createControl("survival", "carer", "shelter", undefined, {seed: 8}), p = s.player;
+  const z = World.infected(s.world, "splat-z", p.x + .8, p.y, "walkers", context.Level.seeded(2)); Object.assign(z, {hp: 999, dormant: false, alert: 20, cooldown: 99});
+  s.world.enemies = [z];
+  const rngBefore = s.world.rng.state ? JSON.stringify(s.world.rng.state()) : "";
+  p.flash = 0; Sim.hurt(s, z);
+  const hurtSplat = (s.world.splats ?? []).length;
+  for (let i = 0; i < 120; i++) { p.cooldown = 0; p.stamina = 100; z.x = p.x + .8; z.y = p.y; z.stagger = 0; Sim.attack(s, z); }
+  check("sangue: ser ferido deixa uma mancha no sítio do jogador", hurtSplat >= 1);
+  check("sangue: golpes deixam manchas, no máximo " + Data.splats.cap, s.world.splats.length === Data.splats.cap);
+  check("sangue: as manchas não vão para o save", !JSON.stringify(Sim.snapshot(s)).includes('"splats"'));
+  const t = Sim.createControl("survival", "carer", "shelter", undefined, {seed: 8}); const r0 = JSON.stringify(t.world.rng.state());
+  for (let i = 0; i < 5; i++) Sim.splat ? Sim.splat(t, 3, 3) : null;
+  check("sangue: criar manchas não gasta o rng do mundo", JSON.stringify(t.world.rng.state()) === r0 && rngBefore !== null);
+}
+{ // partilha e instalação: o cartão de partilha, os ícones e o manifest existem e apontam para ficheiros reais
+  const meta = name => (html.match(new RegExp('<meta (?:property|name)="' + name + '" content="([^"]+)"')) || [])[1];
+  const local = url => path.join(dir, url.replace(/^https:\/\/[^/]+\//, ""));
+  let manifest = null; try { manifest = JSON.parse(fs.readFileSync(path.join(dir, (html.match(/<link rel="manifest" href="([^"]+)"/) || [])[1] || "x"), "utf8")); } catch (e) {}
+  check("partilha: og:image e twitter card apontam para uma imagem 1200×630 que existe",
+    /^https:\/\//.test(meta("og:image") || "") && fs.existsSync(local(meta("og:image"))) && meta("og:image:width") === "1200" && meta("twitter:card") === "summary_large_image");
+  check("instalar: o manifest lê-se, tem nome, cores e ícones 192/512 (um maskable) que existem",
+    manifest?.name === "Last CloneZ" && manifest.icons.some(i => i.sizes === "192x192") && manifest.icons.some(i => i.purpose === "maskable") &&
+    manifest.icons.every(i => fs.existsSync(path.join(dir, i.src))) && fs.existsSync(path.join(dir, (html.match(/<link rel="apple-touch-icon" href="([^"]+)"/) || [])[1] || "x")));
 }
 
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");

@@ -1,6 +1,12 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Fix: an open interior door (the shelter's bedroom door starts open) no longer calls the street's infected into the building. Standing still on day 1 used to kill 15 of 20 new games within two minutes; only doors that open to the outside lure infected now.
+- Fix: shoving a crawler that grabs your leg now frees you (it still cannot be pushed or staggered) and opens the counter window; before, it showed TOO LOW and held on until the bite. The first opening hint names the button you see (Take bat).
+- Survivor's journal: when you die, half of each skill's XP carries over to your next new game (story or survival), marked Inherited in Skills. Dying again never stacks past half the last run.
+- Blood stays on the ground where blows land and where you get hurt, for as long as you stay in the region (up to 80 splats; not saved).
+- Share your run: the death summary makes a 1200×630 card (the last frame, days, kills, cause, link) for the phone's share sheet, or downloads it. The game link now shows a picture and a current description when shared, and the game can be installed on a phone's home screen.
+- Readability: combat labels draw over roofs and actors, object labels step aside with an infected in reach, Story campaign is the one primary button on the title screen, phone dialogs fit sideways and upright, dim labels reach WCAG AA contrast, "2 Radio components".
 - Fix: rain heard from inside a house was louder than standing in it outside; the indoor rain and its drip now sit well below the outdoor rain (heavy rain still a little more present than light).
 - Four new infected, a share of the walkers in new worlds and hordes, each with its own answer: the crawler (low and slow, faint in the debris until you are close, grabs your legs, too low to shove: stamp on it), the screamer (keeps its distance and screams, calling every infected nearby: kill it first or from range), the bloater (bursts into a gas cloud that hurts, sickens and tires you: kill it from range or step back) and the riot infected (armour shrugs off light hits: shove it over and hit it while it is down, or use a heavy weapon). The first time you see each one, a message says how to deal with it; the target marker names them.
 - They borrow existing bodies with their own colours: pale and grey-haired screamers, sickly green bloaters, slate riot gear on the armoured. Saved games keep the infected they had; world layouts and loot are unchanged.

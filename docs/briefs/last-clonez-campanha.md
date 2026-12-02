@@ -3,7 +3,7 @@
 Fonte única: `docs/HISTORIA.md` (v24). Regras do repositório: `AGENTS.md`. Este brief diz **o que construir a seguir e como provar que está feito**, uma tarefa por PR.
 
 ## 1. Objetivo e hipótese
-Acreditamos que uma campanha de 30 dias com uma pista por área, um calendário com razões dentro da história e dias de 15 minutos reais prende o jogador em mobile. A primeira prova é a **demo do itch.io** (Cold Vale + cinema, 15 min). Metas para a demo, a ler com `tracking-game-metrics`: ≥ 60% dos jogadores chegam ao cinema e ≥ 35% saem pela janela com a estátua.
+Acreditamos que uma campanha de 30 dias com uma pista por área, um calendário com razões dentro da história e dias de 15 minutos reais prende o jogador em mobile. A primeira prova é a **demo do itch.io** (Cold Vale + cinema, 15 min). Metas para a demo, a ler com `tracking-game-metrics`: ≥ 60% dos jogadores chegam ao cinema e ≥ 35% saem pela janela com a estátua. Avaliação de mercado e plano de lançamento: `docs/marketing/2026-12-02-launch-plan.md`.
 
 ## 2. Fora do âmbito (não construir)
 Contas, backend, multiplayer, loja, anúncios reais, SDK de analytics real, localização (o texto do jogo é só em inglês), arte nova antes de a área funcionar em graybox, refactors fora da tarefa.

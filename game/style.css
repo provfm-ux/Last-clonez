@@ -6,7 +6,7 @@
   --border: #333b32;
   --text: #eee9d9;
   --muted: #a6ad9e;
-  --dim: #798576;
+  --dim: #838f80;
   --hot: #ff795e;
   --gold: #e6be73;
   --green: #a7bf96;
@@ -164,7 +164,7 @@ kbd { color: #a7b4a1; font-family: var(--mono); font-size: 9px; font-weight: 700
 dialog { position: fixed; width: min(455px, calc(100% - 24px)); max-height: calc(100% - 30px); margin: auto; padding: 0; background: #1b221b; color: var(--text); border: 1px solid #56634e; border-radius: 10px; box-shadow: 0 18px 120px #000b; }
 dialog::backdrop { background: #080d0abf; backdrop-filter: blur(3px); }
 .dialog-inner { padding: 22px; position: relative; }
-.dialog-close { position: absolute; top: 13px; right: 13px; }
+.dialog-close { position: absolute; top: 13px; right: 13px; z-index: 3; }
 .dialog-inner h2 { margin: 11px 36px 15px 0; font-size: 32px; line-height: .99; letter-spacing: -.055em; }
 .dialog-inner p { font-size: 14px; line-height: 1.55; color: var(--muted); }
 .dialog-inner .start-button { margin-top: 8px; }
@@ -289,7 +289,7 @@ select { width:100%; display:block; margin-top:5px; padding:7px 24px 7px 8px; ba
 /* game-ui-ux: with a saved game, Continue is the one primary action; new-game buttons step back and sit apart. */
 #continue-btn[hidden] + .setup-divider { display:none; }
 .setup-divider { margin:18px 0 8px; padding-top:12px; border-top:1px solid #3a4636; color:#a4b29a; font:700 11px var(--sans); letter-spacing:.12em; text-transform:uppercase; }
-#continue-btn:not([hidden]) ~ #story-btn, #continue-btn:not([hidden]) ~ #recommended-btn, #advanced-start #start-btn {
+#continue-btn:not([hidden]) ~ #story-btn, #continue-btn:not([hidden]) ~ #recommended-btn, #continue-btn[hidden] ~ #recommended-btn, #advanced-start #start-btn {
   background:#273326; color:#d7dec8; border-color:#52634a; min-height:44px; margin-top:7px; font-size:13px;
 }
 @media (min-width:1100px) {
@@ -369,7 +369,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .empty { font-size:12px; color:#8b9d80; line-height:1.5; padding:11px 0; }
 .bag-toolbar { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:5px 0 12px; }
 .bag-toolbar span { font:600 11px var(--mono); color:#dfc28d; }
-.bag-header { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }
+.bag-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px 10px; margin-bottom:12px; }
 .bag-controls { position:sticky; top:0; z-index:1; padding:8px 0 1px; margin-top:-8px; background:#1b221b; }
 .bag-filters { flex-wrap:nowrap; overflow-x:auto; padding:2px 2px 5px; }
 .bag-filters button { flex:none; white-space:nowrap; }
@@ -887,3 +887,17 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   .equipped .equip-label, #craft-btn { font-size:8px; }
   .vital > div:first-child span { display:none; }
 }
+/* Phone held sideways: the dialog header (kicker, big title) took most of the 390 px height and hid the list below. */
+@media (orientation:landscape) and (max-height:500px) {
+  .dialog-inner { padding:12px 16px; }
+  .dialog-inner > .section-label { display:none; }
+  .dialog-inner h2 { font-size:22px; margin:2px 44px 8px 0; }
+  .bag-header { margin-bottom:4px; }
+  .bag-panes button { min-height:36px; padding-block:4px; }
+  .bag-filters button { min-height:36px; padding-block:4px; }
+  .bag-search-toggle summary { padding:2px 0; }
+  .bag-toolbar select { padding-block:5px; }
+}
+/* Survivor's journal: skills carried over from the last survivor. */
+.inherited-tag { margin-left:6px; padding:1px 6px; border:1px solid #6b5a38; border-radius:3px; color:var(--gold); font:700 9px var(--mono); letter-spacing:.06em; text-transform:uppercase; vertical-align:middle; }
+.journal-note { color:var(--gold) !important; }

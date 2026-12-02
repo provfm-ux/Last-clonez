@@ -50,6 +50,24 @@ const Sim = (() => {
     const after = level(s, skill);
     if (after > before) { notify(s, Data.skills[skill].name + " reached level " + after + "."); hear(s,"uiLevelUp",s.player); }
   }
+  // Survivor's journal: what a dead survivor learned, at half strength (the journal is made by game.js from journalOf).
+  // A new survivor keeps whichever is higher per skill, so dying again and again never stacks past the best run.
+  const journalShare = .5;
+  function journalOf(s) {
+    return Object.fromEntries(Object.keys(Data.skills).map(k => [k, Math.floor((s.player.skills[k] ?? 0) * journalShare)]).filter(([, xp]) => xp > 0));
+  }
+  function inheritSkills(s, journal) {
+    const p = s.player, gained = {};
+    for (const k of Object.keys(Data.skills)) {
+      const xp = Number(journal?.[k]);
+      if (!Number.isFinite(xp) || xp <= (p.skills[k] ?? 0)) continue;
+      gained[k] = Math.round(xp - (p.skills[k] ?? 0)); p.skills[k] = xp;
+    }
+    p.inherited = gained;
+    const raised = Object.keys(gained).filter(k => level(s, k) > 0);
+    if (raised.length) notify(s, "Your journal from the last survivor: " + raised.map(k => Data.skills[k].name + " Lv. " + level(s, k)).join(", ") + ".");
+    return Object.keys(gained).length;
+  }
   const windupTime = .5, bruteWindup = .18;
   const legacyWoundParts = new Map([["Braço", "arm"], ["Perna", "leg"]]);
   const legacyWoundTypes = new Map([["mordida", "bite"], ["corte", "cut"], ["arranhão", "scratch"]]);
@@ -3844,6 +3862,10 @@ const Sim = (() => {
     if (near.kind === "crawler") {                         // too low to push away: it only lets go
       s.effects.push({x: near.x, y: near.y, text: "TOO LOW", color: "#c9d6ae", life: .65});
       hear(s, "effort", p);
+      if (p.grabbed > 0 && s.grab?.id === near.id) {       // it stays put, but loses its grip on your leg: stamp on it now
+        releaseGrab(s, false, "It is too low to push away, but it lets go of your leg. Stamp on it!");
+        near.exposed = s.elapsed + Data.grab.counter;
+      }
       return true;
     }
     if (near.kind === "armored") {                         // the shove topples it: open to any weapon while it is down
@@ -3888,7 +3910,7 @@ const Sim = (() => {
   function pinnedBite(s, z) {
     const p = s.player, G = Data.grab;
     const amount = z.stats.damage * infectedDamage(s) * G.pinnedDamage;
-    p.hp = Math.max(0, p.hp - amount); p.flash = .4; p.resting = false;
+    p.hp = Math.max(0, p.hp - amount); p.flash = .4; p.resting = false; splat(s, p.x, p.y, 1.2);
     const infected = s.world.rng() < Math.min(.9, (s.rules.bite ?? 6) / 100 * G.biteWound);
     if (p.wounds.length < 6) p.wounds.push({part: "arm", type: infected ? "bite" : "cut", bleed: .2, bandaged: false, clean: false, infection: 0, age: 0});
     if (!p.hp) s.deathCause = "infected that held you down";
@@ -3908,7 +3930,16 @@ const Sim = (() => {
     z.face = face;
   }
 
+  // Blood on the ground where blows land and where the survivor is hurt. Kept on the world (gone when you leave the
+  // region), never saved, capped at Data.splats.cap; the spread comes from a hash, not from the world rng.
+  function splat(s, x, y, size = 1) {
+    const list = s.world.splats ??= [], n = (s.world.splatCount = (s.world.splatCount ?? 0) + 1), h = (n * 2654435761 + Math.floor(x * 7 + y * 13)) >>> 0;
+    list.push({x: x + ((h & 255) / 255 - .5) * .35, y: y + (((h >> 8) & 255) / 255 - .5) * .35, seed: h % 97, size});
+    if (list.length > Data.splats.cap) list.splice(0, list.length - Data.splats.cap);
+  }
+
   function hitFeel(s, z, from, w, kill) {
+    splat(s, z.x, z.y, kill ? 1.4 : 1);
     const feel = Data.hitFeel[w.combat] ?? Data.hitFeel.blunt, d = Math.max(1e-3, distance(z, from)), k = kill ? Data.hitFeel.kill : null;
     s.effects.push({x: z.x, y: z.y, text: "", life: feel.life, span: feel.life, burst: feel.burst + (k?.burst ?? 0),
       dx: (z.x - from.x) / d, dy: (z.y - from.y) / d, color: feel.color, seed: s.serial % 97,
@@ -3940,7 +3971,7 @@ const Sim = (() => {
   function bite(s, z) {
     const p = s.player, G = Data.grab;
     const amount = z.stats.damage * infectedDamage(s) * G.biteDamage;
-    p.hp = Math.max(0, p.hp - amount); p.flash = .75; p.resting = false;
+    p.hp = Math.max(0, p.hp - amount); p.flash = .75; p.resting = false; splat(s, p.x, p.y, 1.2);
     const infected = s.world.rng() < Math.min(.9, (s.rules.bite ?? 6) / 100 * G.biteWound);
     if (p.wounds.length < 6) p.wounds.push({part: "arm", type: infected ? "bite" : "cut", bleed: .2, bandaged: false, clean: false, infection: 0, age: 0});
     if (!p.hp) s.deathCause = "a " + z.stats.name.toLowerCase() + "'s bite";
@@ -3984,6 +4015,7 @@ const Sim = (() => {
     const absorbed = guard > 0 && s.world.rng() < guard * .9;
     const pack = s.world.enemies.filter(e => e.hp > 0 && !e.dormant && distance(e, p) < 1.5).length;   // surrounded: less time to recover
     p.hp = Math.max(0, p.hp - amount); p.flash = pack >= 2 ? Data.grab.packFlash : .75; p.resting = false;
+    if (!absorbed) splat(s, p.x, p.y, amount < 8 ? .7 : 1);
     hear(s, amount < 8 ? "painLight" : amount < 18 ? "painHard" : "painHeavy", p);
     if (!p.hp) s.deathCause = "a " + z.stats.name.toLowerCase();
     if (absorbed) notify(s, "Your clothing absorbs the worst of it.", true);
@@ -4535,7 +4567,12 @@ const Sim = (() => {
     if (s.lureCheck > 0 || s.opening) return;            // the story opening brings one walker of its own
     s.lureCheck = 1.5;
     const world = s.world, p = s.player, here = World.tileAt(world, p.x, p.y)?.building;
-    const doors = world.objects.filter(o => o.action === "door" && o.kind === "door" && o.open && o.building);
+    // Only doors to the street count: an open bedroom or interior door lets nothing in from outside.
+    const outward = o => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+      const t = World.tileAt(world, o.x + dx, o.y + dy);
+      return t && !t.solid && t.building !== o.building;
+    });
+    const doors = world.objects.filter(o => o.action === "door" && o.kind === "door" && o.open && o.building && outward(o));
     if (!doors.length) return;
     let lured = 0;
     for (const z of world.enemies) {
@@ -4939,7 +4976,8 @@ const Sim = (() => {
     }
     s.player = {...s.player, ...p, ...Data.character(p), bag:p.bag.map(item => ({...item})), skills: {...s.player.skills, ...p.skills}, gear, wounds, pinned:[...new Set(p.pinned ?? [])],
       belt:[...(p.belt ?? Data.beltDefaults)], headingX:validHeading ? p.headingX / heading : 0, headingY:validHeading ? p.headingY / heading : 1,
-      lightUid:null, path:[], moving:false, resting:false, grabbed:0, grabCool:0};
+      lightUid:null, path:[], moving:false, resting:false, grabbed:0, grabCool:0,
+      inherited:Object.fromEntries(Object.entries(p.inherited ?? {}).filter(([k, xp]) => Data.skills[k] && Number.isFinite(xp) && xp > 0))};
     s.traitEffects = Data.traitLoadout(s.player.traits).effects;
     s.player.weapon = p.weapon;
     s.player.weaponUid = p.weaponUid;
@@ -5097,7 +5135,7 @@ const Sim = (() => {
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,
     weapon, unequipWeapon, weaponData, weaponProblem, damageFactor, aimChance, attackTarget, touchAttackTarget, inAttackRange,
-    threats, notify, level, addXp, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
+    threats, notify, level, addXp, journalOf, inheritSkills, splat, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
     vehicle, enterVehicle, exitVehicle, refuel, repairVehicle, vehicleRepairProblem, vehicleRepairAmount, brake, canListen, listenAtDoor,
     destination, markDestination, markStation, exploredTile, saveMapPin, markPin, removePin,
     travel, travelProblem, nearbyTrack, inspectTrack, knownMushrooms, isMushroom, itemName, mushroomProblem, harvestMushroom, readFieldNote, wildProblem, useWild, sceneProblem, resolveScene, dispatchProblem, sendDispatch, readDispatchReport, touchFungus, inspectCrib, armWatch, waitWithWatch, isFurniture, dismantleFurniture, moonlight,

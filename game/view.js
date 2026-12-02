@@ -3382,9 +3382,19 @@ const View = (() => {
     const npc=world.npc;
     if(!npc.ridingVehicle&&onScreen(npc.x,npc.y)&&(menu&&!cave||visible(state,npc.x,npc.y,optics)))stack.push({kind:"npc",obj:npc,depth:npc.x+npc.y});
     if(!player.vehicle)stack.push({kind:"player",obj:player,depth:player.x+player.y});
+    if (!menu) for (const b of world.splats ?? []) {        // blood where blows landed: a few rects each, under everything
+      if (!onScreen(b.x, b.y) || !shown(b.x, b.y)) continue;
+      const [bx, by] = p(b.x, b.y), k = b.size * 1.7, q = b.seed;
+      dot(bx - 5 * k, by - 1 * k, Math.ceil(10 * k), Math.ceil(3 * k), BLOOD[0]);
+      dot(bx - 3 * k + (q % 3), by - 2 * k, Math.ceil(5 * k), Math.ceil(2 * k), BLOOD[1]);
+      dot(bx - 1 * k + (q % 2), by - 1.5 * k, Math.ceil(2 * k), Math.ceil(1 * k), BLOOD[2]);
+      dot(bx + 4 * k + (q % 5), by + (q % 3 - 1) * k, Math.ceil(2 * k), Math.ceil(2 * k), BLOOD[1]);
+      if (b.size > 1) dot(bx - 8 * k + (q % 4), by + 1 * k, Math.ceil(3 * k), Math.ceil(1 * k), BLOOD[1]);
+    }
     stack.sort((a,b)=>a.depth-b.depth);
     const reachable = state.mode === "play" ? Sim.attackTarget(state) : null;
     const combatFocus = reachable || state.target;
+    const lateMarkers = [];                                 // combat labels go on top of everything, roofs included
     for(const entry of stack) {
       if(entry.kind==="wall")wall(entry.obj,player,menu);
       else if(entry.kind==="prop") {
@@ -3407,11 +3417,11 @@ const View = (() => {
           const firearm = Sim.weaponData(state).firearm;
           const label = entity !== reachable ? "Closing in" : Sim.weaponProblem(state) ||
             (player.cooldown > 0 ? "Recovering" : firearm ? Math.round(Sim.aimChance(state, entity) * 100) + "% hit chance" : "In range");
-          marker(entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" :
-            (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label);
+          lateMarkers.push([entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" :
+            (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label]);
         }
         if (entry.kind === "player" && state.grab && player.grabbed > 0) {   // the grab: how long before it bites
-          marker(player.x, player.y, 88, "Break free! " + Math.max(0, Data.grab.biteAt - state.grab.t).toFixed(1) + " s", "#e3a289");
+          lateMarkers.push([player.x, player.y, 88, "Break free! " + Math.max(0, Data.grab.biteAt - state.grab.t).toFixed(1) + " s", "#e3a289"]);
         }
       }
     }
@@ -3429,6 +3439,7 @@ const View = (() => {
       microActor(player, true, state, true, px, py, 1, clock);
       ctx.restore();
     }
+    for (const m of lateMarkers) marker(...m);
     if(!menu) {
       const track = Sim.nearbyTrack(state);
       if (track) marker(track.x,track.y,4,"Tracks","#c4ad87");
@@ -3438,7 +3449,8 @@ const View = (() => {
         const hasNote = o => Boolean(Sim.unreadClueAt(state, o));
         const hasCache = o => Sim.isSupplyCache(state, o);
         const hasHarvest = o => o.kind === "garden" && Boolean(Sim.gardenYield(state, o));
-        const held = Boolean(state.grab && player.grabbed > 0) || player.resting;   // grabbed or resting: no labels over the survivor
+        // grabbed, resting or an infected in reach: no object labels over the survivor or over the combat label
+        const held = Boolean(state.grab && player.grabbed > 0) || player.resting || Boolean(reachable);
         const actions = held ? [] : Sim.nearby(state).filter(o => (o.action || Sim.isFurniture(o)) && (!player.vehicle || o.action === "travel") &&
           !(o.action==="loot"&&o.searched&&!o.loot.length&&!Sim.canStore(o)&&!hasNote(o)&&!hasCache(o)));
         const priority = o => {

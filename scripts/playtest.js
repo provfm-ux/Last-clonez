@@ -343,15 +343,16 @@ const scenarios = {
       const visible = e => e.checkVisibility ? e.checkVisibility({visibilityProperty: true}) : e.getBoundingClientRect().width > 0;
       const hero = document.getElementById("story-btn").parentElement; // the start panel only
       return {controls: [...hero.querySelectorAll("button, select, input, summary")].filter(visible).length,
-        focused: document.activeElement?.id, first: [...hero.querySelectorAll(".start-button")].filter(visible).map(b => b.textContent.trim()).join(" | ")};
+        focused: document.activeElement?.id, first: [...hero.querySelectorAll(".start-button")].filter(visible).map(b => b.textContent.trim()).join(" | "),
+        oneLead: getComputedStyle(document.getElementById("story-btn")).backgroundColor !== getComputedStyle(document.getElementById("recommended-btn")).backgroundColor};
     });
     await page.screenshot({path: require("path").join(out, "menu.png")});
     await page.evaluate(() => { window.confirm = () => true; });
     await page.click("#story-btn");
     await page.waitForFunction(() => window.__state?.mode === "play").catch(() => {});
     const mode = await page.evaluate(() => window.__state?.difficulty);
-    return {pass: r.controls <= 9 && r.focused === "story-btn" && /^Story campaign/.test(r.first) && mode === "campaign",
-      notes: r.controls + " controls visible on the title screen, focus on: " + r.focused + ", start buttons: " + r.first + ", Story campaign starts: " + mode};
+    return {pass: r.controls <= 9 && r.focused === "story-btn" && /^Story campaign/.test(r.first) && r.oneLead && mode === "campaign",
+      notes: r.controls + " controls visible on the title screen, focus on: " + r.focused + ", start buttons: " + r.first + ", Survival steps back: " + r.oneLead + ", Story campaign starts: " + mode};
   },
   async "new-run-with-save"(page) { // with a saved game, New game works without browser confirm() (embedded pages refuse it)
     await page.evaluate(helpers);
@@ -616,6 +617,57 @@ const scenarios = {
     const newGame = await page.evaluate(() => !document.getElementById("story-btn").hidden);
     return {pass: /View summary/.test(label) && newGame, notes: "Continue label after death: " + label + ", new game button visible: " + newGame};
   },
+  async "share-run"(page) { // the death summary offers Share your run: a 1200×630 card with days, kills and cause
+    await startCampaign(page);
+    await page.evaluate(() => { const s = pt.s(); s.kills = 7; s.deathCause = "a walker's bite"; s.player.hp = 0; });
+    await page.waitForFunction(() => window.__state?.mode === "dead", null, {timeout: 5000}).catch(() => {});
+    for (let i = 0; i < 20 && !(await page.$('[data-action="share-run"]')); i++) {
+      const skip = await page.$('[data-action="afterlife-skip"]');
+      if (skip) await skip.click(); else await page.waitForTimeout(300);
+    }
+    const button = await page.$('[data-action="share-run"]');
+    if (!button) return {pass: false, notes: "No Share your run button on the death summary"};
+    await page.evaluate(() => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; }); // headless: take the download path
+    const [download] = await Promise.all([page.waitForEvent("download", {timeout: 5000}).catch(() => null), button.click()]);
+    if (!download) return {pass: false, notes: "Share your run gave no image"};
+    const file = path.join(out, "share-run.png"); await download.saveAs(file);
+    const png = fs.readFileSync(file), w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+    return {pass: w === 1200 && h === 630 && png.length > 20000, notes: "card " + w + "×" + h + ", " + Math.round(png.length / 1024) + " KB, " + download.suggestedFilename() + " (see share-run.png)"};
+  },
+  async "phone-inventory"(page) { // phone held sideways: the inventory shows items without scrolling, and the close X is whole
+    await startCampaign(page);
+    await page.setViewportSize({width: 844, height: 390}); await page.waitForTimeout(300);
+    await page.evaluate(() => document.getElementById("pack-btn").click()); await page.waitForTimeout(500);
+    const r = await page.evaluate(() => {
+      const row = document.querySelector("#nearby-items > *, #inventory-items > *"), b = document.getElementById("close-dialog").getBoundingClientRect();
+      const lower = document.elementFromPoint(b.x + b.width / 2, b.y + b.height * .75);
+      return {rowTop: row ? Math.round(row.getBoundingClientRect().top) : null, closeOnTop: Boolean(lower?.closest("#close-dialog"))};
+    });
+    await page.screenshot({path: path.join(out, "phone-inventory.png")});
+    await page.setViewportSize({width: 390, height: 844}); await page.waitForTimeout(300);   // and held upright
+    const weight = await page.evaluate(() => { const w = document.getElementById("bag-weight").getBoundingClientRect(), box = document.querySelector(".dialog-inner").getBoundingClientRect();
+      return Math.round(box.right - w.right); });
+    return {pass: r.rowTop !== null && r.rowTop < 390 - 40 && r.closeOnTop && weight >= 0,
+      notes: "first item row at " + r.rowTop + " px of 390, close button uncovered: " + r.closeOnTop + ", upright: weight " + (weight >= 0 ? "inside" : "cut by " + -weight + " px") + " (see phone-inventory.png)"};
+  },
+  async "survivor-journal"(page) { // a death leaves a journal; the next story run starts with half the skill XP, shown as Inherited
+    await startCampaign(page);
+    await page.evaluate(() => { const s = pt.s(); s.player.skills.combat = Data.skillXp(4); s.player.hp = 0; });
+    await page.waitForFunction(() => window.__state?.mode === "dead", null, {timeout: 5000}).catch(() => {});
+    for (let i = 0; i < 20 && !(await page.$(".journal-note")); i++) {
+      const skip = await page.$('[data-action="afterlife-skip"]');
+      if (skip) await skip.click(); else await page.waitForTimeout(300);
+    }
+    const note = await page.evaluate(() => document.querySelector(".journal-note")?.innerText ?? "");
+    await page.click('[data-action="new"]'); await page.waitForTimeout(400);
+    for (let i = 0; i < 3 && !(await page.evaluate(() => window.__state?.mode === "play" && window.__state.player.hp === 100)); i++) {
+      await page.click("#story-btn"); await page.waitForTimeout(400);
+    }
+    const r = await page.evaluate(() => { const s = pt.s(); return {combat: Sim.level(s, "combat"), inherited: s.player.inherited?.combat > 0,
+      msg: s.messages.find(m => /journal/.test(m.text))?.text ?? "", left: localStorage.getItem("clonez-journal")}; });
+    return {pass: Boolean(note) && r.combat >= 2 && r.inherited && /Combat Lv/.test(r.msg) && !r.left,
+      notes: "death note: " + Boolean(note) + ", new run combat Lv " + r.combat + ", inherited: " + r.inherited + ", message: " + r.msg.slice(0, 90) + ", journal used up: " + !r.left};
+  },
   async "window-climb"(page) { // QA: an open window offers Climb through
     await startCampaign(page);
     const id = await page.evaluate(() => { const s = pt.s(); pt.calm(); s.world.enemies = [];
@@ -646,7 +698,7 @@ const scenarios = {
     await page.evaluate(() => document.querySelector("dialog[open]")?.close());
     await page.waitForTimeout(900);
     const hud = await page.evaluate(() => document.getElementById("guide-hint").textContent);
-    return {pass: /Radio component/.test(table) && /Fuel/.test(table) && Boolean(pin) && /Radio: still need/.test(hud), notes: "rows: " + table.slice(0, 160) + " | HUD: " + hud.slice(0, 120)};
+    return {pass: /2 Radio components/.test(table) && /Fuel/.test(table) && Boolean(pin) && /Radio: still need/.test(hud), notes: "rows: " + table.slice(0, 160) + " | HUD: " + hud.slice(0, 120)};
   },
   async "xray-outline"(page) { // QA: a wall in front of the player does not hide them
     await startCampaign(page);

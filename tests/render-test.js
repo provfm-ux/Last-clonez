@@ -18,7 +18,8 @@ let lastTranslate = null;
 const rotations = [];
 const smokeFrames = [], canopyPositions = [], rippleFrames = [], propSprites = [];
 let beamOpacity = 1;
-let sheetsLoading = false;                                                  // images report their size but are still downloading
+let sheetsLoading = false;
+let opLog = null;                                                           // when an array: order of label texts and sprite blits                                                  // images report their size but are still downloading
 const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
   get(t, k) { if (k in t) return t[k]; if (k === "canvas") return {width: 1280, height: 720}; if (k === "measureText") return () => ({width: 10});
     if (k === "getImageData" && fakePixels) return (x, y, w, h) => { counts[k] = (counts[k] || 0) + 1; return {data: fakePixels(t.drawn, w, h)}; };
@@ -26,6 +27,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
     if (k === "createRadialGradient" || k === "createLinearGradient") return () => { counts[k] = (counts[k] || 0) + 1; return {addColorStop() {}}; };
     return (...args) => {
       counts[k] = (counts[k] || 0) + 1;
+      if (opLog && (k === "fillText" || k === "drawImage" && args.length === 9)) opLog.push(k === "fillText" ? "text:" + args[0] : "sprite");
       if (k === "drawImage" && args.length === 3) t.drawn = args[0];          // what getImageData reads back
       if (k === "putImageData" && owner) owner.pixels = args[0].data;
       if (k === "fillRect" && (t.fillStyle === "#afc1c66b" || t.fillStyle === "#879fa840")) rippleFrames.push(args);
@@ -491,6 +493,28 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     (spray.fillRect || 0) - (plain.fillRect || 0) === 9 && (spray.fillText || 0) === (plain.fillText || 0) &&
     (spray.createRadialGradient || 0) === (plain.createRadialGradient || 0), ((spray.fillRect || 0) - (plain.fillRect || 0)) + " rects");
   run.effects.length = 0;
+}
+{ // combat labels sit on top: an actor or roof drawn later in depth order must not cover "In range"
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); const pl = r.player;
+  const z = r.world.enemies[0]; Object.assign(z, {kind:"walker", x:pl.x - .6, y:pl.y - .6, hp:40, dormant:false, alert:20, windup:0, swing:0, cooldown:9});
+  r.world.enemies = [z]; pl.cooldown = 0; r.look = "dark"; View.render(r, 0, 1/60);
+  const reach = Sim.attackTarget(r) === z;
+  opLog = []; View.render(r, 0, 1/60); const log = opLog; opLog = null;
+  const label = log.findIndex(e => /In range$/.test(e)), lastSprite = log.lastIndexOf("sprite");
+  check("rótulo de combate: desenhado depois de todos os sprites (não fica tapado pelo jogador ou por telhados)",
+    reach && label >= 0 && label > lastSprite, "alvo " + reach + ", rótulo " + label + ", último sprite " + lastSprite);
+  check("rótulo de combate: com um infetado ao alcance não há rótulos de objetos por cima", log.filter(e => e.startsWith("text:")).length === 1,
+    log.filter(e => e.startsWith("text:")).join(" | "));
+}
+{ // sangue no chão: 80 manchas custam poucos rects e nenhum polígono ou gradiente a mais
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; View.render(r, 0, 1/60);
+  const per1 = fn => { const before = {...counts}; fn(); return Object.fromEntries(Object.keys(counts).map(k => [k, counts[k] - (before[k] || 0)])); };
+  const plain = per1(() => View.render(r, 0, 1/60));
+  const Data = context.Data; for (let i = 0; i < Data.splats.cap; i++) Sim.splat(r, r.player.x + (i % 9 - 4) * .4, r.player.y + (Math.floor(i / 9) - 4) * .4, i % 2 ? 1 : 1.4);
+  const bloody = per1(() => View.render(r, 0, 1/60));
+  const rects = (bloody.fillRect || 0) - (plain.fillRect || 0);
+  check("sangue no chão: 80 manchas desenham-se com ≤ 5 rects cada, sem polígonos nem gradientes extra",
+    rects > 0 && rects <= 5 * Data.splats.cap && (bloody.fill || 0) === (plain.fill || 0) && (bloody.createRadialGradient || 0) === (plain.createRadialGradient || 0), rects + " rects");
 }
 { // infetados especiais: desenham-se (rastejante, gritador, inchado, blindado no chão) e o gás do inchado é barato
   const run = Sim.createControl("training","carer","shelter"); View.prepare(run.world); run.visualAtmosphere = "full";

@@ -2893,5 +2893,12 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const ui = fs.readFileSync(path.join(dir, "game.js"), "utf8");
   check("abertura: a dica do taco diz o rótulo real do botão", /Take bat/.test(Data.opening.hints[0]) && /bat \? "Take bat"/.test(ui), Data.opening.hints[0]);
 }
+{ // acessibilidade: o texto --dim (rótulos de 9 px dos cartões) tem contraste WCAG AA ≥ 4.5 sobre o fundo dos cartões #1a1f1b
+  const css = fs.readFileSync(path.join(dir, "style.css"), "utf8"), dim = (css.match(/--dim:\s*#([0-9a-f]{6})/i) || [])[1];
+  const lum = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(c => c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+    .reduce((a, c, i) => a + c * [.2126, .7152, .0722][i], 0);
+  const ratio = dim ? (lum(dim) + .05) / (lum("1a1f1b") + .05) : 0;
+  check("acessibilidade: --dim tem contraste ≥ 4.5 sobre os cartões", ratio >= 4.5, ratio.toFixed(2));
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

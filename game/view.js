@@ -3440,7 +3440,8 @@ const View = (() => {
         const hasNote = o => Boolean(Sim.unreadClueAt(state, o));
         const hasCache = o => Sim.isSupplyCache(state, o);
         const hasHarvest = o => o.kind === "garden" && Boolean(Sim.gardenYield(state, o));
-        const held = Boolean(state.grab && player.grabbed > 0) || player.resting;   // grabbed or resting: no labels over the survivor
+        // grabbed, resting or an infected in reach: no object labels over the survivor or over the combat label
+        const held = Boolean(state.grab && player.grabbed > 0) || player.resting || Boolean(reachable);
         const actions = held ? [] : Sim.nearby(state).filter(o => (o.action || Sim.isFurniture(o)) && (!player.vehicle || o.action === "travel") &&
           !(o.action==="loot"&&o.searched&&!o.loot.length&&!Sim.canStore(o)&&!hasNote(o)&&!hasCache(o)));
         const priority = o => {

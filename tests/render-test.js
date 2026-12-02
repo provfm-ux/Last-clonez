@@ -503,6 +503,8 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   const label = log.findIndex(e => /In range$/.test(e)), lastSprite = log.lastIndexOf("sprite");
   check("rótulo de combate: desenhado depois de todos os sprites (não fica tapado pelo jogador ou por telhados)",
     reach && label >= 0 && label > lastSprite, "alvo " + reach + ", rótulo " + label + ", último sprite " + lastSprite);
+  check("rótulo de combate: com um infetado ao alcance não há rótulos de objetos por cima", log.filter(e => e.startsWith("text:")).length === 1,
+    log.filter(e => e.startsWith("text:")).join(" | "));
 }
 { // infetados especiais: desenham-se (rastejante, gritador, inchado, blindado no chão) e o gás do inchado é barato
   const run = Sim.createControl("training","carer","shelter"); View.prepare(run.world); run.visualAtmosphere = "full";

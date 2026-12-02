@@ -356,7 +356,9 @@ const Data = (() => {
   // touch button and the key.
   const splats = {cap:80};
   // At night your eyes adjust: shapes are visible about 3 tiles away even on a moonless night (more under a bright moon).
-  const nightSight = {base:3, moon:2.5};                                // blood left where blows land (transient, see Sim splat)
+  const nightSight = {base:3, moon:2.5};
+  // Chance per hour asleep that an infected forces a door of your building: open/broken door, or closed but not boarded.
+  const sleepRisk = {open:.3, closed:.04};                                // blood left where blows land (transient, see Sim splat)
   const opening = {
     goal:"First steps",
     hints:["Pick up the wooden bat next to you: tap Take bat (or press F).",
@@ -779,6 +781,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {specialInfected,randomFinds,hitFeel,splats,nightSight,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

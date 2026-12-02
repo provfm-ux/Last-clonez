@@ -575,6 +575,19 @@ const scenarios = {
     await page.screenshot({path: path.join(out, "camp-tent.png")});
     return {pass: r.sewn && r.built && r.tent, notes: "sleeping bag sewn: " + r.sewn + ", camp tent built outdoors: " + r.built};
   },
+  async "live-sleep"(page) { // sleeping plays out on screen (time runs fast, survivor in bed) until a key wakes you
+    await startCampaign(page);
+    const t0 = await page.evaluate(() => { const s = pt.s(); pt.calm(); s.world.enemies = []; s.zoom = 2.5; s.player.fatigue = 85;
+      Object.assign(Data.sleepRisk, {open: 0, closed: 0});
+      const o = s.world.objects.find(o => o.action === "bed" && o.active && pt.beside(o)); if (!o) return null; s.sleepPending = true; return s.minutes; });
+    await page.waitForTimeout(1500);
+    const mid = await page.evaluate(() => { const s = pt.s(); return {asleep: Boolean(s.sleepRun) && s.player.sleeping, minutes: s.minutes}; });
+    await page.screenshot({path: path.join(out, "live-sleep.png")});
+    await page.keyboard.press("w"); await page.waitForTimeout(300);
+    const after = await page.evaluate(() => { const s = pt.s(); return {asleep: Boolean(s.sleepRun), text: s.notice?.text ?? ""}; });
+    return {pass: t0 !== null && mid.asleep && mid.minutes - t0 >= 15 && !after.asleep && /You get up/.test(after.text),
+      notes: "asleep after 1.5 s: " + mid.asleep + ", " + Math.round(mid.minutes - t0) + " game min passed; key woke: " + !after.asleep + " (" + after.text + ")"};
+  },
   async "rest-poses"(page) { // sitting, lying on a bed, head out of a sleeping bag: each must be drawn (Pixel Lab poses)
     await startCampaign(page);
     const shots = [];

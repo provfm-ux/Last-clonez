@@ -198,7 +198,8 @@ for (const [mode, expected] of [["training", false], ["survival", true]]) {
   check("moodles: fome 10 = Very hungry (nível 3)", m.some(x => x.id === "hungry" && x.level === 3 && x.label === "Very hungry"));
   check("moodles: ordenados do mais grave para o menos", m.every((x, i) => i === 0 || m[i - 1].level >= x.level)); }
 { const s = fresh("training"), p = s.player; p.fatigue = 80; const t0 = s.minutes, h0 = p.hunger;
-  const ok = Sim.sleep(s);
+  const risk = {...Data.sleepRisk}; Object.assign(Data.sleepRisk, {open: 0, closed: 0});
+  const ok = Sim.sleep(s); Object.assign(Data.sleepRisk, risk);
   check("sono: dormir avança o tempo (≥ 3 h)", ok && s.minutes - t0 >= 180, ((s.minutes - t0) / 60).toFixed(1) + " h");
   check("sono: a fadiga desce muito", p.fatigue < 15, p.fatigue.toFixed(1));
   check("sono: fome desce mas pouco", p.hunger < h0 && h0 - p.hunger < 12, (h0 - p.hunger).toFixed(1));
@@ -1347,6 +1348,9 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
       fixtures.every(o => !o.solid && World.clear(s.world,o.x,o.y,.28) &&
         World.route(s.world,s.player.x,s.player.y,o.x,o.y,0,true).length &&
         loaded.world.objects.some(copy => copy.id === o.id && copy.x === o.x && copy.y === o.y)));
+    const doors = s.world.objects.filter(o => o.action === "door");
+    check("notas de campo: nunca à frente de uma porta (ficam num poste ao lado), seed " + seed,
+      fixtures.filter(o => o.action === "field-note").every(o => doors.every(d => Math.abs(d.x - o.x) + Math.abs(d.y - o.y) >= 1.6)));
     for (const o of fixtures) if (o.action === "mushroom") seen.add(o.species + ":" + o.colony);
   }
   check("mushroom species independent of colonization", ["pantrycap","bitterfold"].every(id =>
@@ -2952,6 +2956,26 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const tile = s.world.tiles.find(t => !t.building && !t.solid); Object.assign(s.player, {x: tile.x + .5, y: tile.y + .5, lightUid: null});
   const o = Sim.sight(s);
   check("noite: raio de visão sem luz é pelo menos " + Data.nightSight.base + " tiles", o.radius >= Data.nightSight.base * .79, o.radius.toFixed(2));
+}
+{ // sono por passos: o ecrã mostra a noite a passar, mexer acorda; porta sem tábuas deixa entrar um infetado
+  const risk = {...Data.sleepRisk}; Object.assign(Data.sleepRisk, {open: 0, closed: 0});
+  const s = fresh("training"), p = s.player; p.fatigue = 80; s.liveSleep = true; const t0 = s.minutes, h0 = p.hunger, w0 = p.hydration;
+  Sim.beginSleep(s); let steps = 0; while (Sim.sleepStep(s, 10) && steps < 400) steps++;
+  check("sono por passos: a noite passa em várias frames e a fome e a sede descem", steps > 20 && s.minutes - t0 >= 180 && p.hunger < h0 && p.hydration < w0 && !p.sleeping, steps + " frames, " + ((s.minutes - t0) / 60).toFixed(1) + " h");
+  const s2 = fresh("training"); s2.player.fatigue = 80; Sim.beginSleep(s2); Sim.sleepStep(s2, 10); const m = s2.minutes; Sim.wake(s2, "You get up. ");
+  check("sono por passos: acordar a meio para logo", !s2.player.sleeping && !s2.sleepRun && s2.minutes === m && /You get up/.test(s2.notice?.text ?? ""), s2.notice?.text);
+  Object.assign(Data.sleepRisk, {open: 1, closed: 1});
+  const s3 = fresh("training"), p3 = s3.player; p3.fatigue = 90; s3.world.enemies = [];
+  const home = World.tileAt(s3.world, p3.x, p3.y)?.building;
+  const doors = s3.world.objects.filter(o => o.action === "door" && o.kind === "door" && o.building === home);
+  for (const d of doors) Object.assign(d, {open: false, boards: 0});
+  Sim.beginSleep(s3); for (let i = 0; i < 100 && Sim.sleepStep(s3, 10); i++);
+  check("sono: porta sem tábuas, um infetado força-a e acorda-te", doors.length > 0 && s3.world.enemies.some(z => z.origin === "intruder" || /sleep-intruder/.test(z.id)) && /forced it open/.test(s3.notice?.text ?? ""), s3.notice?.text);
+  const s4 = fresh("training"), p4 = s4.player; p4.fatigue = 90; s4.world.enemies = [];
+  for (const d of s4.world.objects.filter(o => o.action === "door" && o.kind === "door" && o.building === World.tileAt(s4.world, p4.x, p4.y)?.building)) Object.assign(d, {open: false, boards: 3});
+  Sim.beginSleep(s4); for (let i = 0; i < 1000 && Sim.sleepStep(s4, 10); i++);
+  check("sono: com as portas tapadas com tábuas ninguém entra", !s4.world.enemies.some(z => /sleep-intruder/.test(z.id)));
+  Object.assign(Data.sleepRisk, risk);
 }
 { // relógio de pulso: diz a hora e quanto falta para escurecer ou amanhecer
   const s = fresh("survival"); s.minutes = 14 * 60 + 32; const day = Sim.watchReading(s);

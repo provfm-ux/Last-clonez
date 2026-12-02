@@ -2890,6 +2890,9 @@
     if (document.hidden) pauseOnInterruption();
   });
 
+  let sleepWake = false;                              // a tap or key while asleep: wake up on the next frame
+  addEventListener("keydown", () => { if (state.sleepRun) sleepWake = true; }, true);
+  addEventListener("pointerdown", () => { if (state.sleepRun) sleepWake = true; }, true);
   function frame(now) {
     const delta = Math.min(.2, Math.max(0, (now - lastFrame) / 1000));
     lastFrame = now;
@@ -2925,7 +2928,13 @@
         }
       } else {
         const previousDay = state.daily.day;
-        if (now >= hitStopUntil) for (let i = 0; i < steps && active(); i++) Sim.tick(state, delta / steps, input);
+        state.liveSleep = true;                         // sleep plays out on screen: a few sim steps per frame until you move
+        if (state.sleepRun) {
+          if (input.x || input.y || sleepWake) Sim.wake(state, "You get up. ");
+          else Sim.sleepStep(state, 3);
+          sleepWake = false;
+        }
+        else if (now >= hitStopUntil) for (let i = 0; i < steps && active(); i++) Sim.tick(state, delta / steps, input);
         feelHits(now);
         updateLesson();
         if (state.campaign?.epilogue === "pending" && !dialog.open && Sim.seeEpilogue(state)) {

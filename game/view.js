@@ -953,6 +953,14 @@ const View = (() => {
       line(p(x-.26,y-.11,12),p(x+.28,y-.11,19),"#ab825d",2);
       return;
     }
+    if (kind === "record" && o.action === "field-note") {   // a note pinned to a standing signpost by the entrance
+      shadow(x,y,9,4);
+      f(-.04,-.04,0,.08,.08,30,wood);
+      f(-.2,-.05,22,.4,.06,13,wood);
+      f(-.15,-.06,25,.3,.02,8,["#d9c9a2","#9d8c6c","#756b57"]);
+      for (const z of [27.5,29.5,31.5]) line(p(x-.11,y-.07,z),p(x+.1,y-.07,z),"#6b5e48",1);
+      return;
+    }
     if (kind === "record") {
       shadow(x,y,11,4);
       f(-.2,-.17,1,.4,.34,2,["#d9c9a2","#9d8c6c","#756b57"]);
@@ -3442,6 +3450,7 @@ const View = (() => {
           lateMarkers.push([entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" :
             (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label]);
         }
+        if (entry.kind === "player" && state.sleepRun && player.sleeping) lateMarkers.push([player.x, player.y, 44, "Sleeping · move to wake", "#b8c7e0", .85]);
         if (entry.kind === "player" && state.grab && player.grabbed > 0) {   // the grab: how long before it bites
           lateMarkers.push([player.x, player.y, 88, "Break free! " + Math.max(0, Data.grab.biteAt - state.grab.t).toFixed(1) + " s", "#e3a289"]);
         }
@@ -3505,7 +3514,7 @@ const View = (() => {
             else if (hasCache(o)) label += " · Cache";
             else if (hasNote(o)) label += " · Note";
             if (Sim.isSeat(o)) label += " · Sit";
-            const lz = ["locker","fridge","exit"].includes(o.kind)?47:34, [lx, ly] = p(o.x,o.y,lz), [px, py] = p(player.x,player.y,22);
+            const lz = ["locker","fridge","exit"].includes(o.kind)||o.action==="field-note"?47:34, [lx, ly] = p(o.x,o.y,lz), [px, py] = p(player.x,player.y,22);
             // a label over the survivor (or an infected) fades so the sprite under it stays readable
             const covers = (x, y) => Math.abs(x - lx) < label.length * 4 + 14 && Math.abs(y - ly) < 30;
             const over = covers(px, py) || world.enemies.some(z => z.hp > 0 && Math.abs(z.x - o.x) < 2 && Math.abs(z.y - o.y) < 2 && covers(...p(z.x, z.y, 22)));

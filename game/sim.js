@@ -444,6 +444,9 @@ const Sim = (() => {
     s.dailyHistory = history.map(copy);
   }
 
+  let legacyFieldLayout = false;                 // set while rebuilding a region saved before field revision 4
+  const isLegacyField = (data, world) => (data.fieldRevision ?? 0) < FieldStories.revision && Array.isArray(data.objects) &&
+    data.objects.some(o => FieldStories.isFixture(o) && !world.objects.some(w => w.id === o.id && w.x === o.x && w.y === o.y));
   function create(seed, difficulty = "survival", role = "carer", generator = 2, options, region = Regions.home, profile) {
     const rules = Data.worldRules(difficulty, options);
     const world = World.build(seed, difficulty, generator, rules, region);
@@ -506,7 +509,8 @@ const Sim = (() => {
     }
     if (difficulty === "longhaul") stockLongHaul(world,seed);
     World.sync(world);
-    FieldStories.place(world);
+    FieldStories.place(world, legacyFieldLayout);
+    if (legacyFieldLayout) world.legacyField = true;
     stockStoneMaterials(world);
     stockPantry(world,rules);
     balanceExploration(world,difficulty);
@@ -4567,7 +4571,7 @@ const Sim = (() => {
       s.player.path = [];
       notify(s, "Your story ended in " + Regions.definitions[s.world.region].name + ".", true);
     }
-    if (s.sleepPending && s.mode === "play") { s.sleepPending = false; fastSleep(s); }
+    if (s.sleepPending && s.mode === "play") { s.sleepPending = false; if (s.liveSleep) beginSleep(s); else fastSleep(s); }
   }
 
   // Open doors invite the dead in. Wandering infected near an open door sometimes drift inside, and
@@ -4685,17 +4689,49 @@ const Sim = (() => {
     return true;
   }
 
-  // Fast-forwards the normal simulation while the survivor sleeps. Danger, pain or morning ends it.
-  function fastSleep(s) {
-    const p = s.player, start = s.minutes, hp0 = p.hp;
-    let cause = "";
-    p.resting = true; p.sleeping = true; s.quiet = false; s.dash = false;
-    for (let i = 0; i < 6000 && s.mode === "play"; i++) {
+  // Sleep runs in steps so the screen can show the night passing (game.js runs a few steps per frame; moving wakes you).
+  // Hunger and thirst keep dropping through the normal ticks. Danger, pain, a forced door or morning ends it.
+  function beginSleep(s) {
+    const p = s.player;
+    p.resting = true; p.sleeping = true; s.quiet = false; s.dash = false; p.path = [];
+    s.sleepRun = {start: s.minutes, hp0: p.hp, hour: Math.floor(s.minutes / 60)};
+    if (s.liveSleep) notify(s, "You fall asleep. Time passes quickly: move or tap to wake up.");
+  }
+  function sleepStep(s, ticks) {                         // true while still asleep
+    const r = s.sleepRun, p = s.player;
+    if (!r) return false;
+    for (let i = 0; i < ticks && s.mode === "play"; i++) {
       tick(s, .25);
-      if (p.hp < hp0 - .05) { cause = "Pain woke you. "; break; }
-      if (!p.resting) { cause = "Something woke you. "; break; }
-      if (p.fatigue <= 4 || s.minutes - start >= 600) break;
+      if (p.hp < r.hp0 - .05) return wake(s, "Pain woke you. ");
+      if (!p.resting) return wake(s, "Something woke you. ");
+      if (p.fatigue <= 4 || s.minutes - r.start >= 600) return wake(s, "");
+      const hour = Math.floor(s.minutes / 60);
+      if (hour !== r.hour) { r.hour = hour; if (sleepIntruder(s)) return wake(s, "A crash at the door woke you: something forced it open! Board doors before you sleep. "); }
     }
+    if (s.mode !== "play") { s.sleepRun = null; p.sleeping = false; return false; }
+    return true;
+  }
+  // Each hour asleep, a door to the outside that is open or not boarded can let an infected in.
+  function sleepIntruder(s) {
+    const p = s.player, world = s.world, building = World.tileAt(world, p.x, p.y)?.building;
+    if (!building || world.underground) return false;
+    const outside = o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => World.tileAt(world, o.x + dx, o.y + dy))
+      .find(t => t && !t.solid && t.building !== o.building);
+    const doors = world.objects.filter(o => o.active !== false && o.action === "door" && o.kind === "door" && o.building === building && !(o.boards > 0) && outside(o));
+    const door = doors.find(o => o.open || o.broken) ?? doors[0];
+    if (!door) return false;
+    const R = Data.sleepRisk, chance = door.open || door.broken ? R.open : R.closed;
+    if (world.rng() >= chance) return false;
+    const t = outside(door), z = World.infected(world, "sleep-intruder-" + Math.round(s.minutes), t.x + .5, t.y + .5, "walkers", world.rng, "intruder");
+    Object.assign(z, {dormant: false, alert: 30});
+    world.enemies.push(z);
+    if (!door.open) { door.open = true; door.locked = false; }
+    noise(s, door.x, door.y, 6);
+    return true;
+  }
+  function wake(s, cause = "") {
+    const p = s.player, start = s.sleepRun?.start ?? s.minutes;
+    s.sleepRun = null;
     p.sleeping = false; p.resting = false;
     const gear = s.sleepGear; s.sleepGear = null;
     if (s.mode === "play" && s.minutes - start >= 30) s.wakePose = {gear: gear ?? "bed", x: p.x, y: p.y, until: s.elapsed + 2.5};
@@ -4710,6 +4746,11 @@ const Sim = (() => {
     }
     if (s.guideStep !== undefined && s.mode === "play" && s.minutes - start >= 60) s.firstSleep = true;
     if (s.mode === "play") { const h = Math.round((s.minutes - start) / 6) / 10; notify(s, cause + "You slept " + h + (h === 1 ? " hour." : " hours.")); }
+    return false;
+  }
+  function fastSleep(s) {
+    beginSleep(s);
+    if (sleepStep(s, 6000)) wake(s, "");
   }
 
   function sleep(s) {
@@ -4749,7 +4790,7 @@ const Sim = (() => {
 
   function snapshotZone(s) {
     const a = s.atmosphere;
-    return {booksStocked:s.world.booksStocked, coverage:s.world.coverage, routeCoverage:s.world.routeCoverage, mapRevision:Regions.mapRevision,ledgerRevision:Chronicle.revision,fieldRevision:FieldStories.revision,atmosphere:{...a,pending:a.pending?{...a.pending}:null,alarm:a.alarm?{...a.alarm}:null},
+    return {booksStocked:s.world.booksStocked, coverage:s.world.coverage, routeCoverage:s.world.routeCoverage, mapRevision:Regions.mapRevision,ledgerRevision:Chronicle.revision,fieldRevision:s.world.legacyField ? 3 : FieldStories.revision,atmosphere:{...a,pending:a.pending?{...a.pending}:null,alarm:a.alarm?{...a.alarm}:null},
       tracks:(s.world.tracks ?? []).filter(t => s.minutes-t.minute<=trackLifetime).map(t=>({...t})),
       waypoint:s.waypoint,mapPins:s.mapPins.map(pin => ({...pin})),npc:{...s.world.npc,path:[],moving:false},
       objects:s.world.objects,enemies:s.world.enemies.map(({stats,path,...enemy}) => ({...enemy,path:[]})),
@@ -4786,7 +4827,7 @@ const Sim = (() => {
     return data && Object.hasOwn(Regions.definitions, region) && supportedMap &&
       (data.coverage === undefined || typeof data.coverage === "boolean") &&
       (data.routeCoverage === undefined || typeof data.routeCoverage === "boolean") &&
-      (data.fieldRevision === undefined || [1,2,FieldStories.revision].includes(data.fieldRevision)) &&
+      (data.fieldRevision === undefined || [1,2,3,FieldStories.revision].includes(data.fieldRevision)) &&
       (data.ledgerRevision === undefined || [1,2,3,4,Chronicle.revision].includes(data.ledgerRevision)) &&
       Array.isArray(data.objects) && data.objects.length <= 1000 &&
       Array.isArray(data.enemies) && data.enemies.length <= 200 && Array.isArray(data.explored) && data.explored.length === mapSize &&
@@ -4817,7 +4858,12 @@ const Sim = (() => {
     const oldMap = data.mapRevision === undefined;
     const rules = Data.worldRules(data.difficulty, legacy ? Data.legacyRules : data.rules);
     if (!legacy && Object.keys(rules).some(key => rules[key] !== data.rules?.[key] && !((key === "afterlifeChance" || Object.hasOwn(Data.sandboxTuning,key)) && data.rules[key] === undefined) && !(oldMap && key === "hordes" && data.rules.hordes === undefined))) throw new Error("Invalid world rules.");
-    const s = crossing?.template ?? create(data.seed, data.difficulty, data.role, data.generator, rules, region), p = data.player;
+    let built = crossing?.template ?? create(data.seed, data.difficulty, data.role, data.generator, rules, region);
+    if (isLegacyField(data, built.world)) {             // saved before notes moved off doorsteps: rebuild with the old note spots
+      legacyFieldLayout = true;
+      try { built = create(data.seed, data.difficulty, data.role, data.generator, rules, region); } finally { legacyFieldLayout = false; }
+    }
+    const s = built, p = data.player;
     s.regionStates = {...regionStates};
     s.ledger = Chronicle.restore(data.ledger,data.minutes);
     s.world.coverage = data.coverage === true;
@@ -5140,7 +5186,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {beginSleep, sleepStep, wake, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

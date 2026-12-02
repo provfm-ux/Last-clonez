@@ -517,6 +517,13 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   check("rótulos: por cima do sobrevivente ficam meio transparentes", crateLabel && crateLabel.alpha < .6, crateLabel ? crateLabel.text + " " + crateLabel.alpha : "sem rótulo");
   check("rótulos: com zoom são reduzidos (scale por rótulo)", (counts.scale || 0) - scales >= 2);
 }
+{ // a dormir: um rótulo diz como acordar
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; r.world.enemies = [];
+  r.player.fatigue = 80; Sim.beginSleep(r); labelTexts.length = 0; View.render(r, 0, 1/60);
+  check("sono: rótulo 'move to wake' sobre o sobrevivente", labelTexts.some(l => /move to wake/.test(l.text)));
+  Sim.wake(r); labelTexts.length = 0; View.render(r, 0, 1/60);
+  check("sono: acordado, o rótulo desaparece", !labelTexts.some(l => /move to wake/.test(l.text)));
+}
 { // sangue no chão: 80 manchas custam poucos rects e nenhum polígono ou gradiente a mais
   const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; View.render(r, 0, 1/60);
   const per1 = fn => { const before = {...counts}; fn(); return Object.fromEntries(Object.keys(counts).map(k => [k, counts[k] - (before[k] || 0)])); };

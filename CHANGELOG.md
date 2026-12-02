@@ -1,6 +1,8 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Sleep plays out on screen: the survivor lies in bed while time runs fast (about 7 s for a night), hunger and thirst keep dropping, and moving or tapping wakes you. Each hour asleep, a door to the outside that is open (30 %) or closed but not boarded (4 %) can let an infected force its way in and wake you; boarded doors keep you safe. Old saves keep their notes where they were.
+- Notes found by buildings now stand on a signpost beside the entrance instead of lying on the doorstep, where they caught taps meant for the door.
 - At night your eyes adjust: without a light you now see about 3 tiles around you (up to 5.5 under a full moon) instead of less than one.
 - Every infected now limps (an alerted runner excepted): the bad leg drags and the body dips on it. The crawler is drawn flat to the ground and hauls itself forward in jerks.
 - Wristwatch: with one in the bag the top bar shows the time and how long until dark (or until first light), and Gear spells it out.

@@ -26,8 +26,22 @@
   let atmosphereChoice = read(atmosphereKey);
   const storedFlicker = read(flickerKey);
   let reduceFlicker = storedFlicker === null ? Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) : storedFlicker === "1";
+  const vibrationKey = "clonez-vibration";
+  let vibration = read(vibrationKey) !== "0";
+  // Game feel: a landed blow freezes the simulation for a few hundredths of a second (hit-stop) and buzzes the phone.
+  const feltHits = new WeakSet();
+  let hitStopUntil = 0;
+  function feelHits(now) {
+    for (const effect of state.effects) {
+      if (!(effect.stop || effect.buzz) || feltHits.has(effect)) continue;
+      feltHits.add(effect);
+      if (effect.stop) hitStopUntil = Math.max(hitStopUntil, now + Math.min(.12, effect.stop) * 1000);
+      if (effect.buzz && vibration) try { navigator.vibrate?.(effect.buzz); } catch {}
+    }
+  }
   let soundVolumes = (() => { try { return Soundscape.setVolumes(JSON.parse(read(volumeKey))); } catch { return Soundscape.setVolumes({}); } })();
   const skipKey = "clonez-tutorial-skip-time";
+  const openingKey = "clonez-story-opening-done";
   const guideHints = [
     "Pick up the wooden bat nearby.",
     "Open Inventory and equip the bat.",
@@ -54,6 +68,7 @@
 
   const esc = value => String(value).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const icon = name => '<svg class="icon"><use href="#' + name + '"/></svg>';
+  const itemIconsVersion = "icons-1";                     // also in style.css .item-icon: bump both after pixelforge icons
   const button = (label, action, disabled = false, extra = "") => navigation === "discover" && mapAction.test(action) ? "" : '<button type="button" class="small-button ' + extra + '" data-action="' + action + '"' + (disabled ? " disabled" : "") + ">" + label + "</button>";
   const time = minutes => {
     const n = Math.floor(minutes % 1440);
@@ -365,6 +380,8 @@
     $("start-point").value = "shelter";
     showStartDetail();
     start();
+    // First story run with guidance on: a short guided first fight before the torn pages (Data.opening).
+    if (active() && !read(openingKey) && $("guide-enabled").checked && Sim.startOpening(state)) { updateHud(); save(); }
     if (active()) { write(startChoiceKey, "story"); $("advanced-start").open = false; } // next visit: options stay folded
   }
 
@@ -774,7 +791,7 @@
   }
 
   function guidedBat(choices) {
-    if (state.guideStep !== 0 || !$("guide-enabled").checked) return null;
+    if ((state.guideStep !== 0 || !$("guide-enabled").checked) && state.opening?.step !== 0) return null;
     return choices.find(o => o.kind === "drop" && !o.corpse &&
       o.loot.length === 1 && o.loot[0].id === "bat");
   }
@@ -814,7 +831,8 @@
     $("lesson").hidden = !lesson;
     const inRun = active() && !lesson;
     const goal = inRun ? state.longHaul ? state.longHaul.days + "/30 days" + (state.longHaul.complete ? " · complete" : "") : Sim.pinnedGoal(state) ?? "" : "";
-    const tip = inRun && !state.longHaul ? Sim.campaignTip(state) : "";   // campaign: always a next step, whatever the guide toggle says
+    if (state.flags?.openingDone && !read(openingKey)) write(openingKey, "1");
+    const tip = inRun ? Sim.openingHint(state) || (!state.longHaul ? Sim.campaignTip(state) : "") : "";   // campaign: always a next step, whatever the guide toggle says
     const radio = inRun ? Sim.radioChecklist(state) : "";
     const hint = [tip || (inRun && $("guide-enabled").checked ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : ""), radio].filter(Boolean).join(" · ");
     $("onboarding").hidden = !goal && !hint;
@@ -1026,9 +1044,20 @@
     $("pin-status").textContent = "Pin saved.";
   }
 
+  // Item icons (tools/pixelforge icons): 16 x 16 pixel art per item, shown at 2x on a slot tinted by the item's group.
+  // Until assets/icons/items.json loads, or for an item drawn after the atlas, the old line icon stands in.
+  let itemIcons = null;
+  try {
+    fetch("assets/icons/items.json?v=" + itemIconsVersion).then(r => r.json()).then(index => { itemIcons = index; }).catch(() => {});
+  } catch {}
   function itemIcon(id) {
+    const n = itemIcons?.icons?.[id], d = Data.items[id];
+    if (Number.isInteger(n)) {
+      const size = itemIcons.cell * 2, x = n % itemIcons.cols * size, y = Math.floor(n / itemIcons.cols) * size;
+      return '<span class="item-icon group-' + String(d.group).toLowerCase() + '" style="background-position:-' + x + "px -" + y + 'px"></span>';
+    }
     const sprite = View.weaponIcon(id);
-    return sprite ? '<img class="weapon-item-icon" src="' + sprite + '" alt="">' : icon(Data.items[id].icon);
+    return sprite ? '<img class="weapon-item-icon" src="' + sprite + '" alt="">' : icon(d.icon);
   }
 
   function weaponCondition(item) {
@@ -1252,7 +1281,7 @@
     p.bag.forEach((item, index) => {
       const d = Data.items[item.id], backpack = d.use === "backpack";
       if (item.id === "flashlight") {
-        lighting.push('<div class="item-row bag-item"><div><div class="item-top">' + icon(d.icon) + '<b>Flashlight</b></div><div class="item-meta">' +
+        lighting.push('<div class="item-row bag-item"><div><div class="item-top">' + itemIcon("flashlight") + '<b>Flashlight</b></div><div class="item-meta">' +
           itemDescription(item) + " · Batteries ×" + itemCount("battery") + '</div></div><div class="item-actions">' +
           button(item === lamp ? "Switch off" : "Switch on", "light-" + index, Boolean(p.vehicle), "primary") +
           button("Replace battery", "battery-" + index, item.charge >= Data.flashlight.capacity || !itemCount("battery")) + "</div></div>");
@@ -2130,7 +2159,8 @@
       .map(([id,label]) => '<option value="' + id + '"' + (id === selected ? " selected" : "") + '>' + label + '</option>').join("");
     show("Atmosphere effects", '<form id="atmosphere-form"><div class="rules-grid"><label>Effects<select name="effects">' +
       options + '</select></label></div><label class="onboarding-option"><input type="checkbox" name="reduce-flicker"' +
-      (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><div class="section-label">SOUND</div><div class="rules-grid">' +
+      (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><label class="onboarding-option"><input type="checkbox" name="vibration"' +
+      (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="section-label">SOUND</div><div class="rules-grid">' +
       Object.entries(volumeLabels).map(([id,label]) => '<label>' + label + '<input type="range" name="vol-' + id + '" min="0" max="100" step="5" value="' +
         Math.round(soundVolumes[id] * 100) + '"></label>').join("") + '</div><div class="item-actions">' +
       '<button type="submit" class="small-button primary">Apply</button></div></form>', "atmosphere-options");
@@ -2144,6 +2174,8 @@
     reduceFlicker = form.has("reduce-flicker");
     write(atmosphereKey, atmosphereChoice);
     write(flickerKey, reduceFlicker ? "1" : "0");
+    vibration = form.has("vibration");
+    write(vibrationKey, vibration ? "1" : "0");
     soundVolumes = Soundscape.setVolumes(Object.fromEntries(Object.keys(volumeLabels).map(id => [id, Number(form.get("vol-" + id)) / 100])));
     write(volumeKey, JSON.stringify(soundVolumes));
     close();
@@ -2827,7 +2859,8 @@
         }
       } else {
         const previousDay = state.daily.day;
-        for (let i = 0; i < steps && active(); i++) Sim.tick(state, delta / steps, input);
+        if (now >= hitStopUntil) for (let i = 0; i < steps && active(); i++) Sim.tick(state, delta / steps, input);
+        feelHits(now);
         updateLesson();
         if (state.campaign?.epilogue === "pending" && !dialog.open && Sim.seeEpilogue(state)) {
           save();

@@ -44,11 +44,25 @@ const World = (() => {
   const infectedCount = (region, count) => region === "cinema" ? 0 : region === Regions.home || !count ?
     count : Math.max(1, Math.round(count * (areaDensity[region] ?? .24)));
 
+  // A share of walkers become special infected (Data.specialInfected), chosen by a hash of the spawn phase so world generation
+  // makes exactly the same rng() calls as before. "walkers" (calm) mixes only get the calm specials.
+  function specialKind(phase, mix) {
+    const h = Math.sin(phase * 12.9898 + 78.233) * 43758.5453;
+    let t = h - Math.floor(h);
+    for (const [kind, share] of Object.entries(Data.specialInfected.share)) {
+      if (t < share) return mix === "walkers" && !Data.specialInfected.calm.includes(kind) ? "walker" : kind;
+      t -= share;
+    }
+    return "walker";
+  }
+
   function infected(world, id, x, y, mix, rng, origin) {
-    const kind = mix === "runners" && rng() < .20 ? "runner" : mix !== "walkers" && rng() < .18 ? "brute" : "walker";
+    let kind = mix === "runners" && rng() < .20 ? "runner" : mix !== "walkers" && rng() < .18 ? "brute" : "walker";
+    const replan = rng(), wander = rng() * 7, phase = rng() * 8;
+    if (kind === "walker") kind = specialKind(phase, mix);
     const stats = Data.infected[kind];
     const enemy = {id,x,y,homeX:x,homeY:y,hp:stats.hp,kind,stats,alert:0,chaseX:x,chaseY:y,cooldown:0,
-      replan:rng(),wander:rng()*7,path:[],flash:0,stagger:0,face:1,phase:rng()*8};
+      replan,wander,path:[],flash:0,stagger:0,face:1,phase};
     if (origin) enemy.origin = origin;
     enemy.outfit = infectedOutfit(world,enemy);
     return enemy;

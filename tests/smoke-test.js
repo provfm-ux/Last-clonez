@@ -944,6 +944,33 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     ["move","pickup","equip","fight","heal","death"].every(id => Number.isFinite(saved.playtest[id])) &&
     !Sim.createRecommended(seed).playtest && !standard.playtest, JSON.stringify(saved.playtest));
 }
+{ // story opening: take the bat, equip it, one lone walker comes in, close the door, then the torn pages
+  const s = Sim.createControl("campaign", "carer", "shelter", undefined, {seed:4242}), p = s.player;
+  s.difficultyOptions = Sim.difficultyOptions(s, {});
+  check("abertura: começa no primeiro passo com objetivo e dica próprios",
+    Sim.startOpening(s) && s.opening.step === 0 && Sim.pinnedGoal(s) === Data.opening.goal && Sim.openingHint(s) === Data.opening.hints[0]);
+  const bat = s.world.objects.find(o => o.kind === "drop" && o.loot?.some(item => item.id === "bat"));
+  Sim.collect(s, bat, bat.loot.findIndex(item => item.id === "bat")); Sim.tick(s, .033);
+  const afterTake = s.opening.step;
+  Sim.use(s, p.bag.findIndex(item => item.id === "bat")); Sim.tick(s, .033);
+  const walker = s.world.enemies.find(z => z.tutorial);
+  check("abertura: recolher e equipar o taco traz um único walker de fora do abrigo, que não agarra",
+    afterTake === 1 && s.opening.step === 2 && Boolean(walker) && walker.hp === Data.opening.walkerHp &&
+    World.tileAt(s.world, walker.x, walker.y)?.building !== s.world.base.id && walker.alert > 0);
+  const others = s.world.enemies.filter(z => !z.tutorial && z.hp > 0);
+  p.hp = 100; for (let i = 0; i < 300; i++) { Sim.tick(s, .1); p.hp = 100; }
+  check("abertura: durante a luta a porta aberta não atrai outros infetados",
+    others.every(z => !(Sim.distance(z, p) < 4)), others.filter(z => Sim.distance(z, p) < 4).length + " perto");
+  const reloaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("abertura: o passo grava e carrega", reloaded.opening?.step === s.opening?.step);
+  walker.hp = 0; Sim.tick(s, .033);
+  const door = s.world.objects.find(o => o.action === "door" && o.kind === "door" && o.building === s.world.base.id);
+  const beforeClose = s.opening?.step;
+  door.open = false; Sim.tick(s, .033);
+  check("abertura: depois do walker, fechar a porta acaba a abertura e volta às páginas rasgadas",
+    beforeClose === 3 && s.opening === null && s.flags.openingDone && Sim.openingHint(s) === "" && Sim.pinnedGoal(s) !== Data.opening.goal,
+    beforeClose + " " + Sim.pinnedGoal(s));
+}
 
 {
   const make = () => Sim.createControl("survival", "carer", "shelter", undefined, {seed:1014});
@@ -1019,6 +1046,20 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const closeKnife = strike("knife","runner");
   check("combate: lança alcança e desequilibra runner, faca é melhor de perto",
     spear.hit && spear.z.stagger === .48 && !knife.hit && closeKnife.hit && closeKnife.z.hp === 12);
+  {                                                       // game feel: a landed blow knocks back, sprays, hit-stops and buzzes
+    const before = spot.x + .8;
+    const bat = strike("bat","walker"), spray = run.effects.filter(e => e.burst).at(-1);
+    check("game feel: um golpe com o taco empurra o walker para trás e cria spray, hit-stop e vibração",
+      bat.hit && bat.z.x > before + .1 && Boolean(spray) && spray.burst === Data.hitFeel.blunt.burst &&
+      spray.stop === Data.hitFeel.blunt.stop && spray.buzz === Data.hitFeel.blunt.buzz && spray.dx > .9 && spray.text === "",
+      bat.z.x.toFixed(2) + " " + JSON.stringify(spray));
+    run.player.cooldown = 0; run.player.stamina = 100;
+    const z = enemy("walker"); z.hp = 5; run.world.enemies = [z];
+    Sim.attack(run, z);
+    const kill = run.effects.filter(e => e.burst).at(-1);
+    check("game feel: matar soma hit-stop, abanão e partículas",
+      z.hp === 0 && kill.stop > Data.hitFeel.blunt.stop && kill.impact > Data.hitFeel.blunt.impact && kill.burst > Data.hitFeel.blunt.burst);
+  }
   const brute = enemy("brute");
   run.world.enemies = [brute];
   run.player.cooldown = 0;
@@ -2234,8 +2275,33 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
       }
       if (!["skin", "hair", "jacket"].every(r => v.refs?.[r]?.length === 3)) bad.push(c.id + "/refs-" + t);
     }
+    const lookIds = ["walker", "limping", "elderly_female", "missing_left_arm", "missing_right_forearm", "runner", "obese_male", "obese_female",
+      "police", "construction", "paramedic", "hiker"];                     // zombies sem clones (pixelforge looks): cor da paleta -> região
+    for (const id of lookIds) for (const t of ["mini", "game"]) {
+      const c = idx.characters.find(ch => ch.id === id), lk = c?.looks?.[t], cell = c?.tiers[t].cell;
+      const colours = lk && Object.entries(lk.colors).every(([hex, r]) => /^[0-9a-f]{6}$/.test(hex) && (typeof r === "string" ? /^[0-5]{4}$/.test(r) : r >= 0 && r <= 5));
+      const lines = lk?.lines?.length === 3 && lk.lines[0] > lk.lines[1] && lk.lines[1] > lk.lines[2] && lk.lines[2] >= 0 && lk.lines[0] < cell[1];
+      const refs = lk && "skin" in lk.refs && Object.entries(lk.refs).every(([k, v]) => ["skin", "hair", "top", "bottom", "blood"].includes(k) && v.length === 3);
+      const stains = lk && lk.stains.every(hex => /[34]/.test(String(lk.colors[hex])));
+      if (!colours || !lines || !refs || !stains) bad.push(id + "/looks-" + t);
+    }
     check("assets.characters 22 personagens x 3 tamanhos, 8 células iguais por PNG, âncora dentro da célula",
       idx.characters.length === 22 && idx.order.join() === "N,NE,E,SE,S,SW,W,NW" && idx.default_tier in idx.tiers && !bad.length, bad.join(","));
+  }
+}
+
+{ // ícones dos itens (pixelforge icons): um ícone de 16 px por item no atlas; o CSS e o JS pedem a mesma versão
+  const idir = path.join(dir, "assets/icons"), file = path.join(idir, "items.json");
+  if (fs.existsSync(file)) {
+    const idx = JSON.parse(fs.readFileSync(file, "utf8")), png = fs.readFileSync(path.join(idir, "items.png"));
+    const w = png.readUInt32BE(16), h = png.readUInt32BE(20), ids = Object.keys(Data.items), cells = Object.values(idx.icons);
+    const version = /itemIconsVersion = "([^"]+)"/.exec(fs.readFileSync(path.join(dir, "game.js"), "utf8"))?.[1];
+    const css = fs.readFileSync(path.join(dir, "style.css"), "utf8");
+    const missing = ids.filter(id => !Number.isInteger(idx.icons[id]));
+    check("itens: cada item tem o seu ícone de 16 px no atlas; o CSS e o JS pedem a mesma versão do atlas",
+      idx.cell === 16 && !missing.length && new Set(cells).size === cells.length && w === idx.cols * 16 &&
+      h === (Math.floor(Math.max(...cells) / idx.cols) + 1) * 16 && Boolean(version) && css.includes("items.png?v=" + version),
+      missing.length ? "sem ícone: " + missing.join(",") + " (python3 -m pixelforge icons)" : w + "x" + h + " v=" + version);
   }
 }
 
@@ -2761,6 +2827,59 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   for (const mode of ["survival", "homestead"]) { const o = old.Sim.createControl(mode, "carer", "shelter"); for (let i = 0; i < 300; i++) old.Sim.tick(o, .05, {x: 1, y: 0, run: false});
     let ok = true, why = ""; try { Sim.restore(JSON.parse(JSON.stringify(old.Sim.snapshot(o)))); } catch (e) { ok = false; why = e.message; }
     check("compatibilidade: gravação " + mode + " da versão antiga abre", ok, why); } }
+
+{ // special infected: crawler, screamer, bloater, riot infected
+  const kinds = {};
+  for (const seed of [11, 222, 3333]) for (const z of Sim.createControl("survival","carer","shelter",undefined,{seed}).world.enemies) kinds[z.kind] = (kinds[z.kind] || 0) + 1;
+  check("especiais: mundos novos têm rastejantes, gritadores, inchados e blindados",
+    ["crawler","screamer","bloater","armored"].every(k => kinds[k] > 0) && kinds.walker > kinds.crawler, JSON.stringify(kinds));
+  const calm = Sim.createControl("relaxed","carer","shelter",undefined,{seed:11});
+  check("especiais: mistura só de walkers não traz gritadores nem blindados",
+    calm.rules.mix !== "walkers" || calm.world.enemies.every(z => !["screamer","bloater","armored"].includes(z.kind)));
+  const calls = mix => { let n = 0; for (let k = 0; k < 40; k++) World.infected({seed:1, buildings:[]}, "c", 5, 5, mix, () => { n++; return (k * .618) % 1; }); return n; };
+  check("especiais: a escolha não gasta mais números do rng do mundo (mesmos mapas e saves antigos)",
+    calls("walkers") === 40 * 3 && calls("mixed") === 40 * 4, calls("walkers") + " / " + calls("mixed"));
+
+  const run = Sim.createControl("training","carer","shelter",undefined,{seed:17}), p = run.player;
+  const spot = findTile(run, t => World.clear(run.world,t.x+.5,t.y+.5) && World.clear(run.world,t.x+1.5,t.y+.5) &&
+    World.clear(run.world,t.x+2.5,t.y+.5) && World.sees(run.world,t.x+.5,t.y+.5,t.x+1.5,t.y+.5));
+  Object.assign(p, spot);
+  const make = (kind, dx = .8) => { const z = {id:"sp-"+kind, kind, stats:Data.infected[kind], hp:Data.infected[kind].hp, x:spot.x+dx, y:spot.y,
+    stagger:0, windup:0, swing:0, path:[], alert:0, cooldown:5, replan:9, wander:9, phase:1}; run.world.enemies = [z]; return z; };
+  const ready = () => { p.cooldown = 0; p.stamina = 100; };
+  p.bag.push({id:"bat",qty:1,condition:100,uid:"sp-bat"}); Sim.use(run, p.bag.length - 1);
+
+  let z = make("armored"); ready(); Sim.attack(run, z);
+  const resisted = Data.infected.armored.hp - z.hp;
+  z.x = spot.x + .8; ready(); Sim.shove(run);
+  const downed = z.downUntil > run.elapsed; ready(); const before = z.hp; Sim.attack(run, z);
+  check("blindado: o taco quase não o magoa, um empurrão derruba-o e no chão leva dano a dobrar",
+    resisted > 0 && resisted < 16 && downed && before - z.hp > resisted * 3, resisted + " vs " + (before - z.hp));
+
+  z = make("crawler"); ready(); Sim.shove(run);
+  check("rastejante: baixo demais para empurrar e agarra mais vezes",
+    z.stagger === 0 && Math.abs(z.x - (spot.x + .8)) < 1e-9 && Data.grab.chance.crawler > Data.grab.chance.walker && run.effects.some(e => e.text === "TOO LOW"));
+
+  z = make("bloater"); z.hp = 1; ready(); Sim.attack(run, z);
+  const hp = p.hp = 100; p.sick = 0;
+  for (let i = 0; i < 10; i++) Sim.tick(run, .1);
+  check("inchado: ao morrer deixa gás que magoa e adoece quem fica dentro",
+    run.gasClouds?.length === 1 && p.hp < hp && p.sick > 0, (100 - p.hp).toFixed(2) + " hp, sick " + (p.sick ?? 0).toFixed(1));
+  Object.assign(p, {x: spot.x - 3 > 3 ? spot.x - 3 : spot.x + 4}); const outside = p.hp;
+  run.gasClouds[0].until = run.elapsed + 5; for (let i = 0; i < 5; i++) Sim.tick(run, .1);
+  check("inchado: fora da nuvem já não magoa", p.hp >= outside - .01 || Sim.distance(p, run.gasClouds[0]) < Data.specialInfected.gas.radius);
+  run.gasClouds = []; Object.assign(p, spot);
+
+  z = make("screamer", 2);
+  const far = {id:"far", kind:"walker", stats:Data.infected.walker, hp:60, x:spot.x + 2, y:spot.y + 9, stagger:0, windup:0, swing:0, path:[], alert:0, cooldown:0, replan:0, wander:9, phase:2};
+  run.world.enemies.push(far); z.cooldown = 0;
+  const d0 = Sim.distance(z, p);
+  Sim.tick(run, .05);
+  check("gritador: ao ver-te grita, acorda infetados longe e aparece o aviso",
+    z.screamAt > run.elapsed && far.alert > 0 && run.flags.seen_screamer && run.effects.some(e => e.text === "SCREAM"));
+  for (let i = 0; i < 30; i++) Sim.tick(run, .1);
+  check("gritador: afasta-se em vez de atacar", Sim.distance(z, p) >= d0 - .2, d0.toFixed(2) + " → " + Sim.distance(z, p).toFixed(2));
+}
 
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

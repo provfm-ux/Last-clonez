@@ -317,7 +317,7 @@ select { width:100%; display:block; margin-top:5px; padding:7px 24px 7px 8px; ba
 .carry .icon { width:14px; height:14px; }
 .craft-shortcut { padding:4px 6px; display:flex; align-items:center; gap:5px; background:#283225; border:1px solid #43523b; border-radius:4px; color:#d6c18e; font-size:10px; }
 .craft-shortcut .icon { width:13px; height:13px; }
-.actions { margin-top:8px; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); }
+.actions { margin-top:8px; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); }
 .actions button { min-height:37px; }
 .actions button .icon { color:#c9c59b; }
 
@@ -455,7 +455,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   .carry { font-size:9px; }
   .craft-shortcut { font-size:9px; }
   .craft-shortcut kbd { display:none; }
-  .actions { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin-top:7px; gap:4px; }
+  .actions { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); margin-top:7px; gap:4px; }
   .actions button { min-height:42px; flex-direction:column; gap:3px; font-size:9px; padding:4px 1px; }
   .actions button .icon { width:15px; height:15px; }
   .world-clock { font-size:9px; gap:6px; }
@@ -614,7 +614,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   #touch-attack .icon { color:inherit; }
   #touch-attack.ready { background:#913b28; border-color:#e6a080; }
   #touch-use.ready { background:#423d28; border-color:#b4a16a; color:#f8e6ba; }
-  #search-btn, #attack-btn, #shove-btn { display:none; }
+  #search-btn, #attack-btn, #shove-btn, #run-btn { display:none; }
   #rules-btn, .rules-grid input, .rules-grid select, .rules-grid + .rules-note + .item-actions button,
   .bag-item .small-button, .bag-toolbar select, .bag-toolbar > button, .bag-panes button { min-height:44px; }
   .rules-grid input, .rules-grid select, .bag-toolbar select, .input-search { font-size:16px; }

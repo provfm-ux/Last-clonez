@@ -940,6 +940,7 @@
     $("carry").textContent = formatWeight(Sim.weight(p.bag)) + " / " + Sim.capacity(state) + " kg";
     $("map-seed").textContent = "SEED " + state.seed;
     $("sneak-btn").setAttribute("aria-pressed", String(state.quiet));
+    $("run-btn").setAttribute("aria-pressed", String(touchRun && !state.quiet));
     updateBelt();
     for (const id of ["search", "shove", "pack", "gear", "craft", "pause"]) $(id + "-btn").disabled = !active();
     $("attack-btn").disabled = !active() || Boolean(car);
@@ -950,6 +951,7 @@
       active() && p.cooldown <= 0 && Boolean(Sim.touchAttackTarget(state)) && !Sim.weaponProblem(state) : attackReady;
     $("touch-attack").classList.toggle("ready", !car && touchReady);
     $("sneak-btn").disabled = !active() || Boolean(car);
+    $("run-btn").disabled = !active() || Boolean(car);
     const choices = active() && !car ? nearbyObjects() : [];
     const o = choices[0], talk = !car && canTalk();
     const bat = guidedBat(choices);
@@ -2788,6 +2790,7 @@
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),
     "shove-btn": shoveOrBrake, "pack-btn": bag, "gear-btn": gear, "craft-btn": crafting,
+    "run-btn": () => { touchRun = !touchRun; if (touchRun) state.quiet = false; else state.dash = false; updateHud(); },
     "sneak-btn": () => { state.quiet = !state.quiet; state.dash = false; touchRun = false; updateHud(); },
     "condition-bar": health, "close-dialog": close, "save-btn": () => save(true), "destination-btn": () => map(),
     "fullscreen-btn": toggleFullscreen,

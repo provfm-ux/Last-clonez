@@ -575,6 +575,18 @@ const scenarios = {
     await page.screenshot({path: path.join(out, "camp-tent.png")});
     return {pass: r.sewn && r.built && r.tent, notes: "sleeping bag sewn: " + r.sewn + ", camp tent built outdoors: " + r.built};
   },
+  async "pace-buttons"(page) { // PC: Sneak and Run are both buttons in the action row; Run toggles running with WASD
+    await startCampaign(page);
+    await page.evaluate(() => { pt.calm(); pt.s().world.enemies = []; });
+    const visible = await page.evaluate(() => ["sneak-btn", "run-btn"].every(id => { const b = document.getElementById(id); return b.offsetParent && !b.disabled; }));
+    await page.click("#run-btn");
+    await page.keyboard.down("d"); await page.waitForTimeout(500);
+    const running = await page.evaluate(() => pt.s().running);
+    await page.keyboard.up("d");
+    await page.click("#sneak-btn");
+    const sneak = await page.evaluate(() => pt.s().quiet && document.getElementById("run-btn").getAttribute("aria-pressed") === "false");
+    return {pass: visible && running && sneak, notes: "both buttons shown: " + visible + ", Run + D runs: " + running + ", Sneak turns Run off: " + sneak};
+  },
   async "live-sleep"(page) { // sleeping plays out on screen (time runs fast, survivor in bed) until a key wakes you
     await startCampaign(page);
     const t0 = await page.evaluate(() => { const s = pt.s(); pt.calm(); s.world.enemies = []; s.zoom = 2.5; s.player.fatigue = 85;

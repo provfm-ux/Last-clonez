@@ -1,6 +1,11 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Fix: an open interior door (the shelter's bedroom door starts open) no longer calls the street's infected into the building. Standing still on day 1 used to kill 15 of 20 new games within two minutes; only doors that open to the outside lure infected now.
+- Fix: shoving a crawler that grabs your leg now frees you (it still cannot be pushed or staggered) and opens the counter window; before, it showed TOO LOW and held on until the bite.
+- Fix: combat labels (In range, Counter!, Break free!) draw over roofs and actors, and object labels step aside while an infected is in reach.
+- Fix: phones held sideways show the inventory list (compact dialog header, close X no longer covered); held upright, the inventory weight is no longer cut off.
+- Fix: the first opening hint names the button you see (Take bat); "2 Radio components"; dim labels reach WCAG AA contrast.
 - Fix: rain heard from inside a house was louder than standing in it outside; the indoor rain and its drip now sit well below the outdoor rain (heavy rain still a little more present than light).
 - Four new infected, a share of the walkers in new worlds and hordes, each with its own answer: the crawler (low and slow, faint in the debris until you are close, grabs your legs, too low to shove: stamp on it), the screamer (keeps its distance and screams, calling every infected nearby: kill it first or from range), the bloater (bursts into a gas cloud that hurts, sickens and tires you: kill it from range or step back) and the riot infected (armour shrugs off light hits: shove it over and hit it while it is down, or use a heavy weapon). The first time you see each one, a message says how to deal with it; the target marker names them.
 - They borrow existing bodies with their own colours: pale and grey-haired screamers, sickly green bloaters, slate riot gear on the armoured. Saved games keep the infected they had; world layouts and loot are unchanged.

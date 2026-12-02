@@ -3844,6 +3844,10 @@ const Sim = (() => {
     if (near.kind === "crawler") {                         // too low to push away: it only lets go
       s.effects.push({x: near.x, y: near.y, text: "TOO LOW", color: "#c9d6ae", life: .65});
       hear(s, "effort", p);
+      if (p.grabbed > 0 && s.grab?.id === near.id) {       // it stays put, but loses its grip on your leg: stamp on it now
+        releaseGrab(s, false, "It is too low to push away, but it lets go of your leg. Stamp on it!");
+        near.exposed = s.elapsed + Data.grab.counter;
+      }
       return true;
     }
     if (near.kind === "armored") {                         // the shove topples it: open to any weapon while it is down

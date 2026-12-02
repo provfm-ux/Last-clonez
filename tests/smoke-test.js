@@ -2859,6 +2859,9 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   z = make("crawler"); ready(); Sim.shove(run);
   check("rastejante: baixo demais para empurrar e agarra mais vezes",
     z.stagger === 0 && Math.abs(z.x - (spot.x + .8)) < 1e-9 && Data.grab.chance.crawler > Data.grab.chance.walker && run.effects.some(e => e.text === "TOO LOW"));
+  z = make("crawler"); ready(); p.grabbed = Data.grab.hold; run.grab = {id: z.id, t: 0}; Sim.shove(run);
+  check("rastejante: empurrar quando te agarra solta a perna e abre contra-ataque (não fica preso até à mordida)",
+    !(p.grabbed > 0) && !run.grab && z.exposed > run.elapsed && z.stagger === 0);
 
   z = make("bloater"); z.hp = 1; ready(); Sim.attack(run, z);
   const hp = p.hp = 100; p.sick = 0;

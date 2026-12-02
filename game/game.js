@@ -1548,8 +1548,11 @@
       const status = attempt?.failed ? "That input reset the sequence. Try again." :
         (attempt?.step ?? 0) + " / " + entry.game.sequence.length + " inputs accepted";
       const controls = entry.game.buttons.map((label, choice) => button(esc(label), "ledgerplay-" + index + "-" + choice)).join("");
+      // The answer is in the record that unlocked this test: let the player reread it without losing their place.
+      const clues = (entry.needs ?? []).filter(id => Chronicle.has(ledger,id))
+        .map(id => button("Review clue" + (entry.needs.length > 1 ? ": " + esc(Chronicle.entries[id].title) : ""), "ledgerclue-" + index + "-" + id)).join("");
       show(o.name, read + '<p class="item-meta" role="status">' + esc(status) + '</p><div class="item-actions">' +
-        controls + back + '</div>', "object-" + index);
+        controls + '</div><div class="item-actions">' + clues + back + '</div>', "object-" + index);
       return;
     }
     const action = found ? (Sim.reachableObject(state,cache) ? button("Open parcel", "ledgerloot-" + index, false, "primary") : '') :
@@ -2424,6 +2427,12 @@
         updateHud();
         return;
       }
+      if (dialogView === "object-" + index && kind === "ledgerclue" && o?.action === "ledger-event" && Chronicle.has(state.ledger,second)) {
+        const clue = Chronicle.entries[second];
+        show(clue.title, ledgerEntryText(clue) + '<div class="item-actions">' + button("Back to " + esc(o.name), "ledgerback-" + index, false, "primary") + '</div>', "object-" + index);
+        return;
+      }
+      if (dialogView === "object-" + index && kind === "ledgerback" && o?.action === "ledger-event") { ledgerPanel(o); return; }
       if (dialogView === "object-" + index && (kind === "ledgertrigger" || kind === "ledgerplay") && o?.action === "ledger-event") {
         if (Sim.resolveScene(state,o,kind === "ledgerplay" ? Number(second) : undefined)) save();
         ledgerPanel(o);

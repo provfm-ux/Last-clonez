@@ -728,6 +728,23 @@ const scenarios = {
     await page.evaluate(() => { window.__freeze = 0; });
     return {pass: Boolean(sat) && Boolean(shroom) && chop === "axe", notes: "seated on " + sat + " from behind, mushroom patch, axe chop. Screenshots: " + shots.join(", ")};
   },
+  async "review-clue"(page) { // a Logbook test offers Review clue: it opens the record that unlocked it, and Back keeps the progress
+    await startCampaign(page);
+    const id = await page.evaluate(() => { const s = pt.s(), o = s.world.objects.find(o => o.record === "tilltest");
+      if (!o) return null; s.ledger.found.receipt = s.minutes; pt.calm(); pt.beside(o); return o.id; });
+    if (!id) return {pass: false, notes: "No till terminal in this Cold Vale"};
+    await use(page, id);
+    const index = await page.evaluate(id => pt.index(pt.s().world.objects.find(o => o.id === id)), id);
+    await page.click('[data-action="ledgerplay-' + index + '-0"]');
+    await page.click('[data-action="ledgerclue-' + index + '-receipt"]');
+    const clue = await page.evaluate(() => pt.dialog());
+    await page.click('[data-action="ledgerback-' + index + '"]');
+    const back = await page.evaluate(() => pt.dialog());
+    for (const choice of [1, 2]) await page.click('[data-action="ledgerplay-' + index + '-' + choice + '"]');
+    const solved = await page.evaluate(() => Chronicle.has(pt.s().ledger, "tilltest"));
+    return {pass: /06:12/.test(clue) && /R7/.test(clue) && /1 \/ 3 inputs accepted/.test(back) && solved,
+      notes: "clue shows the till roll: " + /R7/.test(clue) + ", back keeps 1/3: " + /1 \/ 3/.test(back) + ", solved after: " + solved};
+  },
   async "ironworks-terminal"(page) {
     await startCampaign(page);
     await page.evaluate(() => Sim.testJump(pt.s(), 6, {}, {anyMode: true}));

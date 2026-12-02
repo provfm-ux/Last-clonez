@@ -1,6 +1,8 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Logbook tests (till, cellar knock and the others) have a "Review clue" button that opens the record which unlocked them; "Back" returns to the test without losing the inputs already accepted.
+- Fix: in the death games your body could stay invisible for the whole run when its sprite sheet was still downloading; the darkened copy is now made only once the sheet has fully loaded.
 - Fix: the seated (and lying) survivor is drawn after the furniture, so a sofa or bed sorted in front no longer hides them; object labels hide while resting.
 - Mushroom patches look like mushrooms: pale stems and domed caps with a rim and spots (bitterfold yellow, pantrycap brown).
 - Axes, hatchets and the Foundry maul chop overhead: the axe starts above the head, comes forward at the shoulder and ends low (a longer 0.26 s swing).

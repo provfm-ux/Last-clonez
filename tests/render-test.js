@@ -16,6 +16,7 @@ let lastTranslate = null;
 const rotations = [];
 const smokeFrames = [], canopyPositions = [], rippleFrames = [], propSprites = [];
 let beamOpacity = 1;
+let sheetsLoading = false;                                                  // images report their size but are still downloading
 const mk = () => new Proxy({globalAlpha:1, savedAlpha:[]}, {
   get(t, k) { if (k in t) return t[k]; if (k === "canvas") return {width: 1280, height: 720}; if (k === "measureText") return () => ({width: 10});
     if (k === "createImageData") return (width,height) => ({data:new Uint8ClampedArray(width*height*4)});
@@ -58,7 +59,7 @@ const mk = () => new Proxy({globalAlpha:1, savedAlpha:[]}, {
 const mkCanvas = () => ({width: 0, height: 0, getContext: () => mk(), getBoundingClientRect: () => ({left: 0, top: 0, width: 1280, height: 720}), style: {}, clientWidth: 160});
 const worldCanvas = mkCanvas();
 const context = {console, Math: Object.assign(Object.create(Math), {random: (() => { let s = 3; return () => (s = s * 16807 % 2147483647) / 2147483647; })()}), Date, JSON, structuredClone, devicePixelRatio: 1,
-  Image: class { naturalWidth = 672; naturalHeight = 800; },
+  Image: class { naturalWidth = 672; naturalHeight = 800; get complete() { return !sheetsLoading; } },
   ResizeObserver: class { observe() {} }, document: {getElementById: id => id === "world" ? worldCanvas : id === "micro-zombie-atlas" ? {href:"micro-zombies.png"} : mkCanvas(), createElement: () => mkCanvas()}};
 context.globalThis = context.window = context; vm.createContext(context);
 let source = ""; for (const f of files) source += fs.readFileSync(path.join(dir, f + ".js"), "utf8").replace(/^"use strict";/, "") + `\n;globalThis.${pascal(f)}=${pascal(f)};\n`;
@@ -524,6 +525,7 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     context.fetch = () => sync({json: () => charIndex});
     context.Image = class {
       constructor() { this.naturalWidth = 672; this.naturalHeight = 800; }
+      get complete() { return !sheetsLoading; }
       set src(v) {
         this._s = v; charRequests.push(v);
         if (v.endsWith("_mask.png")) v = v.replace("_mask.png", ".png");   // a mask has the size of its atlas
@@ -534,6 +536,18 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       }
       get src() { return this._s; }
     };
+    {                                                                       // afterlife: a half-loaded sheet is never copied blank for the rest of the game
+      const dead = Sim.createControl("survival", "carer", "shelter");
+      View.prepare(dead.world);
+      const rot = context.Afterlife.start(dead, .1, .6, "rot");
+      const body = () => charDraws.filter(a => a[0]._s.includes("limping")).length;
+      View.renderAfterlife(context.Afterlife.start(dead, .1, .6, "brains"));   // character index ready, other sheets loaded
+      sheetsLoading = true; charDraws.length = 0; View.renderAfterlife(rot);
+      const whileLoading = body();
+      sheetsLoading = false; charDraws.length = 0; View.renderAfterlife(rot);
+      check("afterlife: o corpo espera que a folha de sprites acabe de carregar e depois aparece", whileLoading === 0 && body() > 0,
+        "a carregar " + whileLoading + ", depois " + body());
+    }
     const cs = Sim.createControl("survival", "carer", "shelter");
     const z = cs.world.enemies[0];
     Object.assign(z, {x: cs.player.x + 1, y: cs.player.y, kind: "brute", dormant: false, moving: false, flash: 0, windup: 0, swing: 0});

@@ -343,15 +343,16 @@ const scenarios = {
       const visible = e => e.checkVisibility ? e.checkVisibility({visibilityProperty: true}) : e.getBoundingClientRect().width > 0;
       const hero = document.getElementById("story-btn").parentElement; // the start panel only
       return {controls: [...hero.querySelectorAll("button, select, input, summary")].filter(visible).length,
-        focused: document.activeElement?.id, first: [...hero.querySelectorAll(".start-button")].filter(visible).map(b => b.textContent.trim()).join(" | ")};
+        focused: document.activeElement?.id, first: [...hero.querySelectorAll(".start-button")].filter(visible).map(b => b.textContent.trim()).join(" | "),
+        oneLead: getComputedStyle(document.getElementById("story-btn")).backgroundColor !== getComputedStyle(document.getElementById("recommended-btn")).backgroundColor};
     });
     await page.screenshot({path: require("path").join(out, "menu.png")});
     await page.evaluate(() => { window.confirm = () => true; });
     await page.click("#story-btn");
     await page.waitForFunction(() => window.__state?.mode === "play").catch(() => {});
     const mode = await page.evaluate(() => window.__state?.difficulty);
-    return {pass: r.controls <= 9 && r.focused === "story-btn" && /^Story campaign/.test(r.first) && mode === "campaign",
-      notes: r.controls + " controls visible on the title screen, focus on: " + r.focused + ", start buttons: " + r.first + ", Story campaign starts: " + mode};
+    return {pass: r.controls <= 9 && r.focused === "story-btn" && /^Story campaign/.test(r.first) && r.oneLead && mode === "campaign",
+      notes: r.controls + " controls visible on the title screen, focus on: " + r.focused + ", start buttons: " + r.first + ", Survival steps back: " + r.oneLead + ", Story campaign starts: " + mode};
   },
   async "new-run-with-save"(page) { // with a saved game, New game works without browser confirm() (embedded pages refuse it)
     await page.evaluate(helpers);

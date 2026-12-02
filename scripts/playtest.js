@@ -662,7 +662,7 @@ const scenarios = {
     await page.evaluate(() => document.querySelector("dialog[open]")?.close());
     await page.waitForTimeout(900);
     const hud = await page.evaluate(() => document.getElementById("guide-hint").textContent);
-    return {pass: /Radio component/.test(table) && /Fuel/.test(table) && Boolean(pin) && /Radio: still need/.test(hud), notes: "rows: " + table.slice(0, 160) + " | HUD: " + hud.slice(0, 120)};
+    return {pass: /2 Radio components/.test(table) && /Fuel/.test(table) && Boolean(pin) && /Radio: still need/.test(hud), notes: "rows: " + table.slice(0, 160) + " | HUD: " + hud.slice(0, 120)};
   },
   async "xray-outline"(page) { // QA: a wall in front of the player does not hide them
     await startCampaign(page);

@@ -8,6 +8,10 @@ After any change: `npm test`; if functions were added/moved: `npm run index`.
 2. Source: house loot lists in `game/homes.js` (`cupboard`, `wardrobe`), wild finds in `game/regions.js` (`wildFinds`),
    or a recipe in `Data.recipes`.
 3. Test: item exists and is obtainable; see the "armas novas"/"roupa" tests.
+4. Icon: add a recipe for the id in `tools/pixelforge/pixelforge/icons.py` (16 x 16 shapes or a char grid; shading and outline are
+   automatic), run `python3 -m pixelforge icons --sheet /tmp/icons.png` in `tools/pixelforge`, look at the sheet, then bump
+   `itemIconsVersion` in `game/game.js` and the same `?v=` of `items.png` in `game/style.css`. The smoke test fails until every item has one.
+   The slot colour comes from the item's `group` (`style.css` `.item-icon.group-*`).
 
 ## Add a crafting recipe
 `Data.recipes` entry `{id, name, out, qty, inputs:{item:n}, desc}` (optional station/skill). Test with a bag containing inputs.

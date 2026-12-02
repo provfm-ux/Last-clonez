@@ -45,7 +45,7 @@ Weapon hand: for the customisable characters (`recolor.IDS`) `sheets` also write
 
 Limits: one photo gives one view. `--dirs` makes S,SE,E,SW,W by squashing; N-facing needs a back view.
 Web images may be copyrighted: keep refs/*.json (source URL), do not commit refs/ or out/.
-Tests: `python3 tests/test_core.py && python3 tests/test_pipeline.py && python3 tests/test_voxel.py && python3 tests/test_organic.py && python3 tests/test_readable.py && python3 tests/test_anim.py && python3 tests/test_looks.py` (healthy = `Tudo OK` x7).
+Tests: `python3 tests/test_core.py && python3 tests/test_pipeline.py && python3 tests/test_voxel.py && python3 tests/test_organic.py && python3 tests/test_readable.py && python3 tests/test_anim.py && python3 tests/test_looks.py && python3 tests/test_icons.py` (healthy = `Tudo OK` x8).
 
 Reaching poses (infected and bosses): `python3 -m pixelforge reach -o ../../game/assets/characters` writes `<id>_reach_game.png`
 and `<id>_reach_mini.png` (one row of 8 cells, cell padded so outstretched arms fit) and adds `reach` to each entry in
@@ -77,3 +77,10 @@ blue bottom, magenta blood, grey kept) on both tiers after any change, then run 
 from its spawn phase (`view.js` `infectedLook`; per-sprite choices and uniforms in `lookOwn`, job looks in `lookJobs`, special kinds in
 `lookKinds`) and recolours each atlas once per look.
 Run `looks` again after `readable` or any `sheets` run (they rewrite the palettes).
+
+Item icons: `python3 -m pixelforge icons --sheet /tmp/icons.png` draws one 16 x 16 icon per item of `game/data.js` (ids read with node, in
+`Data.items` order) from the recipes in `pixelforge/icons.py`, and writes `game/assets/icons/items.png` (12 per row) + `items.json`.
+A recipe registers materials (`i.m(colour)`) and fills them with shapes (`rect`, `ell`, `poly`, `line`, `grid`); `px` adds detail pixels.
+Every icon gets the same finish: each material lit on its top-left edge and shaded on its bottom-right edge (pass `flat=True` to skip),
+stray single pixels dropped, and the dark outline of art style B. Weapons reuse the held-weapon art of `view.js` (`WEAPON_ART`), drawn
+diagonally. A missing recipe stops the build. After a change: bump `itemIconsVersion` (game.js) and `items.png?v=` (style.css).

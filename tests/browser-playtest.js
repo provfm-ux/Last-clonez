@@ -31,6 +31,11 @@ async function playtest(browser, device) {
     if (mobile) await byId("touch-use").tap();
     else await page.keyboard.press("f");
     await byId("guide-hint").getByText("Open Inventory and equip the bat.", {exact:true}).waitFor();
+    await byId("pack-btn").click();                                   // item icons: pixel art from assets/icons on a group slot
+    const slot = page.locator(".item-icon").first();
+    await slot.waitFor();
+    assert.match(await slot.evaluate(element => getComputedStyle(element).backgroundImage), /assets\/icons\/items\.png/);
+    await byId("close-dialog").click();
 
     if (mobile) await byId("pause-btn").tap();
     else await page.keyboard.press("Escape");

@@ -3385,6 +3385,7 @@ const View = (() => {
     stack.sort((a,b)=>a.depth-b.depth);
     const reachable = state.mode === "play" ? Sim.attackTarget(state) : null;
     const combatFocus = reachable || state.target;
+    const lateMarkers = [];                                 // combat labels go on top of everything, roofs included
     for(const entry of stack) {
       if(entry.kind==="wall")wall(entry.obj,player,menu);
       else if(entry.kind==="prop") {
@@ -3407,11 +3408,11 @@ const View = (() => {
           const firearm = Sim.weaponData(state).firearm;
           const label = entity !== reachable ? "Closing in" : Sim.weaponProblem(state) ||
             (player.cooldown > 0 ? "Recovering" : firearm ? Math.round(Sim.aimChance(state, entity) * 100) + "% hit chance" : "In range");
-          marker(entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" :
-            (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label);
+          lateMarkers.push([entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" :
+            (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label]);
         }
         if (entry.kind === "player" && state.grab && player.grabbed > 0) {   // the grab: how long before it bites
-          marker(player.x, player.y, 88, "Break free! " + Math.max(0, Data.grab.biteAt - state.grab.t).toFixed(1) + " s", "#e3a289");
+          lateMarkers.push([player.x, player.y, 88, "Break free! " + Math.max(0, Data.grab.biteAt - state.grab.t).toFixed(1) + " s", "#e3a289"]);
         }
       }
     }
@@ -3429,6 +3430,7 @@ const View = (() => {
       microActor(player, true, state, true, px, py, 1, clock);
       ctx.restore();
     }
+    for (const m of lateMarkers) marker(...m);
     if(!menu) {
       const track = Sim.nearbyTrack(state);
       if (track) marker(track.x,track.y,4,"Tracks","#c4ad87");

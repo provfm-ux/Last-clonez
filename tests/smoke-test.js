@@ -2249,6 +2249,21 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   }
 }
 
+{ // ícones dos itens (pixelforge icons): um ícone de 16 px por item no atlas; o CSS e o JS pedem a mesma versão
+  const idir = path.join(dir, "assets/icons"), file = path.join(idir, "items.json");
+  if (fs.existsSync(file)) {
+    const idx = JSON.parse(fs.readFileSync(file, "utf8")), png = fs.readFileSync(path.join(idir, "items.png"));
+    const w = png.readUInt32BE(16), h = png.readUInt32BE(20), ids = Object.keys(Data.items), cells = Object.values(idx.icons);
+    const version = /itemIconsVersion = "([^"]+)"/.exec(fs.readFileSync(path.join(dir, "game.js"), "utf8"))?.[1];
+    const css = fs.readFileSync(path.join(dir, "style.css"), "utf8");
+    const missing = ids.filter(id => !Number.isInteger(idx.icons[id]));
+    check("itens: cada item tem o seu ícone de 16 px no atlas; o CSS e o JS pedem a mesma versão do atlas",
+      idx.cell === 16 && !missing.length && new Set(cells).size === cells.length && w === idx.cols * 16 &&
+      h === (Math.floor(Math.max(...cells) / idx.cols) + 1) * 16 && Boolean(version) && css.includes("items.png?v=" + version),
+      missing.length ? "sem ícone: " + missing.join(",") + " (python3 -m pixelforge icons)" : w + "x" + h + " v=" + version);
+  }
+}
+
 { // cindergrotto.battery: a placa na sala de levantamento só se lê com lanterna; a pista só conta ao sair para Pine Ridge
   const g = Sim.create(11, "campaign", "carer", 2, undefined, ctxRegions.cavern);
   Sim.testJump(g, 12, {}, {anyMode: true});

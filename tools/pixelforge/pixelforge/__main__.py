@@ -65,6 +65,10 @@ def main(argv=None):
     rd = sub.add_parser("readable", help="outline + contrast on the finished atlases (sheets -> reach -> poses -> anim -> readable -> looks)")
     rd.add_argument("-o", "--out", default="out/chars")
     rd.add_argument("--only", nargs="*")
+    ic = sub.add_parser("icons", help="16 x 16 item icons for every item of game/data.js (recipes in pixelforge/icons.py)")
+    ic.add_argument("-o", "--out", default=os.path.join(os.path.dirname(__file__), "..", "..", "..", "game", "assets", "icons"))
+    ic.add_argument("--data", default=os.path.join(os.path.dirname(__file__), "..", "..", "..", "game", "data.js"))
+    ic.add_argument("--sheet", help="also write a check sheet (every icon at 4x) to this PNG")
     lk = sub.add_parser("looks", help="zombie looks: palette colour -> skin / hair / top / bottom / blood tables (run after readable)")
     lk.add_argument("-o", "--out", default="out/chars")
     lk.add_argument("--only", nargs="*")
@@ -83,6 +87,12 @@ def main(argv=None):
     if a.cmd == "anim":
         from .anim import build as build_anim
         build_anim(a.out, a.only)
+        return
+    if a.cmd == "icons":
+        from .icons import build as build_icons, sheet as icons_sheet
+        build_icons(a.out, a.data)
+        if a.sheet:
+            print(icons_sheet(a.out, a.sheet))
         return
     if a.cmd == "looks":
         from .looks import build as build_looks, sheet as looks_sheet

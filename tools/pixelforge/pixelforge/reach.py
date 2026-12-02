@@ -172,6 +172,8 @@ def build(out_dir, only=None):
         if ch.get("category") not in ("infected", "boss") or ch["id"] in SKIP or (only and ch["id"] not in only):
             continue
         g = ch["tiers"]["game"]
+        if g.get("outline"):
+            raise SystemExit(ch["id"] + ": the game atlas already has its outline (readable). Re-run sheets first, then reach, then readable.")
         atlas = np.array(Image.open(os.path.join(out_dir, g["file"])).convert("RGBA"))
         cw, chh = g["cell"]
         pad = int(.32 * chh)

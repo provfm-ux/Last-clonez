@@ -944,6 +944,33 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     ["move","pickup","equip","fight","heal","death"].every(id => Number.isFinite(saved.playtest[id])) &&
     !Sim.createRecommended(seed).playtest && !standard.playtest, JSON.stringify(saved.playtest));
 }
+{ // story opening: take the bat, equip it, one lone walker comes in, close the door, then the torn pages
+  const s = Sim.createControl("campaign", "carer", "shelter", undefined, {seed:4242}), p = s.player;
+  s.difficultyOptions = Sim.difficultyOptions(s, {});
+  check("abertura: começa no primeiro passo com objetivo e dica próprios",
+    Sim.startOpening(s) && s.opening.step === 0 && Sim.pinnedGoal(s) === Data.opening.goal && Sim.openingHint(s) === Data.opening.hints[0]);
+  const bat = s.world.objects.find(o => o.kind === "drop" && o.loot?.some(item => item.id === "bat"));
+  Sim.collect(s, bat, bat.loot.findIndex(item => item.id === "bat")); Sim.tick(s, .033);
+  const afterTake = s.opening.step;
+  Sim.use(s, p.bag.findIndex(item => item.id === "bat")); Sim.tick(s, .033);
+  const walker = s.world.enemies.find(z => z.tutorial);
+  check("abertura: recolher e equipar o taco traz um único walker de fora do abrigo, que não agarra",
+    afterTake === 1 && s.opening.step === 2 && Boolean(walker) && walker.hp === Data.opening.walkerHp &&
+    World.tileAt(s.world, walker.x, walker.y)?.building !== s.world.base.id && walker.alert > 0);
+  const others = s.world.enemies.filter(z => !z.tutorial && z.hp > 0);
+  p.hp = 100; for (let i = 0; i < 300; i++) { Sim.tick(s, .1); p.hp = 100; }
+  check("abertura: durante a luta a porta aberta não atrai outros infetados",
+    others.every(z => !(Sim.distance(z, p) < 4)), others.filter(z => Sim.distance(z, p) < 4).length + " perto");
+  const reloaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("abertura: o passo grava e carrega", reloaded.opening?.step === s.opening?.step);
+  walker.hp = 0; Sim.tick(s, .033);
+  const door = s.world.objects.find(o => o.action === "door" && o.kind === "door" && o.building === s.world.base.id);
+  const beforeClose = s.opening?.step;
+  door.open = false; Sim.tick(s, .033);
+  check("abertura: depois do walker, fechar a porta acaba a abertura e volta às páginas rasgadas",
+    beforeClose === 3 && s.opening === null && s.flags.openingDone && Sim.openingHint(s) === "" && Sim.pinnedGoal(s) !== Data.opening.goal,
+    beforeClose + " " + Sim.pinnedGoal(s));
+}
 
 {
   const make = () => Sim.createControl("survival", "carer", "shelter", undefined, {seed:1014});

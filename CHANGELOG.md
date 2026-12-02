@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Story opening: the first Story campaign (beginner hints on) starts with a short guided fight. Take the bat, equip it, and one lone walker comes in through the shelter door (it cannot grab); kill it and close the door, then the torn pages begin. No other infected are drawn by the open door meanwhile, and the first-night protection applies. Each step has its own hint with the touch button and the key; it runs once per browser.
 - Phones held sideways: the world now fills the whole screen. The title bar, frame and bottom panel are gone; status, goal, menu buttons, vitals and quick buttons float on the world in small translucent pieces between the stick and the action buttons (the playable view goes from under half the screen to all of it).
 - Combat feel: a landed blow now knocks the infected back a little (not bosses), freezes the action for a few hundredths of a second (longer for heavy weapons and kills), shakes the screen and throws a spray of dark specks away from the hit. Taking a hit shakes the screen too.
 - Phones vibrate briefly on hits, kills and when you get hurt. Turn it off in Pause → Atmosphere → Vibrate on hits.

@@ -602,7 +602,7 @@ const Sim = (() => {
   const firstNightEnd = 1440 + 390;
   const assist = (s, id) => s.difficultyOptions?.assists[id] === true;
   const pressure = s => Data.pressureLevels[s.difficultyOptions?.pressure] ?? 1;
-  const firstNight = s => s.guideStep !== undefined && !s.firstSleep && s.minutes < firstNightEnd;
+  const firstNight = s => (Boolean(s.opening) || s.guideStep !== undefined && !s.firstSleep) && s.minutes < firstNightEnd;
   const regionalDamage = (s, region) => s.difficultyOptions && Object.hasOwn(Expedition.districts, region) ? 1.15 : 1;
   const infectedDamage = (s, region = s.world.region) => s.rules.damage / 100 * pressure(s) * regionalDamage(s, region) *
     (s.difficultyOptions && firstNight(s) && region === Regions.home ? .6 : 1);
@@ -775,6 +775,48 @@ const Sim = (() => {
   }
 
   // The campaign tip: always one concrete next step for the current objective, so the player never feels lost. Pure text from state.
+  // Story opening: see Data.opening. Started by the main-menu Story campaign for a first-time player; null when off or done.
+  function startOpening(s) {
+    if (!isCampaign(s) || s.world.region !== Regions.home || !s.world.base) return false;
+    s.opening = {step:armed(s) ? 2 : s.player.bag.some(i => i.id === "bat") ? 1 : 0};
+    if (s.opening.step === 2) openingWalker(s);
+    return true;
+  }
+
+  const armed = s => Boolean(Data.items[s.player.weapon]?.damage);
+
+  function openingHint(s) {
+    return s.opening && s.mode === "play" ? Data.opening.hints[s.opening.step] : "";
+  }
+
+  function baseDoor(s) {
+    return s.world.base && s.world.objects.find(o => o.action === "door" && o.kind === "door" && o.building === s.world.base.id);
+  }
+
+  function openingWalker(s) {
+    const door = baseDoor(s) ?? s.world.base.door, base = s.world.base.id;
+    const spot = freeSpot(s, door.x, door.y, 5, .18, t => t && t.building !== base, 1.5);
+    if (!spot) { s.opening.step = 3; return; }
+    const z = World.infected(s.world, "opening-walker", spot.x, spot.y, "walkers", Level.seeded(11));
+    Object.assign(z, {kind:"walker", stats:Data.infected.walker, hp:Data.opening.walkerHp, dormant:false, tutorial:true,
+      alert:12, chaseX:s.player.x, chaseY:s.player.y, replan:0, cooldown:1});
+    delete z.origin;
+    s.world.enemies.push(z);
+    notify(s, Data.opening.spawnNote, true);
+  }
+
+  function advanceOpening(s) {
+    const o = s.opening;
+    if (!o) return;
+    if (o.step === 0 && s.player.bag.some(i => i.id === "bat")) o.step = 1;
+    if (o.step === 1 && armed(s)) { o.step = 2; openingWalker(s); }
+    if (o.step === 2 && !s.world.enemies.some(z => z.tutorial && z.hp > 0)) o.step = 3;
+    if (o.step === 3 && !baseDoor(s)?.open) {
+      s.opening = null; s.flags.openingDone = true;
+      notify(s, Data.opening.done);
+    }
+  }
+
   function campaignTip(s) {
     if (!isCampaign(s) || s.mode === "dead") return "";
     const T = Data.campaignTips, c = s.campaign, region = s.world.region, day = runDay(s.minutes), hour = Math.floor(s.minutes % 1440 / 60);
@@ -821,6 +863,7 @@ const Sim = (() => {
   }
 
   function pinnedGoal(s) {
+    if (s.opening) return Data.opening.goal;
     if (isCampaign(s)) {
       const goal = campaignGoal(s);
       return goal ? goal.text + (goal.opens ? " · opens on day " + goal.opens : "") : "More of the campaign is on its way.";
@@ -3823,7 +3866,7 @@ const Sim = (() => {
 
   function tryGrab(s, z) {
     const p = s.player, G = Data.grab;
-    if (p.grabbed > 0 || p.grabCool > 0 || p.vehicle || z.stats.boss || s.world.rng() >= (G.chance[z.kind] ?? G.chance.walker)) return false;
+    if (p.grabbed > 0 || p.grabCool > 0 || p.vehicle || z.stats.boss || z.tutorial || s.world.rng() >= (G.chance[z.kind] ?? G.chance.walker)) return false;
     p.grabbed = assistHold(s) ? G.assistHold : G.hold;
     s.grab = {id: z.id, t: 0};
     p.resting = false; p.path = [];
@@ -4378,6 +4421,7 @@ const Sim = (() => {
     drainLight(s, minutes);
     healFracture(s, minutes);
     updateDoorLure(s, dt);
+    advanceOpening(s);
     updateFungalAlert(s);
     updateEnemies(s, dt);
     if (!s.flags.packWarned && s.mode === "play") {          // once per game: the first time a group comes for you
@@ -4432,7 +4476,7 @@ const Sim = (() => {
   // when the survivor is inside a house with an open door, infected nearby notice and come.
   function updateDoorLure(s, dt) {
     s.lureCheck = (s.lureCheck ?? 0) - dt;
-    if (s.lureCheck > 0) return;
+    if (s.lureCheck > 0 || s.opening) return;            // the story opening brings one walker of its own
     s.lureCheck = 1.5;
     const world = s.world, p = s.player, here = World.tileAt(world, p.x, p.y)?.building;
     const doors = world.objects.filter(o => o.action === "door" && o.kind === "door" && o.open && o.building);
@@ -4616,7 +4660,7 @@ const Sim = (() => {
       elapsed: s.elapsed, minutes: s.minutes, mode: s.mode, quiet: s.quiet, kills: s.kills, serial: s.serial, controlStart: s.controlStart,
       daily:s.daily?.day === runDay(s.minutes) ? {...s.daily} : undefined,
       dailyHistory:s.dailyHistory.map(entry=>({...entry})),
-      guideStep:s.guideStep, firstSleep:s.firstSleep, pinStory:s.pinStory, playtest:s.playtest,
+      guideStep:s.guideStep, opening:s.opening ? {...s.opening} : null, firstSleep:s.firstSleep, pinStory:s.pinStory, playtest:s.playtest,
       fungalAlert:s.fungalAlert ? {...s.fungalAlert} : null, nextFungalAlert:s.nextFungalAlert,
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
@@ -4938,6 +4982,11 @@ const Sim = (() => {
       if (!Number.isInteger(data.guideStep) || data.guideStep < 0 || data.guideStep > 6) throw new Error("Invalid beginner guide step.");
       s.guideStep = data.guideStep;
     }
+    if (data.opening !== undefined && data.opening !== null) {
+      if (!s.campaign || !Number.isInteger(data.opening.step) || data.opening.step < 0 || data.opening.step >= Data.opening.hints.length)
+        throw new Error("Invalid story opening state.");
+      s.opening = {step:data.opening.step};
+    }
     if (data.firstSleep !== undefined) {
       if (s.guideStep === undefined || typeof data.firstSleep !== "boolean") throw new Error("Invalid first sleep state.");
       s.firstSleep = data.firstSleep;
@@ -4987,7 +5036,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

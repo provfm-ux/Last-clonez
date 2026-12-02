@@ -1816,6 +1816,7 @@ const View = (() => {
   const charVectors = [[0, -1], [.7, -.7], [1, 0], [.7, .7], [0, 1], [-.7, .7], [-1, 0], [-.7, -.7]];
   const charImages = new Map(), charEntries = new Map();
   let charHand = null;                               // screen position of the weapon hand of the sprite drawn last (player only)
+  let charAnim = null;                               // baked player animation of the sprite drawn last ("strike", "run"...), or null
   let charTier = "mini", charState = 0;              // 0 not started, 1 loading, 2 ready, -1 unavailable
   try {
     const wanted = /[?&]chars=(off|mini|game|hd)\b/.exec(location.search)?.[1];
@@ -1867,6 +1868,184 @@ const View = (() => {
     } catch {}
     recoloured.set(key, out);
     return out;
+  }
+
+  // Zombie looks (tools/pixelforge looks): no two infected look alike. Each one picks clothes, skin, hair and blood from its
+  // spawn phase (same infected, same look, also as a corpse). index.json gives every palette colour of the sprite a region,
+  // per body zone [head, torso, legs, feet] cut by lines in pixels above the feet, so walk and reach frames follow. Each atlas
+  // is recoloured once per look (target colour x the pixel's brightness relative to the region's mean: shading survives).
+  // A few new sheets per frame and a capped cache; until a sheet is made, the sprite shows its own colours.
+  const lookRegions = [null, "skin", "hair", "top", "bottom", "blood"];   // region numbers 1-5 of index.json looks
+  const lookColours = {                                     // [colour, weight]; null keeps the colour as drawn
+    skin: [["#7f9c6b", 4], ["#8e958d", 3], ["#b3b5a1", 2], ["#8f7e96", 2], [null, 2]],   // greenish, grey, pale, purplish
+    hair: [["#2a2523", 3], ["#45322a", 3], ["#6a4a34", 2], ["#7c3f2a", 1], ["#a38a5b", 1], ["#86837d", 2], ["#bdb8ad", 1], [null, 2]],
+    top: [["#34425c", 2], ["#4a6684", 2], ["#6b2f35", 2], ["#8a3b33", 1], ["#3d5a3e", 2], ["#676a3d", 2], ["#9b7f38", 1], ["#6d4f37", 2],
+      ["#8b7f60", 1], ["#707270", 2], ["#3a3c41", 2], ["#5a3f5c", 1], ["#3c6a68", 1], ["#b2aa92", 1], ["#975a2e", 1], [null, 3]],
+    bottom: [["#3e5274", 4], ["#2c3a54", 3], ["#2b2b2f", 2], ["#5d5f62", 2], ["#847657", 2], ["#5c4836", 1], ["#545a3a", 1], [null, 3]],
+    blood: [["#4b2a22", 3], [null, 4], ["#8e171b+", 3]]     // dried, as drawn, fresh ("+": the stain colours turn to blood too)
+  };
+  const lookOwn = {                                         // per sprite: other choices, or null = always as drawn (uniforms)
+    elderly_female: {hair: [["#86837d", 3], ["#a19d95", 3], ["#c4c0b6", 2], [null, 2]],
+      top: [["#9b7f38", 2], ["#6b2f35", 2], ["#5a3f5c", 2], ["#676a3d", 1], ["#b2aa92", 1], ["#4a6684", 1], [null, 3]],
+      bottom: [["#5d5f62", 2], ["#3a3c41", 2], ["#34425c", 1], ["#5c4836", 1], ["#545a3a", 1], [null, 3]]},
+    obese_female: {top: null, hair: null, bottom: [["#5a3f5c", 2], ["#3d5a3e", 1], ["#6b2f35", 2], ["#34425c", 2], ["#707270", 1], ["#9b7f38", 1], [null, 3]]},
+    hiker: {top: [["#3d5a3e", 3], ["#8a3b33", 2], ["#975a2e", 1], ["#34425c", 2], ["#3c6a68", 2], ["#9b7f38", 1], [null, 3]]},
+    police: {top: null, bottom: null}, paramedic: {top: null, bottom: null}, construction: {top: null, bottom: null},
+    obese_male: {bottom: null}
+  };
+  const lookKinds = {                                       // special infected (by kind): their own scheme on the sprite they borrow
+    screamer: {skin: [["#cfcab9", 1]], hair: [["#e6e2d8", 2], ["#bdb8ad", 1]], top: [["#b2aa92", 1], ["#8b7f60", 1], ["#707270", 1]],
+      bottom: [["#5d5f62", 1], ["#3a3c41", 1]], blood: [["#8e171b+", 1]]},                     // pale, white hair, fresh blood
+    bloater: {skin: [["#9aae4f", 2], ["#a9b45c", 1], ["#86a04a", 1]], top: [["#676a3d", 1], ["#8b7f60", 1], ["#545a3a", 1]],
+      bottom: [["#3a3c41", 1], ["#545a3a", 1]], blood: [["#4b2a22", 1], ["#8e171b+", 1]]},     // sickly yellow-green, stained
+    armored: {top: [["#4b5563", 1]], bottom: [["#2f343c", 1]]}                                // riot gear: slate steel over the uniform
+  };
+  // Infected types by recolour: a job you tell at a glance, on the sprites that fit it. About a quarter of the infected of the listed
+  // outfits wear one (picked from the spawn phase); an outfit with the job's name always does.
+  const lookJobs = {
+    prisoner: {from: ["plain", "watch"], sprites: ["walker", "limping", "missing_left_arm", "missing_right_forearm"],
+      top: [["#bd5f2a", 1]], bottom: [["#b35a29", 1]]},                                         // orange jumpsuit
+    soldier: {from: ["plain", "watch", "hiker"], sprites: ["walker", "hiker", "missing_right_forearm", "limping"],
+      top: [["#566139", 1]], bottom: [["#4c5434", 1]], hair: [["#2a2523", 2], ["#45322a", 1]]},  // olive drab
+    doctor: {from: ["plain", "medic"], sprites: ["walker", "paramedic", "elderly_female", "limping"],
+      top: [["#d0d1c9", 1]], bottom: [["#4f7f7a", 2], ["#3e5274", 1], [null, 1]]},             // white coat over scrubs
+    firefighter: {from: ["plain", "watch"], sprites: ["walker", "limping", "missing_left_arm", "missing_right_forearm"],
+      top: [["#a8873a", 1]], bottom: [["#9a7c36", 1]]},                                         // turnout gear
+    cook: {from: ["plain", "watch"], sprites: ["walker", "missing_left_arm", "missing_right_forearm", "limping"],
+      top: [["#dad7cc", 1]], hair: [["#e2dfd6", 1]], bottom: [["#3a3c41", 1]]}                  // whites and a cap
+  };
+  const lookJobShare = .25;
+  const lookTables = new Map(), lookBases = new Map(), lookSheets = new Map(), lookPicks = new Map();
+  let lookBudget = 0, lookFrame = 0;
+  const lookLimit = () => charTier === "mini" ? 64 : 24;   // recoloured sheets kept (a mini walk sheet is ~0.3 MB)
+  const lookLum = c => .299 * c[0] + .587 * c[1] + .114 * c[2];
+
+  function lookTable(entry) {                               // index.json looks of this tier -> colour map, zone lines, region means
+    if (lookTables.has(entry.id)) return lookTables.get(entry.id);
+    const looks = entry.looks?.[charTier];
+    let table = null;
+    if (looks) {
+      const colours = new Map(), refLum = lookRegions.map(name => name && looks.refs[name] ? Math.max(1, lookLum(looks.refs[name])) : 0);
+      const present = new Set();
+      for (const [hex, region] of Object.entries(looks.colors)) {
+        colours.set(parseInt(hex, 16), region);
+        for (const r of String(region)) if (+r && refLum[+r]) present.add(+r);
+      }
+      table = {colours, lines: looks.lines, refLum, present, stains: new Set((looks.stains ?? []).map(hex => parseInt(hex, 16)))};
+    }
+    lookTables.set(entry.id, table);
+    return table;
+  }
+
+  function lookRandom(phase, salt) {                        // 0..1, stable per infected and per choice
+    let h = Math.imul(((phase * 1e6) | 0) ^ Math.imul(salt, 0x9e3779b1), 0x85ebca6b);
+    h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+
+  function lookJob(id, outfit = "plain", phase = 0) {      // the job look of this infected (prisoner, soldier...), or null
+    if (lookJobs[outfit]) return outfit;
+    if (lookRandom(phase, 11) >= lookJobShare) return null;
+    const fits = Object.keys(lookJobs).filter(job => lookJobs[job].from.includes(outfit) && lookJobs[job].sprites.includes(id));
+    return fits.length ? fits[Math.floor(lookRandom(phase, 12) * fits.length)] : null;
+  }
+
+  function infectedLook(id, kind, outfit, phase, table) {
+    const key = id + ":" + kind + ":" + outfit + ":" + phase;
+    let look = lookPicks.get(key);
+    if (look) return look;
+    const job = lookKinds[kind] ? null : lookJob(id, outfit, phase);   // special infected keep their own scheme
+    const own = lookOwn[id] ?? {}, special = lookKinds[kind] ?? lookJobs[job] ?? {}, colours = [null], names = [];
+    let bloody = false;
+    for (let r = 1; r < lookRegions.length; r++) {
+      const name = lookRegions[r], list = name in special ? special[name] : name in own ? own[name] : lookColours[name];
+      let pick = null;
+      if (list && (table.present.has(r) || r === 5 && table.stains.size)) {
+        let total = 0;
+        for (const [, w] of list) total += w;
+        let t = lookRandom(phase, r) * total;
+        pick = list.find(([, w]) => (t -= w) < 0)?.[0] ?? null;
+      }
+      if (pick?.endsWith("+")) { bloody = true; pick = pick.slice(0, -1); }
+      else if (r === 5 && !table.present.has(5)) pick = null;   // no blood drawn on this sprite: only the stains can show it
+      colours.push(pick ? hexRgb(pick) : null);
+      names.push(pick ? pick + (bloody && r === 5 ? "+" : "") : "-");
+    }
+    look = {colours, bloody, job, key: names.join("")};
+    if (lookPicks.size > 1024) lookPicks.clear();
+    lookPicks.set(key, look);
+    return look;
+  }
+
+  // Once per atlas: its pixels, and the region (+8: a stain colour) and brightness (x64, relative to the region's mean)
+  // of every pixel.
+  function lookBase(img, src, table) {
+    let base = null;
+    try {
+      const w = img.naturalWidth, h = img.naturalHeight, canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      const c = canvas.getContext("2d");
+      c.drawImage(img, 0, 0);
+      const data = c.getImageData(0, 0, w, h).data, region = new Uint8Array(w * h), bright = new Uint8Array(w * h);
+      const ch = src.cell[1], feet = src.anchor[1], [neck, hip, ankle] = table.lines;
+      for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+        if (!data[i + 3]) continue;
+        const rgb = data[i] << 16 | data[i + 1] << 8 | data[i + 2];
+        let r = table.colours.get(rgb);
+        if (typeof r === "string") {                     // one region per zone: "2044" = hair on the head, legs and feet trousers
+          const up = feet - Math.floor(p / w) % ch;
+          r = +r[up >= neck ? 0 : up >= hip ? 1 : up >= ankle ? 2 : 3];
+        }
+        if (!r || !table.refLum[r]) continue;
+        region[p] = r | ((r === 3 || r === 4) && table.stains.has(rgb) ? 8 : 0);
+        bright[p] = Math.min(255, Math.round(64 * lookLum([data[i], data[i + 1], data[i + 2]]) / table.refLum[r]));
+      }
+      base = {w, h, data, region, bright};
+    } catch {}
+    return base;
+  }
+
+  function paintLook(base, look) {
+    const {w, h, data, region, bright} = base, colours = look.colours;
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const c = canvas.getContext("2d"), out = c.createImageData(w, h), d = out.data;
+    d.set(data);
+    const paint = (p, t) => {
+      const k = bright[p] / 64, i = p * 4;
+      d[i] = t[0] * k; d[i + 1] = t[1] * k; d[i + 2] = t[2] * k;
+    };
+    const splash = look.bloody ? colours[5] : null;         // a bloody look: the stain colours of the clothes turn to blood
+    for (let p = 0; p < w * h; p++) {
+      const r = region[p], t = r & 8 && splash ? splash : colours[r & 7];
+      if (t) paint(p, t);
+    }
+    c.putImageData(out, 0, 0);
+    return canvas;
+  }
+
+  // The atlas to draw for this infected: its own look, or the plain atlas while that is not ready (or for the bosses).
+  function infectedSheet(img, src, entry, a) {
+    const table = lookTable(entry);
+    if (!table) return img;
+    const look = infectedLook(entry.id, a.kind, a.outfit, Number.isFinite(a.phase) ? a.phase : 0, table);
+    const key = src.file + "|" + look.key, hit = lookSheets.get(key);
+    if (hit) { hit.used = lookFrame; return hit.canvas; }
+    if (lookBudget <= 0) return img;
+    let base = lookBases.get(src.file);
+    if (base === undefined) { lookBudget--; base = lookBase(img, src, table); lookBases.set(src.file, base); }
+    if (!base || lookBudget <= 0) return img;
+    if (lookSheets.size >= lookLimit()) {                   // full: drop the sheet unused for longest, if not used lately
+      let old = null;
+      for (const [k, v] of lookSheets) if (lookFrame - v.used > 90 && (!old || v.used < lookSheets.get(old).used)) old = k;
+      if (!old) return img;
+      lookSheets.delete(old);
+    }
+    lookBudget--;
+    const canvas = paintLook(base, look);
+    canvas.look = key;                                      // "<atlas file>|<skin hair top bottom blood>": for tests and debugging
+    lookSheets.set(key, {canvas, used: lookFrame});
+    return canvas;
   }
 
   function characterFor(a, isPlayer) {
@@ -1973,19 +2152,24 @@ const View = (() => {
     return charState === 2;
   }
 
-  function drawCharacter(a, isPlayer, x, y, scale, direction, stride, clock, reachSide = 0) {
-    charHand = null;
+  // anim (player only): [name, frame] of a baked animation (tools/pixelforge anim): "strike" 0 guard 1 raised 2 swing 3 follow-through,
+  // "hurt" 0 snap back 1 recover, "run" / "sneak" cycles (frame left out: follows the stride). Falls back to walk / idle until loaded.
+  function drawCharacter(a, isPlayer, x, y, scale, direction, stride, clock, reachSide = 0, anim = null) {
+    charHand = null; charAnim = null;
     if (!charactersReady()) return false;
     const entry = charEntries.get(characterFor(a, isPlayer)), t = entry?.tiers[charTier];
     if (!t) return false;
     // Reaching (infected winding up, swinging or holding the player): arms out. Straight on (S, N) the diagonal towards the victim.
     const reachSrc = reachSide && entry.reach?.[charTier], reachImg = reachSrc && charImage(reachSrc.file);
     const reaching = Boolean(reachImg && reachImg.naturalWidth === reachSrc.cell[0] * 8 && reachImg.naturalHeight === reachSrc.cell[1]);
-    const walk = a.moving && !reaching ? entry.walk?.[charTier] : null;   // baked walk cycle: rows = 8 frames, columns = 8 directions
+    const named = !reaching && anim && entry[anim[0]]?.[charTier], namedImg = named && charImage(named.file);
+    const posed = Boolean(namedImg && namedImg.naturalWidth === named.cell[0] * 8 && namedImg.naturalHeight === named.cell[1] * named.frames);
+    const walk = a.moving && !reaching && !posed ? entry.walk?.[charTier] : null;   // baked walk cycle: rows = 8 frames, columns = 8 directions
     const walkImg = walk && charImage(walk.file);
     const baked = Boolean(walkImg && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
-    const src = reaching ? reachSrc : baked ? walk : t, img = reaching ? reachImg : baked ? walkImg : charImage(t.file);
-    if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (baked ? walk.frames : 1)) return false;   // not decoded yet
+    const src = reaching ? reachSrc : posed ? named : baked ? walk : t;
+    const img = reaching ? reachImg : posed ? namedImg : baked ? walkImg : charImage(t.file);
+    if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (posed ? named.frames : baked ? walk.frames : 1)) return false;   // not decoded yet
     let index = direction & 4 ? (direction & 2 ? 0 : 4) : direction & 8 ? (direction & 1 ? 6 : 2) :
       direction & 2 ? (direction & 1 ? 7 : 1) : (direction & 1 ? 5 : 3);
     if (reaching && index === 4) index = reachSide > 0 ? 3 : 5;
@@ -1993,7 +2177,7 @@ const View = (() => {
     const kindScale = a.kind === "brute" ? 1.28 : a.kind === "runner" ? .94 : 1;   // already baked into those atlases
     const z = scale / kindScale * charTiers[charTier], vec = charVectors[index];
     let sheet = img;                                   // the player's skin, hair and jacket follow the character settings
-    const rc = isPlayer && entry.recolor?.[charTier], maskFile = rc && (baked ? rc.walkMask : rc.mask);
+    const rc = isPlayer && entry.recolor?.[charTier], maskFile = rc && (posed ? rc[anim[0] + "Mask"] : baked ? rc.walkMask : rc.mask);
     if (maskFile) {
       const pal = survivorPalette(a);
       const hair = pal.cut === "shaved" ? mixRgb(hexRgb(pal.skin), [40, 30, 28], .45) : hexRgb(pal.hair);
@@ -2001,10 +2185,10 @@ const View = (() => {
       sheet = recolouredAtlas(img, maskFile, rc.refs, [hexRgb(pal.skin), hair, jacket]);
       if (sheet === undefined) return false;           // mask still loading: draw the procedural sprite meanwhile
       sheet ||= img;
-    }
-    const frame = baked ? Math.floor(stride * walk.frames) % walk.frames : 0;
+    } else if (!isPlayer && a.stats && entry.looks) sheet = infectedSheet(img, src, entry, a);   // every infected its own look
+    const frame = posed ? anim[1] ?? Math.floor(stride * named.frames) % named.frames : baked ? Math.floor(stride * walk.frames) % walk.frames : 0;
     let dx = 0, dy = 0;
-    if (a.moving && !baked) {                          // no baked cycle for this size: step bob + sway on the stride phase
+    if (a.moving && !baked && !posed) {                // no baked cycle for this size: step bob + sway on the stride phase
       const wave = Math.sin(stride * Math.PI * 2);
       dy = -Math.abs(wave) * 1.5 * scale; dx = wave * .6 * scale;
     }
@@ -2013,8 +2197,9 @@ const View = (() => {
     const left = Math.round(x - src.anchor[0] * z + dx), top = Math.round(y - src.anchor[1] * z + dy);
     ctx.drawImage(sheet, index * src.cell[0], frame * src.cell[1], src.cell[0], src.cell[1],
       left, top, Math.round(src.cell[0] * z), Math.round(src.cell[1] * z));
-    const hand = baked ? walk.hands?.[frame]?.[index] : t.hands?.[index];   // where the weapon hand is on this pose
+    const hand = posed ? named.hands?.[frame]?.[index] : baked ? walk.hands?.[frame]?.[index] : t.hands?.[index];   // the weapon hand on this pose
     if (hand) charHand = [left + hand[0] * z, top + hand[1] * z];
+    if (posed) charAnim = anim[0];
     return true;
   }
 
@@ -2053,7 +2238,13 @@ const View = (() => {
     const victim = state.player;
     const reachSide = !isPlayer && alive && a.stats && (a.windup > 0 || a.swing > 0 || state.grab?.id === a.id) && victim ?
       (Math.sign((victim.x - a.x) - (victim.y - a.y)) || 1) : 0;
-    const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide);
+    // Held weapon angle, and the baked player animation that goes with it (raised, swing, follow-through; guard or aim when ready).
+    const weaponPhase = swing ? (heldId === "pistol" ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
+      chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (heldId === "pistol" ? 4 : 0) : 6;
+    const anim = !isPlayer || !alive ? null : swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
+      pose === "ready" ? ["strike", heldId === "pistol" ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
+      pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
+    const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide, anim);
     const imported = chars || alive && a.stats && !isPlayer && drawZombieSprite(a, x, y, scale, direction, stride.phase, clock);
     if (!imported || chars && isPlayer) {
       const palette = isPlayer ? survivorPalette(a) : null;
@@ -2068,9 +2259,9 @@ const View = (() => {
         Math.round(spriteWidth * scale), Math.round(spriteHeight * scale));
       const grip = chars && charHand ? charHand : frame.grip && [left + Math.round(frame.grip[0] * scale), top + Math.round(frame.grip[1] * scale)];
       if (isPlayer && grip) {                  // the weapon goes in the sprite's hand, or on the procedural pose's grip point
-        const phase = swing ? (heldId === "pistol" ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
-          chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (heldId === "pistol" ? 4 : 0) : 6;
-        const side = dx < dy ? -1 : 1, lift = {7: [-3, -19], 8: [2, -10], 9: [3, 1]}[phase];   // the chop: the hand goes up, then down
+        const phase = weaponPhase, side = dx < dy ? -1 : 1;
+        // The chop: the hand goes up, then down (the baked strike frames already raise the arm).
+        const lift = chars && charAnim === "strike" ? null : {7: [-3, -19], 8: [2, -10], 9: [3, 1]}[phase];
         drawHeldWeapon(heldId, Math.round(grip[0] + (lift ? lift[0] * side * scale : 0)), Math.round(grip[1] + (lift ? lift[1] * scale : 0)), side, phase);
       }
     }
@@ -3031,6 +3222,7 @@ const View = (() => {
     const night = Sim.isNight(state);
     wetGround.length = 0;
     nearbyFires.length = 0;
+    lookFrame++; lookBudget = 4;                                    // zombie looks: at most a few new recoloured sheets a frame
     ctx = mainCtx;
     darkLook = state.look === "dark";
     // Retain individual sprite pixels on phones and ordinary desktop viewports.

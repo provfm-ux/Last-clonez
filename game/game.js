@@ -67,6 +67,7 @@
 
   const esc = value => String(value).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const icon = name => '<svg class="icon"><use href="#' + name + '"/></svg>';
+  const itemIconsVersion = "icons-1";                     // also in style.css .item-icon: bump both after pixelforge icons
   const button = (label, action, disabled = false, extra = "") => navigation === "discover" && mapAction.test(action) ? "" : '<button type="button" class="small-button ' + extra + '" data-action="' + action + '"' + (disabled ? " disabled" : "") + ">" + label + "</button>";
   const time = minutes => {
     const n = Math.floor(minutes % 1440);
@@ -1039,9 +1040,20 @@
     $("pin-status").textContent = "Pin saved.";
   }
 
+  // Item icons (tools/pixelforge icons): 16 x 16 pixel art per item, shown at 2x on a slot tinted by the item's group.
+  // Until assets/icons/items.json loads, or for an item drawn after the atlas, the old line icon stands in.
+  let itemIcons = null;
+  try {
+    fetch("assets/icons/items.json?v=" + itemIconsVersion).then(r => r.json()).then(index => { itemIcons = index; }).catch(() => {});
+  } catch {}
   function itemIcon(id) {
+    const n = itemIcons?.icons?.[id], d = Data.items[id];
+    if (Number.isInteger(n)) {
+      const size = itemIcons.cell * 2, x = n % itemIcons.cols * size, y = Math.floor(n / itemIcons.cols) * size;
+      return '<span class="item-icon group-' + String(d.group).toLowerCase() + '" style="background-position:-' + x + "px -" + y + 'px"></span>';
+    }
     const sprite = View.weaponIcon(id);
-    return sprite ? '<img class="weapon-item-icon" src="' + sprite + '" alt="">' : icon(Data.items[id].icon);
+    return sprite ? '<img class="weapon-item-icon" src="' + sprite + '" alt="">' : icon(d.icon);
   }
 
   function weaponCondition(item) {
@@ -1265,7 +1277,7 @@
     p.bag.forEach((item, index) => {
       const d = Data.items[item.id], backpack = d.use === "backpack";
       if (item.id === "flashlight") {
-        lighting.push('<div class="item-row bag-item"><div><div class="item-top">' + icon(d.icon) + '<b>Flashlight</b></div><div class="item-meta">' +
+        lighting.push('<div class="item-row bag-item"><div><div class="item-top">' + itemIcon("flashlight") + '<b>Flashlight</b></div><div class="item-meta">' +
           itemDescription(item) + " · Batteries ×" + itemCount("battery") + '</div></div><div class="item-actions">' +
           button(item === lamp ? "Switch off" : "Switch on", "light-" + index, Boolean(p.vehicle), "primary") +
           button("Replace battery", "battery-" + index, item.charge >= Data.flashlight.capacity || !itemCount("battery")) + "</div></div>");

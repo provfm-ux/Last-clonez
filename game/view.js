@@ -1799,6 +1799,7 @@ const View = (() => {
   const charVectors = [[0, -1], [.7, -.7], [1, 0], [.7, .7], [0, 1], [-.7, .7], [-1, 0], [-.7, -.7]];
   const charImages = new Map(), charEntries = new Map();
   let charHand = null;                               // screen position of the weapon hand of the sprite drawn last (player only)
+  let charAnim = null;                               // baked player animation of the sprite drawn last ("strike", "run"...), or null
   let charTier = "mini", charState = 0;              // 0 not started, 1 loading, 2 ready, -1 unavailable
   try {
     const wanted = /[?&]chars=(off|mini|game|hd)\b/.exec(location.search)?.[1];
@@ -1956,19 +1957,24 @@ const View = (() => {
     return charState === 2;
   }
 
-  function drawCharacter(a, isPlayer, x, y, scale, direction, stride, clock, reachSide = 0) {
-    charHand = null;
+  // anim (player only): [name, frame] of a baked animation (tools/pixelforge anim): "strike" 0 guard 1 raised 2 swing 3 follow-through,
+  // "hurt" 0 snap back 1 recover, "run" / "sneak" cycles (frame left out: follows the stride). Falls back to walk / idle until loaded.
+  function drawCharacter(a, isPlayer, x, y, scale, direction, stride, clock, reachSide = 0, anim = null) {
+    charHand = null; charAnim = null;
     if (!charactersReady()) return false;
     const entry = charEntries.get(characterFor(a, isPlayer)), t = entry?.tiers[charTier];
     if (!t) return false;
     // Reaching (infected winding up, swinging or holding the player): arms out. Straight on (S, N) the diagonal towards the victim.
     const reachSrc = reachSide && entry.reach?.[charTier], reachImg = reachSrc && charImage(reachSrc.file);
     const reaching = Boolean(reachImg && reachImg.naturalWidth === reachSrc.cell[0] * 8 && reachImg.naturalHeight === reachSrc.cell[1]);
-    const walk = a.moving && !reaching ? entry.walk?.[charTier] : null;   // baked walk cycle: rows = 8 frames, columns = 8 directions
+    const named = !reaching && anim && entry[anim[0]]?.[charTier], namedImg = named && charImage(named.file);
+    const posed = Boolean(namedImg && namedImg.naturalWidth === named.cell[0] * 8 && namedImg.naturalHeight === named.cell[1] * named.frames);
+    const walk = a.moving && !reaching && !posed ? entry.walk?.[charTier] : null;   // baked walk cycle: rows = 8 frames, columns = 8 directions
     const walkImg = walk && charImage(walk.file);
     const baked = Boolean(walkImg && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
-    const src = reaching ? reachSrc : baked ? walk : t, img = reaching ? reachImg : baked ? walkImg : charImage(t.file);
-    if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (baked ? walk.frames : 1)) return false;   // not decoded yet
+    const src = reaching ? reachSrc : posed ? named : baked ? walk : t;
+    const img = reaching ? reachImg : posed ? namedImg : baked ? walkImg : charImage(t.file);
+    if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (posed ? named.frames : baked ? walk.frames : 1)) return false;   // not decoded yet
     let index = direction & 4 ? (direction & 2 ? 0 : 4) : direction & 8 ? (direction & 1 ? 6 : 2) :
       direction & 2 ? (direction & 1 ? 7 : 1) : (direction & 1 ? 5 : 3);
     if (reaching && index === 4) index = reachSide > 0 ? 3 : 5;
@@ -1976,7 +1982,7 @@ const View = (() => {
     const kindScale = a.kind === "brute" ? 1.28 : a.kind === "runner" ? .94 : 1;   // already baked into those atlases
     const z = scale / kindScale * charTiers[charTier], vec = charVectors[index];
     let sheet = img;                                   // the player's skin, hair and jacket follow the character settings
-    const rc = isPlayer && entry.recolor?.[charTier], maskFile = rc && (baked ? rc.walkMask : rc.mask);
+    const rc = isPlayer && entry.recolor?.[charTier], maskFile = rc && (posed ? rc[anim[0] + "Mask"] : baked ? rc.walkMask : rc.mask);
     if (maskFile) {
       const pal = survivorPalette(a);
       const hair = pal.cut === "shaved" ? mixRgb(hexRgb(pal.skin), [40, 30, 28], .45) : hexRgb(pal.hair);
@@ -1985,9 +1991,9 @@ const View = (() => {
       if (sheet === undefined) return false;           // mask still loading: draw the procedural sprite meanwhile
       sheet ||= img;
     }
-    const frame = baked ? Math.floor(stride * walk.frames) % walk.frames : 0;
+    const frame = posed ? anim[1] ?? Math.floor(stride * named.frames) % named.frames : baked ? Math.floor(stride * walk.frames) % walk.frames : 0;
     let dx = 0, dy = 0;
-    if (a.moving && !baked) {                          // no baked cycle for this size: step bob + sway on the stride phase
+    if (a.moving && !baked && !posed) {                // no baked cycle for this size: step bob + sway on the stride phase
       const wave = Math.sin(stride * Math.PI * 2);
       dy = -Math.abs(wave) * 1.5 * scale; dx = wave * .6 * scale;
     }
@@ -1996,8 +2002,9 @@ const View = (() => {
     const left = Math.round(x - src.anchor[0] * z + dx), top = Math.round(y - src.anchor[1] * z + dy);
     ctx.drawImage(sheet, index * src.cell[0], frame * src.cell[1], src.cell[0], src.cell[1],
       left, top, Math.round(src.cell[0] * z), Math.round(src.cell[1] * z));
-    const hand = baked ? walk.hands?.[frame]?.[index] : t.hands?.[index];   // where the weapon hand is on this pose
+    const hand = posed ? named.hands?.[frame]?.[index] : baked ? walk.hands?.[frame]?.[index] : t.hands?.[index];   // the weapon hand on this pose
     if (hand) charHand = [left + hand[0] * z, top + hand[1] * z];
+    if (posed) charAnim = anim[0];
     return true;
   }
 
@@ -2036,7 +2043,13 @@ const View = (() => {
     const victim = state.player;
     const reachSide = !isPlayer && alive && a.stats && (a.windup > 0 || a.swing > 0 || state.grab?.id === a.id) && victim ?
       (Math.sign((victim.x - a.x) - (victim.y - a.y)) || 1) : 0;
-    const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide);
+    // Held weapon angle, and the baked player animation that goes with it (raised, swing, follow-through; guard or aim when ready).
+    const weaponPhase = swing ? (heldId === "pistol" ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
+      chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (heldId === "pistol" ? 4 : 0) : 6;
+    const anim = !isPlayer || !alive ? null : swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
+      pose === "ready" ? ["strike", heldId === "pistol" ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
+      pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
+    const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide, anim);
     const imported = chars || alive && a.stats && !isPlayer && drawZombieSprite(a, x, y, scale, direction, stride.phase, clock);
     if (!imported || chars && isPlayer) {
       const palette = isPlayer ? survivorPalette(a) : null;
@@ -2051,9 +2064,9 @@ const View = (() => {
         Math.round(spriteWidth * scale), Math.round(spriteHeight * scale));
       const grip = chars && charHand ? charHand : frame.grip && [left + Math.round(frame.grip[0] * scale), top + Math.round(frame.grip[1] * scale)];
       if (isPlayer && grip) {                  // the weapon goes in the sprite's hand, or on the procedural pose's grip point
-        const phase = swing ? (heldId === "pistol" ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
-          chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (heldId === "pistol" ? 4 : 0) : 6;
-        const side = dx < dy ? -1 : 1, lift = {7: [-3, -19], 8: [2, -10], 9: [3, 1]}[phase];   // the chop: the hand goes up, then down
+        const phase = weaponPhase, side = dx < dy ? -1 : 1;
+        // The chop: the hand goes up, then down (the baked strike frames already raise the arm).
+        const lift = chars && charAnim === "strike" ? null : {7: [-3, -19], 8: [2, -10], 9: [3, 1]}[phase];
         drawHeldWeapon(heldId, Math.round(grip[0] + (lift ? lift[0] * side * scale : 0)), Math.round(grip[1] + (lift ? lift[1] * scale : 0)), side, phase);
       }
     }

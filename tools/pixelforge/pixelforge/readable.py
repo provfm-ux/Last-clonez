@@ -10,7 +10,7 @@ Contrast: brightness is stretched around the character's mean (x1.25, a pixel ne
 skin is lifted a little so faces read (player characters only: they have skin masks), and the recolour reference colours
 are re-measured so a chosen jacket colour still matches its swatch on average.
 
-Entries already done carry "outline" and are skipped, so running it twice is safe. Order: sheets -> reach -> poses -> readable
+Entries already done carry "outline" and are skipped, so running it twice is safe. Order: sheets -> reach -> poses -> anim -> readable
 (reach reads the game atlas and refuses one that is already outlined).
 """
 import json
@@ -26,6 +26,7 @@ CONTRAST = 1.25
 FLOOR = .6                                  # darkest a pixel may get, as a share of its own brightness
 SKIN = 1.12                                 # faces: brightest part of the figure
 REGIONS = {"skin": 1, "hair": 2, "jacket": 3}   # mask value / 85
+ANIMS = ("walk", "run", "sneak", "strike", "hurt")   # multi-frame atlases (rows = frames); masks: recolor[tier][anim + "Mask"]
 
 
 def lum(rgb):
@@ -146,12 +147,13 @@ def build_character(out_dir, ch):
         if mask:
             rc[tier]["refs"] = refs_from(px, rc[tier]["refs"])
         done.append(tier)
-    for tier, t in ch.get("walk", {}).items():
-        if t.get("outline") or tier not in WIDTH:
-            continue
-        mask = rc.get(tier, {}).get("walkMask")
-        process(out_dir, t, t["frames"], WIDTH[tier], pivot, mask, skin=bool(mask))
-        done.append("walk-" + tier)
+    for anim in ANIMS:                                  # walk cycles and the player's combat / movement animations
+        for tier, t in ch.get(anim, {}).items():
+            if t.get("outline") or tier not in WIDTH:
+                continue
+            mask = rc.get(tier, {}).get(anim + "Mask")
+            process(out_dir, t, t["frames"], WIDTH[tier], pivot, mask, skin=bool(mask))
+            done.append(anim + "-" + tier)
     for tier, t in ch.get("reach", {}).items():
         if t.get("outline") or tier not in WIDTH:
             continue

@@ -506,6 +506,16 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   check("rótulo de combate: com um infetado ao alcance não há rótulos de objetos por cima", log.filter(e => e.startsWith("text:")).length === 1,
     log.filter(e => e.startsWith("text:")).join(" | "));
 }
+{ // sangue no chão: 80 manchas custam poucos rects e nenhum polígono ou gradiente a mais
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; View.render(r, 0, 1/60);
+  const per1 = fn => { const before = {...counts}; fn(); return Object.fromEntries(Object.keys(counts).map(k => [k, counts[k] - (before[k] || 0)])); };
+  const plain = per1(() => View.render(r, 0, 1/60));
+  const Data = context.Data; for (let i = 0; i < Data.splats.cap; i++) Sim.splat(r, r.player.x + (i % 9 - 4) * .4, r.player.y + (Math.floor(i / 9) - 4) * .4, i % 2 ? 1 : 1.4);
+  const bloody = per1(() => View.render(r, 0, 1/60));
+  const rects = (bloody.fillRect || 0) - (plain.fillRect || 0);
+  check("sangue no chão: 80 manchas desenham-se com ≤ 5 rects cada, sem polígonos nem gradientes extra",
+    rects > 0 && rects <= 5 * Data.splats.cap && (bloody.fill || 0) === (plain.fill || 0) && (bloody.createRadialGradient || 0) === (plain.createRadialGradient || 0), rects + " rects");
+}
 { // infetados especiais: desenham-se (rastejante, gritador, inchado, blindado no chão) e o gás do inchado é barato
   const run = Sim.createControl("training","carer","shelter"); View.prepare(run.world); run.visualAtmosphere = "full";
   const p0 = run.player;

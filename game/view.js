@@ -3382,6 +3382,15 @@ const View = (() => {
     const npc=world.npc;
     if(!npc.ridingVehicle&&onScreen(npc.x,npc.y)&&(menu&&!cave||visible(state,npc.x,npc.y,optics)))stack.push({kind:"npc",obj:npc,depth:npc.x+npc.y});
     if(!player.vehicle)stack.push({kind:"player",obj:player,depth:player.x+player.y});
+    if (!menu) for (const b of world.splats ?? []) {        // blood where blows landed: a few rects each, under everything
+      if (!onScreen(b.x, b.y) || !shown(b.x, b.y)) continue;
+      const [bx, by] = p(b.x, b.y), k = b.size * 1.7, q = b.seed;
+      dot(bx - 5 * k, by - 1 * k, Math.ceil(10 * k), Math.ceil(3 * k), BLOOD[0]);
+      dot(bx - 3 * k + (q % 3), by - 2 * k, Math.ceil(5 * k), Math.ceil(2 * k), BLOOD[1]);
+      dot(bx - 1 * k + (q % 2), by - 1.5 * k, Math.ceil(2 * k), Math.ceil(1 * k), BLOOD[2]);
+      dot(bx + 4 * k + (q % 5), by + (q % 3 - 1) * k, Math.ceil(2 * k), Math.ceil(2 * k), BLOOD[1]);
+      if (b.size > 1) dot(bx - 8 * k + (q % 4), by + 1 * k, Math.ceil(3 * k), Math.ceil(1 * k), BLOOD[1]);
+    }
     stack.sort((a,b)=>a.depth-b.depth);
     const reachable = state.mode === "play" ? Sim.attackTarget(state) : null;
     const combatFocus = reachable || state.target;

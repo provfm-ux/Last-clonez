@@ -3910,7 +3910,7 @@ const Sim = (() => {
   function pinnedBite(s, z) {
     const p = s.player, G = Data.grab;
     const amount = z.stats.damage * infectedDamage(s) * G.pinnedDamage;
-    p.hp = Math.max(0, p.hp - amount); p.flash = .4; p.resting = false;
+    p.hp = Math.max(0, p.hp - amount); p.flash = .4; p.resting = false; splat(s, p.x, p.y, 1.2);
     const infected = s.world.rng() < Math.min(.9, (s.rules.bite ?? 6) / 100 * G.biteWound);
     if (p.wounds.length < 6) p.wounds.push({part: "arm", type: infected ? "bite" : "cut", bleed: .2, bandaged: false, clean: false, infection: 0, age: 0});
     if (!p.hp) s.deathCause = "infected that held you down";
@@ -3930,7 +3930,16 @@ const Sim = (() => {
     z.face = face;
   }
 
+  // Blood on the ground where blows land and where the survivor is hurt. Kept on the world (gone when you leave the
+  // region), never saved, capped at Data.splats.cap; the spread comes from a hash, not from the world rng.
+  function splat(s, x, y, size = 1) {
+    const list = s.world.splats ??= [], n = (s.world.splatCount = (s.world.splatCount ?? 0) + 1), h = (n * 2654435761 + Math.floor(x * 7 + y * 13)) >>> 0;
+    list.push({x: x + ((h & 255) / 255 - .5) * .35, y: y + (((h >> 8) & 255) / 255 - .5) * .35, seed: h % 97, size});
+    if (list.length > Data.splats.cap) list.splice(0, list.length - Data.splats.cap);
+  }
+
   function hitFeel(s, z, from, w, kill) {
+    splat(s, z.x, z.y, kill ? 1.4 : 1);
     const feel = Data.hitFeel[w.combat] ?? Data.hitFeel.blunt, d = Math.max(1e-3, distance(z, from)), k = kill ? Data.hitFeel.kill : null;
     s.effects.push({x: z.x, y: z.y, text: "", life: feel.life, span: feel.life, burst: feel.burst + (k?.burst ?? 0),
       dx: (z.x - from.x) / d, dy: (z.y - from.y) / d, color: feel.color, seed: s.serial % 97,
@@ -3962,7 +3971,7 @@ const Sim = (() => {
   function bite(s, z) {
     const p = s.player, G = Data.grab;
     const amount = z.stats.damage * infectedDamage(s) * G.biteDamage;
-    p.hp = Math.max(0, p.hp - amount); p.flash = .75; p.resting = false;
+    p.hp = Math.max(0, p.hp - amount); p.flash = .75; p.resting = false; splat(s, p.x, p.y, 1.2);
     const infected = s.world.rng() < Math.min(.9, (s.rules.bite ?? 6) / 100 * G.biteWound);
     if (p.wounds.length < 6) p.wounds.push({part: "arm", type: infected ? "bite" : "cut", bleed: .2, bandaged: false, clean: false, infection: 0, age: 0});
     if (!p.hp) s.deathCause = "a " + z.stats.name.toLowerCase() + "'s bite";
@@ -4006,6 +4015,7 @@ const Sim = (() => {
     const absorbed = guard > 0 && s.world.rng() < guard * .9;
     const pack = s.world.enemies.filter(e => e.hp > 0 && !e.dormant && distance(e, p) < 1.5).length;   // surrounded: less time to recover
     p.hp = Math.max(0, p.hp - amount); p.flash = pack >= 2 ? Data.grab.packFlash : .75; p.resting = false;
+    if (!absorbed) splat(s, p.x, p.y, amount < 8 ? .7 : 1);
     hear(s, amount < 8 ? "painLight" : amount < 18 ? "painHard" : "painHeavy", p);
     if (!p.hp) s.deathCause = "a " + z.stats.name.toLowerCase();
     if (absorbed) notify(s, "Your clothing absorbs the worst of it.", true);
@@ -5125,7 +5135,7 @@ const Sim = (() => {
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,
     weapon, unequipWeapon, weaponData, weaponProblem, damageFactor, aimChance, attackTarget, touchAttackTarget, inAttackRange,
-    threats, notify, level, addXp, journalOf, inheritSkills, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
+    threats, notify, level, addXp, journalOf, inheritSkills, splat, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
     vehicle, enterVehicle, exitVehicle, refuel, repairVehicle, vehicleRepairProblem, vehicleRepairAmount, brake, canListen, listenAtDoor,
     destination, markDestination, markStation, exploredTile, saveMapPin, markPin, removePin,
     travel, travelProblem, nearbyTrack, inspectTrack, knownMushrooms, isMushroom, itemName, mushroomProblem, harvestMushroom, readFieldNote, wildProblem, useWild, sceneProblem, resolveScene, dispatchProblem, sendDispatch, readDispatchReport, touchFungus, inspectCrib, armWatch, waitWithWatch, isFurniture, dismantleFurniture, moonlight,

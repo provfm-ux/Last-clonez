@@ -2918,6 +2918,21 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("diário: save sem (ou com lixo em) 'inherited' abre com {}", JSON.stringify(Sim.restore(old).player.inherited) === "{}");
   check("diário: um diário vazio ou estragado não muda nada", Sim.inheritSkills(Sim.createControl("survival", "carer", "shelter"), {combat: "x"}) === 0);
 }
+{ // sangue no chão: golpes e feridas deixam manchas; máximo Data.splats.cap; não se gravam nem gastam o rng do mundo
+  const s = Sim.createControl("survival", "carer", "shelter", undefined, {seed: 8}), p = s.player;
+  const z = World.infected(s.world, "splat-z", p.x + .8, p.y, "walkers", context.Level.seeded(2)); Object.assign(z, {hp: 999, dormant: false, alert: 20, cooldown: 99});
+  s.world.enemies = [z];
+  const rngBefore = s.world.rng.state ? JSON.stringify(s.world.rng.state()) : "";
+  p.flash = 0; Sim.hurt(s, z);
+  const hurtSplat = (s.world.splats ?? []).length;
+  for (let i = 0; i < 120; i++) { p.cooldown = 0; p.stamina = 100; z.x = p.x + .8; z.y = p.y; z.stagger = 0; Sim.attack(s, z); }
+  check("sangue: ser ferido deixa uma mancha no sítio do jogador", hurtSplat >= 1);
+  check("sangue: golpes deixam manchas, no máximo " + Data.splats.cap, s.world.splats.length === Data.splats.cap);
+  check("sangue: as manchas não vão para o save", !JSON.stringify(Sim.snapshot(s)).includes('"splats"'));
+  const t = Sim.createControl("survival", "carer", "shelter", undefined, {seed: 8}); const r0 = JSON.stringify(t.world.rng.state());
+  for (let i = 0; i < 5; i++) Sim.splat ? Sim.splat(t, 3, 3) : null;
+  check("sangue: criar manchas não gasta o rng do mundo", JSON.stringify(t.world.rng.state()) === r0 && rngBefore !== null);
+}
 { // partilha e instalação: o cartão de partilha, os ícones e o manifest existem e apontam para ficheiros reais
   const meta = name => (html.match(new RegExp('<meta (?:property|name)="' + name + '" content="([^"]+)"')) || [])[1];
   const local = url => path.join(dir, url.replace(/^https:\/\/[^/]+\//, ""));

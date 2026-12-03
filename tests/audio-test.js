@@ -272,6 +272,15 @@ function catalogue() {
     assert.ok(cues.includes(id), id + " has a cue in soundscape.js");
   }
   assert.ok(Object.keys(recordings).length >= 45);
+  // Taps click, they never ring (playtest: a bell on every item tap was noise). The two tap sounds stay tiny one-shots
+  // (the old chime was ~5.8 KB), and only the achievement moments (skill level up, story goal done) use a bell.
+  for (const id of ["uiClick", "uiConfirm"]) {
+    const size = fs.statSync(path.join(__dirname, "../game", recordings[id])).size;
+    assert.ok(size < 2500, id + " is a short click, not a chime: " + size + " bytes");
+  }
+  const sources = ["game.js", "sim.js"].map(f => fs.readFileSync(path.join(__dirname, "../game", f), "utf8")).join("\n");
+  assert.deepEqual(sources.match(/"ui(Notify|LevelUp)"/g).sort(), ['"uiLevelUp"', '"uiNotify"'], "bells only for level up and goals");
+  assert.match(sources, /goalsDone[^\n]*uiSound\("uiNotify"\)/, "the goal bell rings only when a story goal is done");
   console.log("Recorded cue catalogue OK");
 }
 

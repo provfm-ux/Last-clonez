@@ -353,13 +353,19 @@ function flashlight() {
 function dryFire() { reseed(1207); const out = buf(.6); add(out, .05, .3, u => .7 * ring(modes.smallMetal, u) + .6 * white() * env(u, .0002, 2000)); add(out, .12, .2, u => .4 * ring(modes.smallMetal, u, .8)); return fades(out); }
 
 // ---------- 05 interface (dark, quiet) ----------
-const softTone = (f, a, d) => u => (Math.sin(TAU * f * u) + .3 * Math.sin(TAU * 2 * f * u)) * env(u, a, d);
 function ui(name) {
   reseed(1300 + name.length); const out = buf(name === "level-up" ? 2.5 : 1);
-  if (name === "click") add(out, .02, .05, u => .6 * Math.sin(TAU * 1700 * u) * env(u, .0005, 160) + .3 * white() * env(u, .0002, 2500));
+  // Click and confirm are tactile, not tonal (playtest: the old 1700 Hz tick and two-note chime rang like a bell on every
+  // tap): a soft noise snap plus a short low body, like a switch. Only notify (story goal) and level-up keep a bell.
+  if (name === "click" || name === "confirm") {
+    const press = (at, level, body, bright) => { const bp = biquad("bp", bright, 1.2), lp = onePole(4200);
+      add(out, at, .09, u => lp(.9 * bp(white()) * env(u, .0003, 700) + ring(body, u) * env(u, .0008, 1)) * level); };
+    if (name === "click") { press(.01, 1, [[540, .55, 120], [1260, .25, 190], [260, .35, 80]], 3000); press(.034, .3, [[700, .3, 170]], 3800); }
+    else { press(.01, 1, [[190, .7, 48], [430, .5, 70], [980, .22, 130]], 2400); press(.052, .45, [[520, .35, 110], [240, .3, 70]], 3200); }
+    return out.subarray(0, Math.ceil((name === "click" ? .1 : .16) * R));
+  }
   if (name === "open" || name === "close") { const bp = biquad("bp", 300, 2); add(out, .02, .25, u => { bp.set(name === "open" ? lerp(300, 1400, u / .25) : lerp(1400, 300, u / .25), 2); return bp(white()) * 1.4 * Math.sin(Math.PI * u / .25); });
     add(out, name === "open" ? .2 : .02, .2, u => .7 * Math.sin(TAU * 120 * u) * env(u, .003, 25)); }
-  if (name === "confirm") { add(out, .02, .5, softTone(hz(57), .006, 9)); add(out, .14, .6, softTone(hz(60), .006, 7)); }
   if (name === "error") { const s1 = saw(), s2 = saw(), lp = onePole(600); for (const at of [.02, .3]) add(out, at, .22, u => lp(s1(110) + s2(116.5)) * .5 * env(u, .005, 10)); }
   if (name === "notify") add(out, .02, .95, u => .7 * ring(modes.bell, u, hz(64)));
   if (name === "level-up") [57, 60, 64, 69].forEach((n, k) => add(out, .02 + k * .17, 2, u => .5 * ring(modes.bell, u, hz(n))));

@@ -355,17 +355,14 @@ function dryFire() { reseed(1207); const out = buf(.6); add(out, .05, .3, u => .
 // ---------- 05 interface (dark, quiet) ----------
 function ui(name) {
   reseed(1300 + name.length); const out = buf(name === "level-up" ? 2.5 : 1);
-  // Click and confirm are tactile, not tonal (playtest: the old 1700 Hz tick and two-note chime rang like a bell on every
-  // tap): a soft noise snap plus a short low body, like a switch. Only notify (story goal) and level-up keep a bell.
-  if (name === "click" || name === "confirm") {
-    const press = (at, level, body, bright) => { const bp = biquad("bp", bright, 1.2), lp = onePole(4200);
-      add(out, at, .09, u => lp(.9 * bp(white()) * env(u, .0003, 700) + ring(body, u) * env(u, .0008, 1)) * level); };
-    if (name === "click") { press(.01, 1, [[540, .55, 120], [1260, .25, 190], [260, .35, 80]], 3000); press(.034, .3, [[700, .3, 170]], 3800); }
-    else { press(.01, 1, [[190, .7, 48], [430, .5, 70], [980, .22, 130]], 2400); press(.052, .45, [[520, .35, 110], [240, .3, 70]], 3200); }
-    return out.subarray(0, Math.ceil((name === "click" ? .1 : .16) * R));
+  // Every menu sound is one low mouse click (playtest: the pack's cursor tones and the earlier switch clicks were still too
+  // sharp): a 3 ms snap of dark noise and a tiny plastic body that is gone within ~25 ms, no tone, no release tick.
+  // Main buttons (confirm) are the same click a touch lower and fuller. Only notify (story goal) and level-up keep a bell.
+  if (["click", "confirm", "open", "close"].includes(name)) {
+    const low = name === "confirm" ? .82 : name === "close" ? .9 : 1, bp = biquad("bp", 950 * low, .9), lp = onePole(1600);
+    add(out, .005, .04, u => lp(bp(white()) * env(u, .0004, 900) + .55 * ring([[500 * low, 1, 260], [1100 * low, .3, 420], [250 * low, .45, 200]], u) * env(u, .0006, 1)));
+    return out.subarray(0, Math.ceil(.05 * R));
   }
-  if (name === "open" || name === "close") { const bp = biquad("bp", 300, 2); add(out, .02, .25, u => { bp.set(name === "open" ? lerp(300, 1400, u / .25) : lerp(1400, 300, u / .25), 2); return bp(white()) * 1.4 * Math.sin(Math.PI * u / .25); });
-    add(out, name === "open" ? .2 : .02, .2, u => .7 * Math.sin(TAU * 120 * u) * env(u, .003, 25)); }
   if (name === "error") { const s1 = saw(), s2 = saw(), lp = onePole(600); for (const at of [.02, .3]) add(out, at, .22, u => lp(s1(110) + s2(116.5)) * .5 * env(u, .005, 10)); }
   if (name === "notify") add(out, .02, .95, u => .7 * ring(modes.bell, u, hz(64)));
   if (name === "level-up") [57, 60, 64, 69].forEach((n, k) => add(out, .02 + k * .17, 2, u => .5 * ring(modes.bell, u, hz(n))));

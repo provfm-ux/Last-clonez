@@ -179,7 +179,7 @@ const Data = (() => {
     campaign:{...baseline, name:"Campaign · 30 Days", desc:"Follow the radio rumour across the region, one area and one clue at a time. Areas open on set days.", clock:1.6},
     survival:{...baseline, name:"Survival", desc:"The standard Cold Vale outbreak."},
     longhaul:{name:"Easy · 30 Days", desc:"Hold the Cold Vale shelter for 30 days with guided objectives and slower needs.",
-      count:18, mix:"walkers", damage:45, loot:150, needs:25, clock:4, weather:"showers",
+      count:18, mix:"walkers", damage:45, loot:150, needs:50, clock:4, weather:"showers",
       infection:"off", care:"quick", exposure:"off", powerDays:4, waterDays:3, afterlifeChance:0},
     relaxed:{name:"Relaxed", desc:"Fewer infected, more supplies and slower needs.", count:35, mix:"walkers", damage:60, needs:65, loot:140, powerDays:6, waterDays:5},
     harsh:{name:"Harsh", desc:"More infected, including runners, and fewer supplies.", count:95, mix:"runners", damage:130, needs:130, loot:80, powerDays:1, waterDays:1},

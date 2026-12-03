@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Balance (compared with The Long Dark, Project Zomboid and Don't Starve): at zero, thirst now kills in about 17 game hours and hunger in about 33, so water stays the tighter clock. Easy · 30 Days needs go from 25 % to 50 %: a can lasts about 2.5 days instead of 5, so scavenging food still matters.
 - Balance: tiredness now follows the day. About 16 hours awake leave you ready for a night's sleep (Drowsy after ~20 h), sleep clears fatigue 2.5x faster than resting awake (resting was 3.5x faster than sleep), and sleeping heals more than sitting.
 - Balance: healing, wound infection, starving and the virus run on game time at clocks up to 2, so an hour of sleep or waiting heals or harms the same at Realistic, Campaign and Standard pace (Realistic used to heal 5x faster and turn a bitten survivor in 15 game hours).
 - Fix: the survivor and the infected no longer blink to the old placeholder figure (or vanish) the first time they run, sneak, strike or get hurt, mostly on slow connections: every sprite sheet of the size in use loads up front, a sheet waiting for its colour mask shows the walk or idle pose meanwhile, and the sprite sheets are revalidated after an update.

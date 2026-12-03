@@ -215,6 +215,15 @@ for (const [mode, expected] of [["training", false], ["survival", true]]) {
   check("sono: estado limpo no fim", !p.sleeping && !p.resting && s.mode === "play");
   const s2 = fresh("training"); s2.player.fatigue = 10;
   check("sono: recusado se não houver cansaço", Sim.sleep(s2) === false); }
+// Sede mata antes da fome (como em The Long Dark); o modo Fácil gasta metade do normal por dia, não um oitavo.
+{ const zero = which => { const s = fresh("survival"); s.world.enemies = []; s.rules.exposure = "off";
+    Object.assign(s.player, {hunger: which === "fome" ? 0 : 100, hydration: which === "sede" ? 0 : 100, hp: 100});
+    const m0 = s.minutes; while (s.mode === "play" && s.minutes - m0 < 600) { s.player[which === "fome" ? "hunger" : "hydration"] = 0; Sim.tick(s, .1, idle); }
+    return 100 - s.player.hp; };
+  const hungerLoss = zero("fome"), thirstLoss = zero("sede");
+  check("ritmo: a sede a zero mata mais depressa do que a fome a zero", thirstLoss > 1.8 * hungerLoss && hungerLoss > 0, hungerLoss.toFixed(1) + " vs " + thirstLoss.toFixed(1));
+  const perDay = mode => { const r = Data.modes[mode].needs ?? 100, c = Data.modes[mode].clock ?? 2; return r / 100 * 2 / Math.max(2, c); };
+  check("ritmo: Fácil gasta 20-35 % das necessidades do normal por dia de jogo", perDay("longhaul") >= .2 && perDay("longhaul") <= .35, perDay("longhaul").toFixed(2)); }
 // Ritmo do dia: um dia acordado cansa (sem chegar a exausto), dormir recupera mais do que descansar, e uma hora de jogo
 // cura o mesmo no relógio Realista (0.4) e no normal (2).
 { const hours = (s, h) => { const m0 = s.minutes; while (s.mode === "play" && s.minutes - m0 < h * 60) Sim.tick(s, .1, idle); return s; };
@@ -1289,6 +1298,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const cache = object("longhaul-ridge-supplies");
   collect(cache,"fuel",1);
   collect(cache,"wood",4);
+  collect(cache,"food",7);                      // Easy needs 50 %: the shelter crate alone no longer feeds 30 days
   reload();
   assert.ok(s.longHaul.cleared && s.longHaul.supplied && !s.longHaul.returned);
   travel(ctxRegions.home);

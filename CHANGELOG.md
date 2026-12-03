@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- HUD: without a wristwatch the clock shows only the part of the day (Morning, Afternoon, Evening, Night); carry a watch for the exact time and the hours to dark or dawn. The save button just says SAVED (it showed a game time that never moved).
 - Waiting: sit on a chair or sofa, or lie on a bed, and pick Wait 1 h, Wait 3 h or Wait until dusk/dawn: time runs fast like sleep, without needing to be tired. Danger, pain, moving, hunger or thirst stop it. A bed you are not tired enough to sleep in now offers rest or wait.
 - Fix: sleeping now really fast-forwards. Time runs at about 100 game minutes per real second on any clock and device (a night in about 5-8 s; phones ran at ~15). A night in bed lasts until morning, and at night a bed offers Sleep from tiredness 20.
 - Balance: tiredness weighs more in a fight (hits at 70 % from 75 tiredness, 55 % from 90). The clock menu says that clocks 3 and 4 slow needs per day.

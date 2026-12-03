@@ -48,9 +48,9 @@ const grim = (cut, room) => "asetrate=44100*0.89,aresample=44100,lowpass=f=" + c
 // Menus. Every routine tap (button, confirm, opening and closing a menu such as a door's) is one of the pack's short cursor
 // clicks, never a tone (mestre: "um clique é mais gratificante"). Refusal is the low "style 4" error tone.
 // Objective done and skill level up are the only longer tones (the "achievements"), still low and muffled.
-const uiCues = [["ui-click", "Cursor_tones/cursor_style_5.ogg", 2400], ["ui-open", "Cursor_tones/cursor_style_4.ogg", 2400],
-  ["ui-close", "Cursor_tones/cursor_style_4.ogg", 1800], ["ui-confirm", "Cursor_tones/cursor_style_2.ogg", 2400],
-  ["ui-error", "Error_tones/style4/error_style_4_001.ogg", 2000], ["ui-notify", "Confirm_tones/style6/confirm_style_6_001.ogg", 2200],
+// ui-click, ui-open, ui-close and ui-confirm are no longer taken from the pack (playtest: its cursor tones were still too
+// sharp for menus): they are the low mouse click made by generate.js.
+const uiCues = [["ui-error", "Error_tones/style4/error_style_4_001.ogg", 2000], ["ui-notify", "Confirm_tones/style6/confirm_style_6_001.ogg", 2200],
   ["ui-level-up", "Confirm_tones/style6/confirm_style_6_004.ogg", 2600]];
 for (const [name, file, cut] of uiCues) {
   const bell = name === "ui-notify" || name === "ui-level-up", tap = name !== "ui-error";

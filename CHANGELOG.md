@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Infected and bosses: the grabbing pose (wind-up, swing, grab) now lifts each arm off the body whole, hand included, and turns it towards the victim, so Vic, Pip and 15 other characters no longer show a hand cut off at the hip or a notch in the body (pixelforge `reach`, arm geometry in `reach.json`; the brute, runner, old woman and the violin woman keep their idle arms, which already point forward).
 - Sound: every menu, title-screen and HUD button now makes the same short, low mouse click (main buttons a touch deeper), replacing the sharper cursor tones; the bag no longer opens with a zipper, starting a run no longer plays a tone, and one tap never clicks twice. Attack, use, shove, run and sneak keep their own action sounds; a bell rings only for achievements.
 - Sound: menus, alerts, doors and footsteps now use real sound packs instead of synthesised tones. Buttons and menus (including the actions menu of a door or object) make a short, dark click from Interface SFX Pack 1 (CC0), never a tone; the horde warning and the cinema trap are a distant growl; doors creak; steps on roads and indoor floors are recorded. The synthetic scream and the generated night music are gone.
 - Sound: tapping items and buttons now makes a soft, tactile click (and a slightly deeper click for main actions) instead of a ringing tone or two-note chime. A bell now rings only for achievements: a skill level up and a story goal done.

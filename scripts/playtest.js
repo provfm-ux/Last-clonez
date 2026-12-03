@@ -363,6 +363,7 @@ const scenarios = {
     await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...rest) => { window.__state = s; return tick(s, ...rest); }; window.__state = null;
       window.confirm = () => false; });   // what an embedded page does
     const seed = () => page.evaluate(() => window.__state?.seed ?? null);
+    await page.click("#new-run-btn");                        // with a save the choices open from Start a new run
     await page.click("#recommended-btn"); await page.waitForTimeout(400);
     const once = await page.evaluate(() => ({started: window.__state?.mode === "play", warn: document.getElementById("new-game-label").textContent}));
     await page.click("#recommended-btn");
@@ -378,6 +379,8 @@ const scenarios = {
     await page.waitForFunction(() => /SAVED/.test(document.body.innerText)).catch(() => {});
     await page.reload(); await page.waitForFunction(() => typeof Sim !== "undefined" && !document.getElementById("continue-btn").hidden);
     await page.waitForTimeout(300);
+    const closed = await page.evaluate(() => ({newRun: document.getElementById("new-run-btn").checkVisibility(), story: document.getElementById("story-btn").checkVisibility(), focus: document.activeElement?.id}));
+    await page.click("#new-run-btn"); await page.waitForTimeout(200);
     const r = await page.evaluate(() => {
       const box = id => document.getElementById(id).getBoundingClientRect(), style = id => getComputedStyle(document.getElementById(id)).backgroundColor;
       const buttons = ["continue-btn", "story-btn", "recommended-btn"].map(box);
@@ -392,8 +395,8 @@ const scenarios = {
       return {gap: Math.round(b("story-btn").top - b("continue-btn").bottom), height: Math.round(b("story-btn").height), fits: b("recommended-btn").right <= innerWidth}; });
     await page.screenshot({path: require("path").join(out, "menu-continue-phone.png")});
     r.gaps.push(phone.gap); r.heights.push(phone.height); r.differ = r.differ && phone.fits;
-    return {pass: r.gaps.every(g => g >= 12) && r.heights.every(h => h >= 44) && r.focus === "continue-btn" && r.label && r.differ && r.folded,
-      notes: "gaps between buttons " + r.gaps.join("/") + " px, heights " + r.heights.join("/") + " px, focus: " + r.focus +
+    return {pass: closed.newRun && !closed.story && r.gaps.every(g => g >= 12) && r.heights.every(h => h >= 44) && closed.focus === "continue-btn" && r.focus === "story-btn" && r.label && r.differ && r.folded,
+      notes: "title shows Continue + Start a new run only: " + (closed.newRun && !closed.story) + ", gaps between buttons " + r.gaps.join("/") + " px, heights " + r.heights.join("/") + " px, focus: " + r.focus +
         ", 'Start a new game' label: " + r.label + ", Continue stands out: " + r.differ + ", options folded: " + r.folded};
   },
   async "cindergrotto-plate"(page) {

@@ -1,6 +1,9 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Fix: the survivor and the infected no longer blink to the old placeholder figure (or vanish) the first time they run, sneak, strike or get hurt, mostly on slow connections: every sprite sheet of the size in use loads up front, a sheet waiting for its colour mask shows the walk or idle pose meanwhile, and the sprite sheets are revalidated after an update.
+- Bosses and infected: the Pontão woman, David, Friend 1, Pip, the police, limping and obese infected now walk with drawn cycles in every direction.
+- Tools: sprite viewer (tools/sprite-viewer) shows every character and animation on the game floor, turning every 2 s; build.py makes a one-file copy to share.
 - Infected: the common walker now shambles (uneven steps, a dragged foot, loose arms) and the runner charges in a frantic lurch, both drawn in every direction.
 - Survivor style: Beard option (by appearance, beard, clean-shaven); the beard follows the hair colour.
 - Survivor animations: drawn walk, run and sneak cycles in every direction for the man and the woman (arms swing with the stride, the run pumps, sneaking crouches with the arms in front) replace the stiff puppet poses.

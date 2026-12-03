@@ -83,12 +83,12 @@
     "game": {
      "file": "woman_walk_game.png",
      "cell": [
-      65,
-      90
+      51,
+      86
      ],
      "anchor": [
-      31,
-      87
+      25,
+      82
      ],
      "frames": 8,
      "scale": 0.2046,
@@ -97,12 +97,12 @@
     "mini": {
      "file": "woman_walk_mini.png",
      "cell": [
-      32,
-      45
+      26,
+      43
      ],
      "anchor": [
-      16,
-      43
+      13,
+      41
      ],
      "frames": 8,
      "scale": 0.1023,
@@ -197,12 +197,12 @@
     "game": {
      "file": "david_walk_game.png",
      "cell": [
-      77,
-      90
+      63,
+      86
      ],
      "anchor": [
-      37,
-      87
+      31,
+      82
      ],
      "frames": 8,
      "scale": 0.2046,
@@ -211,12 +211,12 @@
     "mini": {
      "file": "david_walk_mini.png",
      "cell": [
-      39,
-      45
+      32,
+      43
      ],
      "anchor": [
-      18,
-      43
+      16,
+      41
      ],
      "frames": 8,
      "scale": 0.1023,
@@ -311,12 +311,12 @@
     "game": {
      "file": "friend_walk_game.png",
      "cell": [
-      59,
-      90
+      53,
+      86
      ],
      "anchor": [
-      28,
-      87
+      26,
+      82
      ],
      "frames": 8,
      "scale": 0.20942,
@@ -325,12 +325,12 @@
     "mini": {
      "file": "friend_walk_mini.png",
      "cell": [
-      30,
-      45
+      27,
+      43
      ],
      "anchor": [
-      14,
-      43
+      13,
+      41
      ],
      "frames": 8,
      "scale": 0.10471,
@@ -425,12 +425,12 @@
     "game": {
      "file": "pip_walk_game.png",
      "cell": [
-      77,
-      90
+      58,
+      86
      ],
      "anchor": [
-      39,
-      87
+      28,
+      82
      ],
      "frames": 8,
      "scale": 0.20672,
@@ -439,12 +439,12 @@
     "mini": {
      "file": "pip_walk_mini.png",
      "cell": [
-      39,
-      45
+      29,
+      43
      ],
      "anchor": [
-      19,
-      43
+      14,
+      41
      ],
      "frames": 8,
      "scale": 0.10336,
@@ -1974,12 +1974,12 @@
     "game": {
      "file": "police_walk_game.png",
      "cell": [
-      61,
-      90
+      48,
+      86
      ],
      "anchor": [
-      31,
-      87
+      24,
+      82
      ],
      "frames": 8,
      "scale": 0.20408,
@@ -1988,12 +1988,12 @@
     "mini": {
      "file": "police_walk_mini.png",
      "cell": [
-      30,
-      45
+      24,
+      43
      ],
      "anchor": [
-      15,
-      43
+      12,
+      41
      ],
      "frames": 8,
      "scale": 0.10204,
@@ -10050,12 +10050,12 @@
     "game": {
      "file": "limping_walk_game.png",
      "cell": [
-      73,
-      90
+      61,
+      88
      ],
      "anchor": [
-      36,
-      87
+      30,
+      84
      ],
      "frames": 8,
      "scale": 0.2046,
@@ -10064,12 +10064,12 @@
     "mini": {
      "file": "limping_walk_mini.png",
      "cell": [
-      37,
-      45
+      31,
+      44
      ],
      "anchor": [
-      18,
-      43
+      15,
+      42
      ],
      "frames": 8,
      "scale": 0.1023,
@@ -10653,12 +10653,12 @@
     "game": {
      "file": "obese_male_walk_game.png",
      "cell": [
-      121,
-      106
+      102,
+      104
      ],
      "anchor": [
-      59,
-      101
+      51,
+      100
      ],
      "frames": 8,
      "scale": 0.7541,
@@ -10667,11 +10667,11 @@
     "mini": {
      "file": "obese_male_walk_mini.png",
      "cell": [
-      60,
-      53
+      51,
+      52
      ],
      "anchor": [
-      29,
+      26,
       50
      ],
      "frames": 8,
@@ -10917,12 +10917,12 @@
     "game": {
      "file": "obese_female_walk_game.png",
      "cell": [
-      99,
-      106
+      79,
+      100
      ],
      "anchor": [
-      51,
-      101
+      39,
+      96
      ],
      "frames": 8,
      "scale": 0.74797,
@@ -10931,12 +10931,12 @@
     "mini": {
      "file": "obese_female_walk_mini.png",
      "cell": [
-      49,
-      53
+      39,
+      50
      ],
      "anchor": [
-      26,
-      51
+      19,
+      48
      ],
      "frames": 8,
      "scale": 0.37398,

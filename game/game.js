@@ -624,6 +624,24 @@
     titleScreen();
   }
 
+  // Title with a saved run: Continue and "Start a new run"; the new-game choices open from that button (always open
+  // when there is no save). `open` true shows them and moves focus to Story campaign.
+  function showNewRunChoices(open) {
+    let dead = false;                                   // after a death the new run is the main action: keep the choices open
+    try { dead = JSON.parse(read(storageKey) || savedText || "null")?.mode === "dead"; } catch {}
+    const saved = !$("continue-btn").hidden && !dead;
+    $("new-run-btn").hidden = !saved || open;
+    document.querySelector(".hero-setup").classList.toggle("new-closed", saved && !open);
+    if (open) requestAnimationFrame(() => { $("new-game-label").scrollIntoView({block: "nearest"}); $("story-btn").focus({preventScroll: true}); });
+  }
+
+  // Pause > Start a new run: save this run (Continue keeps it) and open the title screen at "Start a new game".
+  function newRunMenu() {
+    menu();
+    if (state.mode !== "menu") return;
+    showNewRunChoices(true);
+  }
+
   function titleScreen() {
     if (lesson) return endLesson();
     close(false);
@@ -633,6 +651,7 @@
     requestAnimationFrame(() => { if (!$("hero").hidden && !dialog.open) ($("continue-btn").hidden ? $("story-btn") : $("continue-btn")).focus({preventScroll:true}); }); // game-ui-ux: focus the primary action
     $("intro-btn").textContent = read(introKey) ? "Replay introduction" : "Beginner introduction";
     $("continue-btn").hidden = !savedText && !read(backupKey);
+    showNewRunChoices(false);
     continueLabel();
     if (state.controlStart) $("start-point").value = state.controlStart;
     $("difficulty").value = state.difficulty;
@@ -2181,7 +2200,7 @@
     if (!active()) return;
     if (dialog.open) { close(); return; }
     show("Paused", "<p>The game is paused.</p>" + button("Resume", "resume", false, "primary") +
-      '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
+      '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
       ((state.guideStep === undefined && !state.longHaul) || lesson ? "" : button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle")) +
       button("Atmosphere: " + atmosphereLabels[visualAtmosphere()], "atmosphere-options") +
       (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + "</div>", "pause");
@@ -2376,6 +2395,7 @@
     else if (action === "gfx-toggle") { look = look === "dark" ? "fast" : look === "fast" ? "classic" : "dark"; try { localStorage.setItem("clonez-gfx", look); } catch {} close(); }
     else if (action === "unstick") { close(); Sim.unstick(state); updateHud(); }
     else if (action === "menu") menu();
+    else if (action === "new-run") newRunMenu();
     else if (action === "new") { if (lesson) endLesson(); else titleScreen(); }
     else if (action === "afterlife") startAfterlife();
     else if (action === "afterlife-skip") skipAfterlife();
@@ -2809,7 +2829,7 @@
 
   const handlers = {
     "opening-btn":opening, "intro-btn":startLesson, "lesson-exit":endLesson, "afterlife-exit":endAfterlife,
-    "start-btn": () => start(), "story-btn": startStory, "recommended-btn": startRecommended, "longhaul-btn": () => start(true), "continue-btn": resumeSaved, "rules-btn": () => worldRulesEditor(),
+    "start-btn": () => start(), "story-btn": startStory, "recommended-btn": startRecommended, "longhaul-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),
     "shove-btn": shoveOrBrake, "pack-btn": bag, "gear-btn": gear, "craft-btn": crafting,
@@ -3038,6 +3058,7 @@
   $("intro-btn").textContent = read(introKey) ? "Replay introduction" : "Beginner introduction";
   const canResume = Boolean(savedText || read(backupKey));
   $("continue-btn").hidden = !canResume;
+  showNewRunChoices(false);
   continueLabel();
   const startPoint = $("start-point");
   startPoint.innerHTML = Object.entries(Data.control.starts).map(([id, point]) => '<option value="' + id + '">' + esc(point.name) + "</option>").join("");

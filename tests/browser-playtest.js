@@ -51,6 +51,8 @@ async function playtest(browser, device) {
     await byId("pause-btn").click();
     await page.getByRole("button", {name:"Save and exit",exact:true}).click();
     await byId("hero").waitFor();
+    assert.ok(await byId("new-run-btn").isVisible(), "With a save, the title offers Start a new run");
+    await byId("new-run-btn").click();                     // opens the new-game choices
     const original = await saved();
     assert.ok(original, "A save is available before testing replacements");
     await byId("advanced-start").evaluate(element => { element.open = true; });

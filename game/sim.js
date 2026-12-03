@@ -3597,7 +3597,7 @@ const Sim = (() => {
     if (o.action === "door") return door(s, o);
     if (o.action === "bed") {
       if (threats(s).length) { notify(s, "Infected are nearby. Find a safer place to rest.", true); return false; }
-      if (!p.resting && p.fatigue >= 35) {
+      if (!p.resting && sleepReady(s)) {
         if (!startSleep(s)) return false;
         s.sleepGear = o.kind === "tent" ? "tent" : "bed";
         s.sleepPending = true; p.path = [];
@@ -3665,7 +3665,7 @@ const Sim = (() => {
   function damageFactor(s) {
     const p = s.player;
     return (p.stamina < 15 ? .5 : p.stamina < 35 ? .72 : 1) *
-      (p.fatigue > 80 ? .65 : p.fatigue > 60 ? .85 : 1) * (p.pain > 40 && !p.medicine ? .8 : 1) *
+      (p.fatigue > 90 ? .55 : p.fatigue > 75 ? .7 : p.fatigue > 60 ? .85 : 1) * (p.pain > 40 && !p.medicine ? .8 : 1) *
       (p.hunger < 15 || p.hydration < 15 ? .8 : 1) * (1 + level(s, "combat") * .04);
   }
 
@@ -4699,6 +4699,9 @@ const Sim = (() => {
     return true;
   }
 
+  // A bed offers Sleep when you are tired (35), or at night from a little tiredness (20): a night in bed skips to morning.
+  const sleepReady = s => s.player.fatigue >= 35 || isNight(s) && s.player.fatigue >= 20;
+
   function startSleep(s) {
     const p = s.player;
     if (s.mode !== "play" || p.vehicle) return false;
@@ -4708,7 +4711,8 @@ const Sim = (() => {
     return true;
   }
 
-  // Sleep runs in steps so the screen can show the night passing (game.js runs a few steps per frame; moving wakes you).
+  // Sleep runs in steps so the screen can show the night passing (game.js runs enough steps per frame for
+  // Data.sleepSpeed game minutes per real second; moving wakes you).
   // Hunger and thirst keep dropping through the normal ticks. Danger, pain, a forced door or morning ends it.
   function beginSleep(s) {
     const p = s.player;
@@ -4723,7 +4727,7 @@ const Sim = (() => {
       tick(s, .25);
       if (p.hp < r.hp0 - .05) return wake(s, "Pain woke you. ");
       if (!p.resting) return wake(s, "Something woke you. ");
-      if (p.fatigue <= 4 || s.minutes - r.start >= 600) return wake(s, "");
+      if (p.fatigue <= 4 && !isNight(s) || s.minutes - r.start >= 600) return wake(s, "");   // a night's sleep lasts until morning
       const hour = Math.floor(s.minutes / 60);
       if (hour !== r.hour) { r.hour = hour; if (sleepIntruder(s)) return wake(s, "A crash at the door woke you: something forced it open! Board doors before you sleep. "); }
     }
@@ -5205,7 +5209,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {beginSleep, sleepStep, wake, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {beginSleep, sleepStep, wake, sleepReady, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

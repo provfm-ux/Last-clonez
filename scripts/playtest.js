@@ -597,7 +597,7 @@ const scenarios = {
     await page.screenshot({path: path.join(out, "live-sleep.png")});
     await page.keyboard.press("w"); await page.waitForTimeout(300);
     const after = await page.evaluate(() => { const s = pt.s(); return {asleep: Boolean(s.sleepRun), text: s.notice?.text ?? ""}; });
-    return {pass: t0 !== null && mid.asleep && mid.minutes - t0 >= 15 && !after.asleep && /You get up/.test(after.text),
+    return {pass: t0 !== null && mid.asleep && mid.minutes - t0 >= 90 && !after.asleep && /You get up/.test(after.text),
       notes: "asleep after 1.5 s: " + mid.asleep + ", " + Math.round(mid.minutes - t0) + " game min passed; key woke: " + !after.asleep + " (" + after.text + ")"};
   },
   async "rest-poses"(page) { // sitting, lying on a bed, head out of a sleeping bag: each must be drawn (Pixel Lab poses)

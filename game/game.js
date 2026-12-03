@@ -819,7 +819,7 @@
     if (o.action === "loot") return "Loot";
     if (o.action === "door") return o.kind === "fence" ? "Fence" : o.boards ? "Barricade" :
       o.broken ? "Manage" : o.locked ? "Locked" : o.latched ? "Window" : o.open ? "Close" : "Open";
-    if (o.action === "bed") return state.player.fatigue >= 35 ? "Sleep" : "Rest";
+    if (o.action === "bed") return Sim.sleepReady(state) ? "Sleep" : "Rest";
     return ({bed:"Rest", barrel:"Collector", campfire:"Campfire", radio:"Radio", garden:"Garden", tap:"Tap", generator:"Generator",
       harvest:"Chop", dismantle:"Salvage", workbench:"Build", travel:"Cross", spring:"Fill", forage:"Forage", fish:"Fish",
       "ledger-record":"Read", "ledger-event":"Investigate", "ledger-desk":"Dispatch",fungus:"Inspect",mushroom:"Inspect","field-note":"Read","campaign-page":"Read","grotto-plate":"Read","westfields-ledger":"Read","ai-terminal":"Talk","vic-diary":"Read","cinema-statue":"Take","eva-diary":"Read","cinema-note":"Read","ironworks-terminal":"Read","ironworks-cage":"Dismantle",crib:"Look"}[o.action] || "Use");
@@ -2937,7 +2937,12 @@
         state.liveSleep = true;                         // sleep plays out on screen: a few sim steps per frame until you move
         if (state.sleepRun) {
           if (input.x || input.y || sleepWake) Sim.wake(state, "You get up. ");
-          else Sim.sleepStep(state, 3);
+          else {
+            // Fast-forward: enough sim steps for Data.sleepSpeed game minutes per real second, whatever the clock and
+            // frame rate, within ~8 ms a frame so slow phones still draw (the night then takes a little longer).
+            const want = Math.ceil(Math.min(delta, .1) * Data.sleepSpeed / (.25 * state.rules.clock)), stop = performance.now() + 8;
+            for (let done = 0; done < want && state.sleepRun && performance.now() < stop; done += 2) Sim.sleepStep(state, Math.min(2, want - done));
+          }
           sleepWake = false;
         }
         else if (now >= hitStopUntil) for (let i = 0; i < steps && active(); i++) Sim.tick(state, delta / steps, input);

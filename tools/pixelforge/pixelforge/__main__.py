@@ -65,6 +65,12 @@ def main(argv=None):
     rd = sub.add_parser("readable", help="outline + contrast on the finished atlases (sheets -> reach -> poses -> anim -> readable -> looks)")
     rd.add_argument("-o", "--out", default="out/chars")
     rd.add_argument("--only", nargs="*")
+    zw = sub.add_parser("zwalk", help="infected walk atlases from Pixel Lab frames in sources/ai/<id>/walk (then looks)")
+    zw.add_argument("-o", "--out", default="out/chars")
+    zw.add_argument("--only", nargs="*")
+    bd = sub.add_parser("beard", help="beard region (mask value 128) for the bearded player character (run last, after looks)")
+    bd.add_argument("-o", "--out", default="out/chars")
+    bd.add_argument("--only", nargs="*")
     ic = sub.add_parser("icons", help="16 x 16 item icons for every item of game/data.js (recipes in pixelforge/icons.py)")
     ic.add_argument("-o", "--out", default=os.path.join(os.path.dirname(__file__), "..", "..", "..", "game", "assets", "icons"))
     ic.add_argument("--data", default=os.path.join(os.path.dirname(__file__), "..", "..", "..", "game", "data.js"))
@@ -83,6 +89,14 @@ def main(argv=None):
     if a.cmd == "fetch":
         for u in a.urls:
             print(fetch(u))
+        return
+    if a.cmd == "zwalk":
+        from .anim import build_infected_walk
+        build_infected_walk(a.out, a.only)
+        return
+    if a.cmd == "beard":
+        from .beard import build as build_beard
+        build_beard(a.out, a.only)
         return
     if a.cmd == "anim":
         from .anim import build as build_anim

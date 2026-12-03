@@ -11,6 +11,7 @@ const counts = {};
 let heldWeapon = null, heldWeaponAt = null;
 const infectedFrames = [], survivorFrames = [], charDraws = [], charRequests = [];
 const lookDraws = [];                                                       // zombie looks: recoloured sheets drawn (canvas.look = "file|look")
+const putLog = [];                                                          // every putImageData (recoloured atlases)
 let fakePixels = null;                                                      // (image, w, h) -> pixel data for getImageData, or null: no pixels
 const bagPigments = new Set(["#3b2822","#c4875e","#985b40","#714534","#513629","#e0b784"]);
 const bagPixels = [];
@@ -32,6 +33,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
       if (opLog && (k === "fillText" || k === "drawImage" && args.length === 9)) opLog.push(k === "fillText" ? "text:" + args[0] : "sprite");
       if (k === "drawImage" && args.length === 3) t.drawn = args[0];          // what getImageData reads back
       if (k === "putImageData" && owner) owner.pixels = args[0].data;
+      if (k === "putImageData") putLog.push(args[0].data);
       if (k === "fillRect" && (t.fillStyle === "#afc1c66b" || t.fillStyle === "#879fa840")) rippleFrames.push(args);
       if (k === "fillRect" && bagPigments.has(t.fillStyle)) bagPixels.push(t.fillStyle);
       if (k === "translate" && !lastTranslate) lastTranslate = args;
@@ -661,6 +663,27 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     for (let i = 0; i < 12; i++) { cs.player.x += .12; View.render(cs, .3 + i / 60, 1 / 60); }
     const rows = new Set(charDraws.filter(a => a[0]._s.includes("protagonist_walk_mini")).map(a => a[2] / a[4]));
     check("personagens 8 direções: a andar usa o ciclo de caminhada e muda de frame com o passo", rows.size >= 4, rows.size + " frames distintos");
+    {                                                                       // barba sim/não: a máscara 128 é a barba (cor do cabelo ou pele)
+      const beardPixels = (file, w, h) => {
+        const d = new Uint8ClampedArray(w * h * 4);
+        for (let p = 0; p < w * h; p++) d.set(file.endsWith("_mask.png") ? [128, 128, 128, 255] : [70, 55, 45, 255], p * 4);
+        return d;
+      };
+      fakePixels = (img, w, h) => beardPixels(typeof img?._s === "string" ? img._s : "", w, h);
+      const tone = (beard, hairColor) => {
+        Object.assign(cs.player, {beard, hairColor, skinTone: "light"}); putLog.length = 0;
+        for (let i = 0; i < 3; i++) View.render(cs, 20 + i / 60, 1 / 60);
+        const d = putLog.at(-1); return d ? [d[0], d[1], d[2]] : null;
+      };
+      const shaven = tone("none", "blond"), bearded = tone("full", "black"), byLook = tone("default", "auburn");
+      const skin = [0xdb, 0xb9, 0x9c], near = (a, b, k) => a && a.every((v, i) => Math.abs(v - b[i] * k) <= b[i] * .15 + 2);
+      check("barba: sem barba a zona da barba fica cor de pele, com barba fica da cor do cabelo, por defeito o homem tem barba",
+        near(shaven, skin, 1) && bearded && bearded[0] < 80 && byLook && byLook[0] > byLook[2] + 20 && Math.abs(byLook[0] - skin[0]) > 30,
+        JSON.stringify({shaven, bearded, byLook}));
+      check("barba: a opção existe nos estilos e vem 'por aparência' por defeito",
+        context.Data.survivorStyle.beard && context.Data.character({}).beard === "default");
+      fakePixels = null; Object.assign(cs.player, {beard: "default", hairColor: "default", skinTone: "medium"});
+    }
     cs.player.moving = false;
     check("personagens 8 direções: o jogador pede as máscaras de recolor (pele, cabelo, casaco)",
       charRequests.some(r => r.endsWith("protagonist_mini_mask.png")) && charRequests.some(r => r.endsWith("protagonist_walk_mini_mask.png")),

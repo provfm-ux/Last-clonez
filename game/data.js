@@ -678,6 +678,9 @@ const Data = (() => {
       brown:{label:"Brown",color:"#634735"}, blond:{label:"Blond",color:"#aa8a55"},
       auburn:{label:"Auburn",color:"#884c3a"}, grey:{label:"Grey",color:"#92928a"}
     }},
+    beard:{label:"Beard", options:{
+      default:{label:"By appearance"}, full:{label:"Beard"}, none:{label:"Clean-shaven"}
+    }},
     jacketColor:{label:"Jacket colour", options:{
       sage:{label:"Sage",color:"#748d7a"}, blue:{label:"Slate blue",color:"#566d86"},
       burgundy:{label:"Burgundy",color:"#865762"}, charcoal:{label:"Charcoal",color:"#52585b"},

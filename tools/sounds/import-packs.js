@@ -45,14 +45,15 @@ const uiFile = rel => path.join(ui, rel), horrorFile = (dir, n) => path.join(hor
 // Menu sounds stay dry and short; only the two achievement cues get the room.
 const grim = (cut, room) => "asetrate=44100*0.89,aresample=44100,lowpass=f=" + cut + ",lowpass=f=" + cut + (room ? ",aecho=0.8:0.5:23|41:0.18|0.1" : "");
 
-// Menus. The click is the softest cursor tick; open, close, confirm and refusal are the low "style 4/5" tones of the pack.
+// Menus. Every routine tap (button, confirm, opening and closing a menu such as a door's) is one of the pack's short cursor
+// clicks, never a tone (mestre: "um clique é mais gratificante"). Refusal is the low "style 4" error tone.
 // Objective done and skill level up are the only longer tones (the "achievements"), still low and muffled.
-const uiCues = [["ui-click", "Cursor_tones/cursor_style_5.ogg", 2400], ["ui-open", "Confirm_tones/style5/confirm_style_5_001.ogg", 2400],
-  ["ui-close", "Back_tones/style5/back_style_5_001.ogg", 2400], ["ui-confirm", "Confirm_tones/style4/confirm_style_4_001.ogg", 2600],
+const uiCues = [["ui-click", "Cursor_tones/cursor_style_5.ogg", 2400], ["ui-open", "Cursor_tones/cursor_style_4.ogg", 2400],
+  ["ui-close", "Cursor_tones/cursor_style_4.ogg", 1800], ["ui-confirm", "Cursor_tones/cursor_style_2.ogg", 2400],
   ["ui-error", "Error_tones/style4/error_style_4_001.ogg", 2000], ["ui-notify", "Confirm_tones/style6/confirm_style_6_001.ogg", 2200],
   ["ui-level-up", "Confirm_tones/style6/confirm_style_6_004.ogg", 2600]];
 for (const [name, file, cut] of uiCues) {
-  const bell = name === "ui-notify" || name === "ui-level-up", tap = name === "ui-click" || name === "ui-confirm";
+  const bell = name === "ui-notify" || name === "ui-level-up", tap = name !== "ui-error";
   const x = trim(decode(uiFile(file), grim(cut, bell)), bell ? .12 : .02), keep = bell ? x.length : Math.floor((tap ? .16 : .32) * R);
   write(name, fade(match(x.slice(0, keep), refOf(name)), .002, bell ? .06 : .05));
 }

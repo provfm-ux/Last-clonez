@@ -205,7 +205,7 @@ const Data = (() => {
     damage:{label:"Infected damage (%)", min:40, max:175, step:5},
     loot:{label:"Loot quantity (%)", min:40, max:180, step:5},
     needs:{label:"Hunger, thirst and fatigue rate (%)", min:25, max:175, step:5},
-    clock:{label:"Game minutes per real second", choices:{0.4:"0.4 · 60 minutes per day (Realistic)", 1:"1 · 24 minutes per day", 1.6:"1.6 · 15 minutes per day (Mobile)", 2:"2 · 12 minutes per day", 3:"3 · 8 minutes per day", 4:"4 · 6 minutes per day"}, numeric:true},
+    clock:{label:"Game minutes per real second", choices:{0.4:"0.4 · 60 minutes per day (Realistic)", 1:"1 · 24 minutes per day", 1.6:"1.6 · 15 minutes per day (Mobile)", 2:"2 · 12 minutes per day", 3:"3 · 8 minutes per day (needs slower per day)", 4:"4 · 6 minutes per day (needs slower per day)"}, numeric:true},
     startHour:{label:"Starting hour (0–23)", min:0, max:23, step:1},
     weather:{label:"Weather", choices:{cycle:"Passing rain", showers:"Frequent showers", rain:"Steady rain", dry:"Dry"}},
     infection:{label:"Viral transmission", choices:{bites:"Bites only", wounds:"Bites, cuts and scratches", off:"Off"}},
@@ -362,6 +362,8 @@ const Data = (() => {
   const nightSight = {base:3, moon:2.5};
   // Chance per hour asleep that an infected forces a door of your building: open/broken door, or closed but not boarded.
   const sleepRisk = {open:.3, closed:.04};
+  // Asleep in live play, time runs at this many game minutes per real second (a night of 8 h in about 5 s).
+  const sleepSpeed = 100;
   // Antiviral serum: below `clears` % virus it cures you; above, it only knocks the virus back by `late`.
   const cure = {clears:75, late:40};                                // blood left where blows land (transient, see Sim splat)
   const opening = {
@@ -789,6 +791,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

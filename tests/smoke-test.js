@@ -224,6 +224,36 @@ for (const [mode, expected] of [["training", false], ["survival", true]]) {
   check("ritmo: a sede a zero mata mais depressa do que a fome a zero", thirstLoss > 1.8 * hungerLoss && hungerLoss > 0, hungerLoss.toFixed(1) + " vs " + thirstLoss.toFixed(1));
   const perDay = mode => { const r = Data.modes[mode].needs ?? 100, c = Data.modes[mode].clock ?? 2; return r / 100 * 2 / Math.max(2, c); };
   check("ritmo: Fácil gasta 20-35 % das necessidades do normal por dia de jogo", perDay("longhaul") >= .2 && perDay("longhaul") <= .35, perDay("longhaul").toFixed(2)); }
+// Dormir à noite salta até de manhã, mesmo com pouco cansaço; de dia é uma sesta até descansar.
+{ const risk = {...Data.sleepRisk}; Object.assign(Data.sleepRisk, {open: 0, closed: 0});
+  const night = fresh("training"); night.world.enemies = []; night.minutes = Math.floor(night.minutes / 1440) * 1440 + 22 * 60; night.player.fatigue = 25;
+  const ready = Sim.sleepReady(night), slept = Sim.sleep(night), hour = night.minutes % 1440 / 60;
+  check("sono: à noite a cama já deixa dormir com cansaço 20-35", ready && slept);
+  check("sono: uma noite na cama acaba de manhã (06:30-08:00)", hour >= 6.5 && hour < 8, hour.toFixed(2) + " h");
+  const day = fresh("training"); day.world.enemies = []; day.minutes = Math.floor(day.minutes / 1440) * 1440 + 13 * 60; day.player.fatigue = 25;
+  check("sono: de dia, cansaço 25 só dá para descansar", !Sim.sleepReady(day));
+  day.player.fatigue = 40; Sim.sleep(day); const nap = day.minutes % 1440 / 60 - 13;
+  check("sono: uma sesta de dia acaba quando descansas (3-7 h)", nap >= 3 && nap <= 7, nap.toFixed(2) + " h");
+  Object.assign(Data.sleepRisk, risk); }
+// Esperar sentado ou deitado, sem sono: o tempo corre até à hora escolhida; perigo interrompe.
+{ const s = fresh("training"); s.world.enemies = []; s.player.fatigue = 5;
+  const seat = s.world.objects.find(o => o.active !== false && Sim.isSeat(o) && Sim.isRestSpot(o));
+  let placed = false;
+  if (seat) for (const r of [.7, .9, 1.2]) for (let a = 0; a < 24 && !placed; a++) {
+    const p = {x: seat.x + Math.cos(a * Math.PI / 12) * r, y: seat.y + Math.sin(a * Math.PI / 12) * r};
+    if (World.clear(s.world, p.x, p.y, .18)) { Object.assign(s.player, p, {path: []}); placed = Sim.reachableObject(s, seat); }
+  }
+  if (!placed) check("espera: há uma cadeira alcançável", false);
+  else {
+    const t0 = s.minutes, ok = Sim.beginWait(s, seat, 180); while (Sim.waitStep(s, 50));
+    check("espera: sentado, 3 h passam sem precisar de cansaço", ok && Math.abs(s.minutes - t0 - 180) < .01 && !s.waitRun && s.player.resting, ((s.minutes - t0) / 60).toFixed(2) + " h");
+    const night = s.minutes % 1440 >= 1200 || s.minutes % 1440 < 390;
+    Sim.beginWait(s, seat, night ? "dawn" : "dusk"); while (Sim.waitStep(s, 50));
+    const hour = s.minutes % 1440;
+    check("espera: até ao anoitecer ou amanhecer acaba à hora certa", Math.abs(hour - (night ? 390 : 1200)) < .01, (hour / 60).toFixed(2) + " h");
+    s.player.hunger = 10;
+    check("espera: recusada com muita fome", !Sim.beginWait(s, seat, 60));
+  } }
 // Ritmo do dia: um dia acordado cansa (sem chegar a exausto), dormir recupera mais do que descansar, e uma hora de jogo
 // cura o mesmo no relógio Realista (0.4) e no normal (2).
 { const hours = (s, h) => { const m0 = s.minutes; while (s.mode === "play" && s.minutes - m0 < h * 60) Sim.tick(s, .1, idle); return s; };

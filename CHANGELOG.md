@@ -1,6 +1,9 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Waiting: sit on a chair or sofa, or lie on a bed, and pick Wait 1 h, Wait 3 h or Wait until dusk/dawn: time runs fast like sleep, without needing to be tired. Danger, pain, moving, hunger or thirst stop it. A bed you are not tired enough to sleep in now offers rest or wait.
+- Fix: sleeping now really fast-forwards. Time runs at about 100 game minutes per real second on any clock and device (a night in about 5-8 s; phones ran at ~15). A night in bed lasts until morning, and at night a bed offers Sleep from tiredness 20.
+- Balance: tiredness weighs more in a fight (hits at 70 % from 75 tiredness, 55 % from 90). The clock menu says that clocks 3 and 4 slow needs per day.
 - Balance (compared with The Long Dark, Project Zomboid and Don't Starve): at zero, thirst now kills in about 17 game hours and hunger in about 33, so water stays the tighter clock. Easy · 30 Days needs go from 25 % to 50 %: a can lasts about 2.5 days instead of 5, so scavenging food still matters.
 - Balance: tiredness now follows the day. About 16 hours awake leave you ready for a night's sleep (Drowsy after ~20 h), sleep clears fatigue 2.5x faster than resting awake (resting was 3.5x faster than sleep), and sleeping heals more than sitting.
 - Balance: healing, wound infection, starving and the virus run on game time at clocks up to 2, so an hour of sleep or waiting heals or harms the same at Realistic, Campaign and Standard pace (Realistic used to heal 5x faster and turn a bitten survivor in 15 game hours).

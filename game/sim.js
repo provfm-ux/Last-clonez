@@ -4520,7 +4520,9 @@ const Sim = (() => {
     p.wounds = p.wounds.filter(w => gradual ? (w.healing ?? 0) < healTime(w) : !(w.bandaged && w.clean && w.age > 300 / pace));
     p.pain = clamp(pain, 0, 100);
     if (p.exposure) { p.exposure = Math.min(100, p.exposure + dt * pace * .045); if (p.exposure >= 100) { p.hp -= dt * 2; s.harm = "the virus"; } }
-    if (!p.hunger || !p.hydration) { p.hp -= dt * pace * .2; s.harm = p.hydration ? "hunger" : p.hunger ? "thirst" : "thirst and hunger"; }
+    // At zero, thirst kills in about 17 game hours and hunger in about 33 (both together faster): like The Long Dark,
+    // where dehydration kills in 2 days and starvation in 4, water is the tighter clock.
+    if (!p.hunger || !p.hydration) { p.hp -= dt * pace * ((p.hunger ? 0 : .1) + (p.hydration ? 0 : .2)); s.harm = p.hydration ? "hunger" : p.hunger ? "thirst" : "thirst and hunger"; }
     p.hp = clamp(p.hp, 0, 100);
   }
 

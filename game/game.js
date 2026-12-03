@@ -86,6 +86,7 @@
     return String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
   };
   const day = () => Math.floor(state.minutes / 1440) + 1;
+  const partOfDay = minutes => { const m = minutes % 1440; return m < 390 || m >= 1200 ? "Night" : m < 720 ? "Morning" : m < 1050 ? "Afternoon" : "Evening"; };
   const itemCount = id => Sim.quantity(state.player.bag, id);
   const objectIndex = object => state.world.objects.indexOf(object);
   const formatWeight = n => n.toFixed(1);
@@ -117,7 +118,7 @@
       if (previous && previous !== text) backUp(previous);
       savedText = text;
       validatedSave = text;
-      $("save-status").textContent = "SAVED · " + time(state.minutes);
+      $("save-status").textContent = "SAVED";
       if (showNotice) Sim.notify(state, "Game saved in this browser.");
       nextSave = state.elapsed + 12;
       return true;
@@ -895,8 +896,10 @@
     }
     $("day").textContent = "DAY " + String(day()).padStart(2, "0") + " · " + Sim.season(state).short;
     const watch = itemCount("watch") > 0, reading = watch ? Sim.watchReading(state) : null;
-    $("timer").textContent = time(state.minutes) + (watch ? " · " + (reading.left >= 60 ? Math.floor(reading.left / 60) + "h" : reading.left + "m") + (reading.night ? " to dawn" : " to dark") : "");
-    $("timer").title = watch ? "Wristwatch: " + reading.text : "";
+    // Without a wristwatch you only know the light (Morning, Afternoon, Evening, Night); the watch shows the exact time.
+    $("timer").textContent = watch ? reading.clock + " · " + (reading.left >= 60 ? Math.floor(reading.left / 60) + "h" : reading.left + "m") + (reading.night ? " to dawn" : " to dark") :
+      partOfDay(state.minutes);
+    $("timer").title = watch ? "Wristwatch: " + reading.text : "Find a wristwatch to know the exact time.";
     $("weather").textContent = state.weather;
     const area = Regions.definitions[state.world.region], zone = World.zoneAt(state.world, p.x, p.y);
     $("location").textContent = state.mode === "menu" ? "COLD VALE" : state.world.region === Regions.home || zone.short === area.name.toUpperCase() ?

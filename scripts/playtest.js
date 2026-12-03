@@ -587,6 +587,15 @@ const scenarios = {
     const sneak = await page.evaluate(() => pt.s().quiet && document.getElementById("run-btn").getAttribute("aria-pressed") === "false");
     return {pass: visible && running && sneak, notes: "both buttons shown: " + visible + ", Run + D runs: " + running + ", Sneak turns Run off: " + sneak};
   },
+  async "watch-clock"(page) { // the HUD shows only the part of the day without a wristwatch, the exact time with one
+    await startCampaign(page);
+    const read = () => page.evaluate(() => ({timer: document.getElementById("timer").textContent, saved: document.getElementById("save-status").textContent}));
+    await page.evaluate(() => { const s = pt.s(); s.player.bag = s.player.bag.filter(i => i.id !== "watch"); s.minutes = Math.floor(s.minutes / 1440) * 1440 + 14 * 60; });
+    await page.waitForTimeout(400); const without = await read();
+    await page.evaluate(() => pt.s().player.bag.push({id: "watch", qty: 1})); await page.waitForTimeout(400); const withWatch = await read();
+    return {pass: without.timer === "Afternoon" && /^14:\d\d · \d+h to dark$/.test(withWatch.timer) && !/\d/.test(without.saved),
+      notes: "no watch: " + without.timer + ", watch: " + withWatch.timer + ", save label: " + without.saved};
+  },
   async "live-sleep"(page) { // sleeping plays out on screen (time runs fast, survivor in bed) until a key wakes you
     await startCampaign(page);
     const t0 = await page.evaluate(() => { const s = pt.s(); pt.calm(); s.world.enemies = []; s.zoom = 2.5; s.player.fatigue = 85;

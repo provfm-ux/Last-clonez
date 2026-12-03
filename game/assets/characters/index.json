@@ -539,12 +539,12 @@
     "game": {
      "file": "walker_walk_game.png",
      "cell": [
-      61,
-      90
+      49,
+      86
      ],
      "anchor": [
-      30,
-      87
+      24,
+      83
      ],
      "frames": 8,
      "scale": 0.20566,
@@ -553,12 +553,12 @@
     "mini": {
      "file": "walker_walk_mini.png",
      "cell": [
-      30,
-      45
+      24,
+      43
      ],
      "anchor": [
-      15,
-      43
+      12,
+      41
      ],
      "frames": 8,
      "scale": 0.10283,
@@ -812,11 +812,11 @@
     "game": {
      "file": "runner_walk_game.png",
      "cell": [
-      82,
-      84
+      88,
+      85
      ],
      "anchor": [
-      39,
+      44,
       82
      ],
      "frames": 8,
@@ -826,11 +826,11 @@
     "mini": {
      "file": "runner_walk_mini.png",
      "cell": [
-      41,
+      44,
       42
      ],
      "anchor": [
-      19,
+      22,
       41
      ],
      "frames": 8,

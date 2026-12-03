@@ -52,4 +52,17 @@ for tier in ("mini", "game"):
     w, east = img[:chh, anim.DIRS.index("W") * cw:(anim.DIRS.index("W") + 1) * cw], img[:chh, anim.DIRS.index("E") * cw:(anim.DIRS.index("E") + 1) * cw]
     a, b = (w[..., 3] > 0).sum(), (east[..., 3] > 0).sum()
     check(abs(int(a) - int(b)) <= .08 * b, f"walk {tier}: west is the mirrored east ({a} vs {b} px)")
+# Drawn infected walks (zwalk): the real atlases use only the idle palette, so the zombie look tables cover every frame.
+real = os.path.join(os.path.dirname(__file__), "..", "..", "..", "game", "assets", "characters")
+idx = {c["id"]: c for c in json.load(open(os.path.join(real, "index.json")))["characters"]}
+for cid in ("walker", "runner"):
+    check(anim.ai_available(cid, "walk"), f"{cid}: Pixel Lab walk frames present")
+    for tier in ("mini", "game"):
+        w, t = idx[cid]["walk"][tier], idx[cid]["tiers"][tier]
+        wa = np.array(Image.open(os.path.join(real, w["file"])).convert("RGBA"))
+        ia = np.array(Image.open(os.path.join(real, t["file"])).convert("RGBA"))
+        walk_cols = {tuple(c) for c in wa[..., :3][wa[..., 3] > 0]}
+        idle_cols = {tuple(c) for c in ia[..., :3][ia[..., 3] > 0]}
+        check(walk_cols <= idle_cols, f"{cid} {tier}: walk colours all in the idle palette ({len(walk_cols - idle_cols)} extra)")
+        check(w["frames"] == 8 and w.get("outline") and wa.shape[:2] == (w["cell"][1] * 8, w["cell"][0] * 8), f"{cid} {tier}: 8-frame outlined atlas")
 print("Tudo OK")

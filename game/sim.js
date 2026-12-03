@@ -4487,18 +4487,21 @@ const Sim = (() => {
 
   function updateNeeds(s, dt) {
     // Needs follow game time on clocks slower than the default 2 (1.6 campaign, 0.4 Realistic), so a day costs the same food,
-    // water and sleep at any of those paces. Clocks 2-4 are unchanged.
+    // water and sleep at any of those paces. Clocks 2-4 are unchanged. Slow processes (healing, starving, the virus) use
+    // the same pace, so an hour asleep or waiting heals or harms the same at every clock up to 2.
+    // Fatigue: about 3 per hour awake on foot (16 h -> ~50, Drowsy after ~20 h), 7.5 per hour asleep in a bed (a night of
+    // 6-8 h clears a day), and only 3 per hour sitting or lying awake: resting eases the body, sleep clears tiredness.
     const pace = Math.min(1, s.rules.clock / 2);
     const p = s.player, rate = s.rules.needs / 100 * pressure(s) * pace, gradual = s.rules.care === "gradual";
     const inDanger = threats(s).length > 0;
     const floor = Data.modes[s.difficulty]?.noStarve ? 8 : 0;
     p.hunger = Math.max(floor, p.hunger - dt * .07 * rate * trait(s,"hunger") * (p.sleeping ? .5 : 1));
     p.hydration = Math.max(floor, p.hydration - dt * (s.running ? .15 : .1) * rate * trait(s,"thirst") * (p.sleeping ? .5 : 1));
-    p.fatigue = clamp(p.fatigue + dt * (p.sleeping ? -.45 * pace * sleepRest(s) : p.resting ? -1.6 * pace : (s.running ? .075 : .04) * rate * trait(s,"fatigue")), 0, 100);
+    p.fatigue = clamp(p.fatigue + dt * (p.sleeping ? -.25 * pace * sleepRest(s) : p.resting ? -.1 * pace : (s.running ? .17 : .1) * rate * trait(s,"fatigue")), 0, 100);
     if (p.resting) {
       if (inDanger) { p.resting = false; notify(s, "Danger interrupted your rest.", true); }
       else if (p.hunger > 25 && p.hydration > 25 && (!gradual || !p.wounds.some(w => !w.bandaged))) {
-        p.hp = Math.min(100, p.hp + dt * (gradual ? .38 : .12) * (p.sleeping ? .5 : 1));
+        p.hp = Math.min(100, p.hp + dt * pace * (gradual ? .38 : .12) * (p.sleeping ? sleepRest(s) : .6));
       }
     }
     p.panic = clamp(p.panic + dt * (inDanger ? 6 * trait(s,"panic") * (cinemaBuff(s) ? Data.cinemaTrap.panicRate : 1) : -9), 0, 100);
@@ -4506,18 +4509,18 @@ const Sim = (() => {
     for (const w of p.wounds) {
       w.age += dt;
       if (!w.bandaged) { p.hp -= w.bleed * dt * trait(s,"bleeding") * (assist(s, "bleed") ? .55 : 1); s.harm = "blood loss"; }
-      if (!w.clean) w.infection = Math.min(100, w.infection + dt * (gradual ? w.bandaged ? .04 : .24 : .018));
-      if (gradual && w.infection >= 40) { p.hp -= dt * .08; s.harm = "a wound infection"; }
+      if (!w.clean) w.infection = Math.min(100, w.infection + dt * pace * (gradual ? w.bandaged ? .04 : .24 : .018));
+      if (gradual && w.infection >= 40) { p.hp -= dt * pace * .08; s.harm = "a wound infection"; }
       if (gradual && w.bandaged) {
-        const progress = (p.resting ? 1.8 : 1) * (w.clean ? 1 : .5) * Data.roles[s.role].medical * trait(s,"heal");
-        w.healing = (w.healing ?? 0) + dt * progress;
+        const progress = (p.sleeping ? 2.2 : p.resting ? 1.8 : 1) * (w.clean ? 1 : .5) * Data.roles[s.role].medical * trait(s,"heal");
+        w.healing = (w.healing ?? 0) + dt * pace * progress;
       }
       pain += (w.bandaged ? 6 : 14) + w.infection * .1;
     }
-    p.wounds = p.wounds.filter(w => gradual ? (w.healing ?? 0) < healTime(w) : !(w.bandaged && w.clean && w.age > 300));
+    p.wounds = p.wounds.filter(w => gradual ? (w.healing ?? 0) < healTime(w) : !(w.bandaged && w.clean && w.age > 300 / pace));
     p.pain = clamp(pain, 0, 100);
-    if (p.exposure) { p.exposure = Math.min(100, p.exposure + dt * .045); if (p.exposure >= 100) { p.hp -= dt * 2; s.harm = "the virus"; } }
-    if (!p.hunger || !p.hydration) { p.hp -= dt * .2; s.harm = p.hydration ? "hunger" : p.hunger ? "thirst" : "thirst and hunger"; }
+    if (p.exposure) { p.exposure = Math.min(100, p.exposure + dt * pace * .045); if (p.exposure >= 100) { p.hp -= dt * 2; s.harm = "the virus"; } }
+    if (!p.hunger || !p.hydration) { p.hp -= dt * pace * .2; s.harm = p.hydration ? "hunger" : p.hunger ? "thirst" : "thirst and hunger"; }
     p.hp = clamp(p.hp, 0, 100);
   }
 

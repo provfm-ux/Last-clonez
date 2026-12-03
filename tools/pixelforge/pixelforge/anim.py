@@ -369,7 +369,8 @@ def ai_cycle(cid, name, colours):
         for f in fr:
             alpha |= f[..., 3] > 0
     ys, xs = np.nonzero(alpha)
-    ax, ay = AI_ANCHOR
+    h0, w0 = alpha.shape                                # 176 x 176 (AI_ANCHOR), or larger for the big infected: feet 8 px up
+    ax, ay = (w0 // 2, h0 - 8) if (w0, h0) != (176, 176) else AI_ANCHOR
     half = int(max(ax - xs.min(), xs.max() - ax)) + 2   # symmetric about the feet, so mirrored views share the anchor
     x0, x1, y0, y1 = ax - half, ax + half + 1, ys.min() - 1, max(ys.max(), ay) + 2
     out = []
@@ -478,7 +479,7 @@ def build_infected_walk(out_dir, only=None):
     index = json.load(open(path))
     for ch in index["characters"]:
         cid = ch["id"]
-        if ch.get("category") != "infected" or (only and cid not in only) or not ai_available(cid, "walk"):
+        if ch.get("category") not in ("infected", "boss") or (only and cid not in only) or not ai_available(cid, "walk"):
             continue
         def tier_cells(tier):
             t = ch["tiers"][tier]

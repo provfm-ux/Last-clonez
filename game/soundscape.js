@@ -52,7 +52,7 @@ const Soundscape = (() => {
   }
   // Volume groups (audio-design): one 0..1 slider per group, applied squared so the whole slider travel is audible; 0 is silence.
   const volumes = {music:1, effects:1, infected:1};
-  const group = cue => ["tension","nightTheme","danger","violin"].includes(cue.kind) ? "music" :
+  const group = cue => ["tension","danger","violin"].includes(cue.kind) ? "music" :
     cue.kind.startsWith("zombie.") || cue.zombieVoice || ["near","distant","horde","tapSocial"].includes(cue.kind) ? "infected" : "effects";
   function setVolumes(values) {
     for (const key of Object.keys(volumes)) if (Number.isFinite(values?.[key])) volumes[key] = Math.min(1, Math.max(0, values[key]));
@@ -93,8 +93,10 @@ const Soundscape = (() => {
       ["cough",.28,{flat:true}],["eat",.25,{flat:true}],["drink",.25,{flat:true}],["bandage",.25,{flat:true}],["craft",.25,{flat:true}],
       ["zip",.22,{flat:true}],["flashlight",.18,{flat:true}],["dryFire",.25,{flat:true}],
       ...["Click","Open","Close","Confirm","Error","Notify","LevelUp"].map(n => ["ui" + n,.12,{flat:true}]),
-      ["nightTheme",.18,{flat:true,lazy:true,single:true}],["danger",.25,{flat:true,lazy:true,single:true}],["violin",.3,{lazy:true,single:true}]
-    ].map(([id,gain,extra]) => [id,{seconds:0,gain,cut:20000,file:true,...extra}]))
+      ["danger",.25,{flat:true,lazy:true,single:true}],["violin",.3,{lazy:true,single:true}]
+    ].map(([id,gain,extra]) => [id,{seconds:0,gain,cut:20000,file:true,...extra}])),
+    // Recorded footsteps for a surface (played through stepSoft/stepHard, so these gains are never used).
+    stepConcrete:{seconds:0,gain:0,cut:20000,file:true}, stepFloor:{seconds:0,gain:0,cut:20000,file:true}
   };
   // The recorded tension music is a 30 s piece: it replaces the synth drone and never stacks on itself.
   configs.tension = {...configs.tension, lazy:true, single:true};
@@ -244,7 +246,7 @@ const Soundscape = (() => {
 
   // Footsteps by surface: heel then toe, each surface its own texture. Loudness is set by the target peak.
   const steps = {grass:{seconds:.2,peak:.21}, sand:{seconds:.2,peak:.23}, gravel:{seconds:.24,peak:.38},
-    concrete:{seconds:.16,peak:.42}, wood:{seconds:.22,peak:.44}, water:{seconds:.36,peak:.38}, puddle:{seconds:.3,peak:.4}};
+    concrete:{seconds:.16,peak:.42}, wood:{seconds:.22,peak:.44}, floor:{seconds:.22,peak:.44}, water:{seconds:.36,peak:.38}, puddle:{seconds:.3,peak:.4}};
 
   function makeStep(ctx, surface, take) {
     const {seconds,peak} = steps[surface], rate = crispRate;
@@ -284,6 +286,7 @@ const Soundscape = (() => {
         case "concrete": // sharp heel click, a short scuff
           sample = (.8*edge+.3*texture)*(tap(t,heel,110)+.7*tap(t,toe,120)) +
             (.35*tone(150,t)+.3*body)*tap(t,heel,70) + .2*texture*tap(t,toe,40); break;
+        case "floor": // indoor floor (the recorded carpet steps replace this when loaded)
         case "wood": // hollow boards: low thump and a short wooden ring
           sample = (.45*tone(105,t)+.25*tone(187,t)+.4*body)*tap(t,heel,55) +
             .12*modal(materials.wood,[heel,toe],t,detune,1.8) + .3*edge*tap(t,toe,120); break;
@@ -413,9 +416,13 @@ const Soundscape = (() => {
     try {
       let library = buffers.get(ctx);
       if (!library) { library = new Map(); buffers.set(ctx,library); }
-      const stored = recordings.get(ctx)?.clips.get(cue.kind);
+      const step = cue.kind === "stepSoft" || cue.kind === "stepHard";
+      const surface = step && Object.hasOwn(steps,cue.surface ?? "") ? cue.surface : "";
+      // A surface with recorded steps (concrete, indoor floor) plays those; the others keep their synth texture.
+      const stepId = surface && "step" + surface[0].toUpperCase() + surface.slice(1);
+      const stored = recordings.get(ctx)?.clips.get(stepId && recordingsFor(ctx).clips.has(stepId) ? stepId : cue.kind);
       // A cue with several recordings plays a different one each time it can.
-      const recording = Array.isArray(stored) ? pickRecording(ctx,cue.kind,stored) : stored;
+      const recording = Array.isArray(stored) ? pickRecording(ctx,stepId && recordingsFor(ctx).clips.has(stepId) ? stepId : cue.kind,stored) : stored;
       const count = recording ? 1 : takes[cue.kind] ?? 1;
       let last = lastTake.get(ctx);
       if (!last) { last = new Map(); lastTake.set(ctx,last); }
@@ -425,8 +432,6 @@ const Soundscape = (() => {
       if (count > 1 && take >= previous && previous >= 0) take++;
       last.set(cue.kind,take);
       const material = materialFor(cue.kind,cue.kind === "chopWood" ? "wood" : cue.material);
-      const step = cue.kind === "stepSoft" || cue.kind === "stepHard";
-      const surface = step && Object.hasOwn(steps,cue.surface ?? "") ? cue.surface : "";
       const key = surface ? "step:" + surface + ":" + take : cue.kind + ":" + material + ":" + take;
       if (!recording && !library.has(key)) library.set(key,surface ? makeStep(ctx,surface,take) : makeBuffer(ctx,cue.kind,take,material));
       // The one gasp recording plays as different breaths: pitched up or down, and every other time it trails away.

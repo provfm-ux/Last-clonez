@@ -180,13 +180,19 @@ async function generated() {
     createConvolver() { const c = node(); c.convolver = true; return c; }
   };
   const files = {rainLight: "audio/rain-light.mp3", rainIndoor: "audio/rain-indoor.mp3", tension: "audio/tension.mp3", painLight: "audio/pain-light.mp3", engine: "audio/engine.mp3",
-    eat: ["audio/eat.mp3", "audio/eat-22.mp3"], breathless: "audio/breathless.mp3", uiClick: "audio/ui-click.mp3"};
+    eat: ["audio/eat.mp3", "audio/eat-22.mp3"], breathless: "audio/breathless.mp3", uiClick: "audio/ui-click.mp3",
+    stepConcrete: ["audio/step-concrete-1.mp3", "audio/step-concrete-2.mp3"]};
   const sandbox = vm.createContext({Recordings: files, Level: {seeded: seed => () => (seed = seed * 16807 % 2147483647) / 2147483647}, atob, performance,
     async fetch(url) { fetched.push(url); if (url.endsWith("eventos.json")) return {ok: true, async json() { return {events: {"zombie.common.death": {files_ogg: ["z/death_1.ogg"], files_mp3: ["z/death_1.mp3"]}}}; }};
-      return {ok: true, async arrayBuffer() { return new ArrayBuffer(url.includes("rain") || url.includes("engine") ? 6 : url.includes("tension") ? 30 : url.includes("eat-22") ? 2 : 1); }}; }});
+      return {ok: true, async arrayBuffer() { return new ArrayBuffer(url.includes("rain") || url.includes("engine") ? 6 : url.includes("tension") ? 30 : url.includes("eat-22") ? 2 : url.includes("step-concrete") ? 3 + Number(url.includes("-2.")) : 1); }}; }});
   const audio = vm.runInContext(fs.readFileSync(path.join(__dirname, "../game/soundscape.js"), "utf8") + "\nSoundscape", sandbox);
   await audio.preload(ctx);
-  assert.deepEqual(fetched.filter(url => url.startsWith("audio/")).sort(), ["audio/eat-22.mp3", "audio/eat.mp3", "audio/pain-light.mp3", "audio/ui-click.mp3"], "only short one-shots load at start");
+  assert.deepEqual(fetched.filter(url => url.startsWith("audio/")).sort(), ["audio/eat-22.mp3", "audio/eat.mp3", "audio/pain-light.mp3", "audio/step-concrete-1.mp3", "audio/step-concrete-2.mp3", "audio/ui-click.mp3"], "only short one-shots load at start");
+  // Steps on a surface with recordings play them (a different take each time); other surfaces keep the synth.
+  const stepTakes = []; for (let i = 0; i < 4; i++) { audio.play(ctx, {kind: "stepHard", surface: "concrete", x: 0, y: 0}, {x: 0, y: 0}); stepTakes.push(started.at(-1).buffer.duration); started.at(-1).onended?.(); }
+  assert.ok(stepTakes.every(d => d === 3 || d === 4) && stepTakes.every((d, i) => i === 0 || d !== stepTakes[i - 1]), "recorded concrete steps alternate: " + stepTakes);
+  audio.play(ctx, {kind: "stepHard", surface: "grass", x: 0, y: 0}, {x: 0, y: 0});
+  assert.ok(started.at(-1).buffer.duration < 1, "grass keeps the synth step"); started.at(-1).onended?.();
   const voices = started.length; audio.play(ctx, {kind: "painLight", x: 0, y: 0}, {x: 0, y: 0}); audio.play(ctx, {kind: "painLight", x: 0, y: 0}, {x: 0, y: 0});
   assert.equal(started.length, voices + 1, "one player voice at a time");
   started.at(-1).onended();
@@ -272,6 +278,19 @@ function catalogue() {
     assert.ok(cues.includes(id), id + " has a cue in soundscape.js");
   }
   assert.ok(Object.keys(recordings).length >= 45);
+  // Taps click, they never ring (playtest: a bell on every item tap was noise). The two tap sounds stay tiny one-shots
+  // (the old chime was ~5.8 KB), and only the achievement moments (skill level up, story goal done) use a bell.
+  for (const id of ["uiClick", "uiConfirm", "uiOpen", "uiClose"]) {   // menus that open (a door's actions, the pack) click too
+    const size = fs.statSync(path.join(__dirname, "../game", recordings[id])).size;
+    assert.ok(size < 2500, id + " is a short click, not a chime: " + size + " bytes");
+  }
+  const sources = ["game.js", "sim.js"].map(f => fs.readFileSync(path.join(__dirname, "../game", f), "utf8")).join("\n");
+  assert.deepEqual(sources.match(/"ui(Notify|LevelUp)"/g).sort(), ['"uiLevelUp"', '"uiNotify"'], "bells only for level up and goals");
+  assert.match(sources, /goalsDone[^\n]*uiSound\("uiNotify"\)/, "the goal bell rings only when a story goal is done");
+  // Round 9: no synth scream or generated night music; doors, concrete and indoor steps are recorded (several takes each).
+  assert.ok(!("nightTheme" in recordings) && !cues.includes("nightTheme"), "the generated night music is gone");
+  assert.ok([].concat(recordings.painHard).every(file => !/pain-hard/.test(file)), "no synth scream for a medium hit");
+  for (const id of ["doorOpen", "stepConcrete", "stepFloor"]) assert.ok(Array.isArray(recordings[id]) && recordings[id].length >= 4, id);
   console.log("Recorded cue catalogue OK");
 }
 

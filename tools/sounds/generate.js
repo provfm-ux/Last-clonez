@@ -353,13 +353,19 @@ function flashlight() {
 function dryFire() { reseed(1207); const out = buf(.6); add(out, .05, .3, u => .7 * ring(modes.smallMetal, u) + .6 * white() * env(u, .0002, 2000)); add(out, .12, .2, u => .4 * ring(modes.smallMetal, u, .8)); return fades(out); }
 
 // ---------- 05 interface (dark, quiet) ----------
-const softTone = (f, a, d) => u => (Math.sin(TAU * f * u) + .3 * Math.sin(TAU * 2 * f * u)) * env(u, a, d);
 function ui(name) {
   reseed(1300 + name.length); const out = buf(name === "level-up" ? 2.5 : 1);
-  if (name === "click") add(out, .02, .05, u => .6 * Math.sin(TAU * 1700 * u) * env(u, .0005, 160) + .3 * white() * env(u, .0002, 2500));
+  // Click and confirm are tactile, not tonal (playtest: the old 1700 Hz tick and two-note chime rang like a bell on every
+  // tap): a soft noise snap plus a short low body, like a switch. Only notify (story goal) and level-up keep a bell.
+  if (name === "click" || name === "confirm") {
+    const press = (at, level, body, bright) => { const bp = biquad("bp", bright, 1.2), lp = onePole(4200);
+      add(out, at, .09, u => lp(.9 * bp(white()) * env(u, .0003, 700) + ring(body, u) * env(u, .0008, 1)) * level); };
+    if (name === "click") { press(.01, 1, [[540, .55, 120], [1260, .25, 190], [260, .35, 80]], 3000); press(.034, .3, [[700, .3, 170]], 3800); }
+    else { press(.01, 1, [[190, .7, 48], [430, .5, 70], [980, .22, 130]], 2400); press(.052, .45, [[520, .35, 110], [240, .3, 70]], 3200); }
+    return out.subarray(0, Math.ceil((name === "click" ? .1 : .16) * R));
+  }
   if (name === "open" || name === "close") { const bp = biquad("bp", 300, 2); add(out, .02, .25, u => { bp.set(name === "open" ? lerp(300, 1400, u / .25) : lerp(1400, 300, u / .25), 2); return bp(white()) * 1.4 * Math.sin(Math.PI * u / .25); });
     add(out, name === "open" ? .2 : .02, .2, u => .7 * Math.sin(TAU * 120 * u) * env(u, .003, 25)); }
-  if (name === "confirm") { add(out, .02, .5, softTone(hz(57), .006, 9)); add(out, .14, .6, softTone(hz(60), .006, 7)); }
   if (name === "error") { const s1 = saw(), s2 = saw(), lp = onePole(600); for (const at of [.02, .3]) add(out, at, .22, u => lp(s1(110) + s2(116.5)) * .5 * env(u, .005, 10)); }
   if (name === "notify") add(out, .02, .95, u => .7 * ring(modes.bell, u, hz(64)));
   if (name === "level-up") [57, 60, 64, 69].forEach((n, k) => add(out, .02 + k * .17, 2, u => .5 * ring(modes.bell, u, hz(n))));
@@ -379,13 +385,6 @@ function tension2() {
   pad(out, [33], 0, 24, .15);
   for (let t = .5; t < 24; t += 1) add(out, t, .5, u => .5 * Math.sin(TAU * 52 * u) * (env(u, .01, 12) + .6 * env(u - .22, .01, 14)));
   return fades(reverb(out, halls["cinema-hall"], .35), 1, 2);
-}
-function nightTheme() {
-  reseed(1402); const out = buf(32), scale = [45, 48, 50, 52, 55, 57, 60, 62, 64, 67];
-  pad(out, [33, 40], 0, 29, .08);
-  for (let t = 1; t < 29; t += .8 + rnd() * 1.6) { const f = hz(scale[Math.floor(rnd() * scale.length)]), a = .2 + .2 * rnd();
-    add(out, t, 3.5, u => a * (Math.sin(TAU * f * u) * Math.exp(-u * 1.3) + .3 * Math.sin(TAU * 2 * f * u) * Math.exp(-u * 2.5) + .1 * Math.sin(TAU * 3.01 * f * u) * Math.exp(-u * 4)) * Math.min(1, u / .004)); }
-  return fades(reverb(out, halls["cinema-hall"], .45), 1, 2);
 }
 function dangerRising() {
   reseed(1403); const out = buf(22);
@@ -592,7 +591,6 @@ function struggle3() {
   return fades(out);
 }
 const painGrunt3 = () => { reseed(1031); return fades(fadeAway(voice(.32, t => lerp(150, 105, t / .3), UH, t => env(t, .015, 10), .35, DRIER)), .005, .03); };
-const painAgh3 = () => { reseed(1032); return fades(fadeAway(voice(.55, t => lerp(200, 130, t / .5), AH, t => env(t, .02, 5), .4, DRIER)), .005, .03); };
 function painHeavy3() {
   reseed(1033); const out = buf(1.4);
   mixInto(out, voice(.35, t => lerp(230, 170, t / .3), AH, t => env(t, .01, 9), .5, DRIER));
@@ -711,13 +709,13 @@ const list = [
   ["car-start", carStart(), .89], ["car-skid", skid2(), .45],
   ["generator-start", slice(gen, 0, 2.9), .89], ["generator-stop", slice(gen, 9.3, 12, 1), .89],
   ["tap-run", tap2(), .45],
-  ["pain-light", painGrunt3(), .89], ["pain-hard", painAgh3(), .89], ["pain-heavy", painHeavy3(), .89],
+  ["pain-light", painGrunt3(), .89], ["pain-heavy", painHeavy3(), .89],   // no synth scream (round 9)
   ["bitten", bite4(), .89], ["grabbed", struggle3(), .89], ["breathless", breathing2(), .7], ["cough", coughFromGroan(), .7],
   ["eat", eat3(), .89], ["drink", drink2(), .89], ["bandage", bandage(), .89], ["craft", crafting2(), .89],
   ["zip", zipper(), .89], ["flashlight", flashlight(), .89], ["dry-fire", dryFire2(), .7],
   ...["click", "open", "close", "confirm", "error", "notify", "level-up"].map(n => ["ui-" + n, ui(n), .6]),
   // music and set pieces
-  ["tension", tension2(), .8], ["night-theme", nightTheme(), .8], ["danger", dangerRising(), .8], ["violin", violin2(), .8],
+  ["tension", tension2(), .8], ["danger", dangerRising(), .8], ["violin", violin2(), .8],   // round 9 replaces tension, danger
   ["horde", hordeSteps(), .85],
 ];
 for (const [name, samples, peak] of list) wav(name, samples, peak);

@@ -33,6 +33,15 @@ for f in $out/wav/*.wav; do n=$(basename $f .wav)
   shots, doors, impacts and (at half) footsteps send to it.
 - The infected death voices (CC0 recordings) fade and darken over their length at run time.
 
+## Sound packs (listening round 9)
+
+The menus, the horde warning, the cinema trap pulse, opening doors and the footsteps on concrete and indoor floors use two
+packs the author chose: Interface SFX Pack 1 (ObsydianX, CC0) and "horror_sfx_vol_1" (licence to confirm, see
+`docs/ORIGEM_LICENCA.md`). The synth scream (`pain-hard`) and the generated night theme are gone. Run this after
+`generate.js` (it overwrites the UI, danger and tension files):
+
+    node tools/sounds/import-packs.js <interface pack>/Ogg <horror_sfx_vol_1 folder>
+
 ## Real recordings (listening rounds 7 and 8)
 
 Some cues now use real recordings instead of the generated ones: CC0 recordings from OpenGameArt and the author's own

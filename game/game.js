@@ -689,7 +689,7 @@
 
   // Ambience, room reverb and the moments the interface marks with a sound. Runs every frame; sound is optional.
   const smallRooms = new Set(["Bathroom", "Toilets", "Storage", "Ticket booth", "Projection booth", "Closet", "Pantry"]);
-  let nextThunder = 0, nextHowl = 0, nightThemeDay = -1, goalsDone = null, lastInput = -1e9, lastNotice = null;
+  let nextThunder = 0, nextHowl = 0, goalsDone = null, lastInput = -1e9, lastNotice = null;
   // Buttons inside panels click (main buttons confirm); a refusal right after your own tap or key press sounds an error.
   document.addEventListener("click", event => {
     lastInput = performance.now();
@@ -732,12 +732,6 @@
     if (heavy && !below && now >= nextThunder) {
       if (nextThunder) Soundscape.play(audio, {kind: Math.random() < .3 ? "thunderNear" : "thunderFar", x: p.x, y: p.y, muffled: inside}, p);
       nextThunder = now + 35 + Math.random() * 45;
-    }
-    // A quiet theme once on some nights, around 21:00, when nothing is hunting you.
-    const day = Math.floor(state.minutes / 1440);
-    if (clock >= 1260 && clock < 1290 && nightThemeDay !== day) {
-      nightThemeDay = day;
-      if (Math.random() < .5 && !world.enemies.some(z => z.hp > 0 && z.alert > 0)) Soundscape.play(audio, {kind: "nightTheme", x: p.x, y: p.y}, p);
     }
     if (state.notice !== lastNotice) {
       // Only for a refusal of your own action, never in a fight (hits and wounds post danger notices too).

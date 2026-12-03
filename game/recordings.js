@@ -1,7 +1,7 @@
 "use strict";
 
 // Map sound cue IDs to approved files in game/audio. An omitted cue uses its synth.
-// All of these are generated in code by tools/sounds/generate.js (our own work, CC0): see tools/sounds/README.md.
+// Generated in code by tools/sounds/generate.js, or real recordings: see tools/sounds/README.md and docs/ORIGEM_LICENCA.md.
 const Recordings = Object.freeze({
   rainLight:"audio/rain-light.mp3",
   rainHeavy:"audio/rain-heavy.mp3",
@@ -21,7 +21,7 @@ const Recordings = Object.freeze({
   generatorStop:"audio/generator-stop.mp3",
   tapRun:"audio/tap-run.mp3",
   painLight:"audio/pain-light.mp3",
-  painHard:"audio/pain-hard.mp3",
+  painHard:["audio/pain-light.mp3","audio/pain-heavy.mp3"],   // the synth scream is gone: the author's own takes
   painHeavy:"audio/pain-heavy.mp3",
   bitten:"audio/bitten.mp3",
   grabbed:"audio/grabbed.mp3",
@@ -42,14 +42,18 @@ const Recordings = Object.freeze({
   uiNotify:"audio/ui-notify.mp3",
   uiLevelUp:"audio/ui-level-up.mp3",
   tension:"audio/tension.mp3",
-  nightTheme:"audio/night-theme.mp3",
   danger:"audio/danger.mp3",
   violin:"audio/violin.mp3",
   horde:"audio/horde.mp3",
   // Real recordings chosen in the listening review (OpenGameArt CC0 and the author's own takes): docs/ORIGEM_LICENCA.md.
   windHowl:"audio/wind-howl.mp3",
   effort:"audio/effort.mp3",
-  doorClose:"audio/door-close.mp3"
+  doorClose:"audio/door-close.mp3",
+  // Listening round 9: Interface SFX Pack 1 (ObsydianX, CC0) for the menus above, Horror SFX Vol 1 for these and the
+  // danger and tension growls (tools/sounds/import-packs.js, docs/ORIGEM_LICENCA.md).
+  doorOpen:["audio/door-open.mp3","audio/door-open-2.mp3","audio/door-open-3.mp3","audio/door-open-4.mp3"],
+  stepConcrete:[1,2,3,4,5,6].map(n => "audio/step-concrete-" + n + ".mp3"),
+  stepFloor:[1,2,3,4,5,6].map(n => "audio/step-floor-" + n + ".mp3")
 });
 
 // The standalone build fills this with the embedded zombie event catalogue.

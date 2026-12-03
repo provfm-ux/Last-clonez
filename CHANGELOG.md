@@ -1,6 +1,8 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Sound: menus, alerts, doors and footsteps now use real sound packs instead of synthesised tones. Buttons and menus (including the actions menu of a door or object) make a short, dark click from Interface SFX Pack 1 (CC0), never a tone; the horde warning and the cinema trap are a distant growl; doors creak; steps on roads and indoor floors are recorded. The synthetic scream and the generated night music are gone.
+- Sound: tapping items and buttons now makes a soft, tactile click (and a slightly deeper click for main actions) instead of a ringing tone or two-note chime. A bell now rings only for achievements: a skill level up and a story goal done.
 - Pause menu: Start a new run saves the current run (Continue keeps it) and opens the title screen at Start a new game.
 - Title screen: with a saved run it shows Continue and Start a new run; the new-game choices open from that button (after a death they stay open).
 - HUD: without a wristwatch the clock shows only the part of the day (Morning, Afternoon, Evening, Night); carry a watch for the exact time and the hours to dark or dawn. The save button just says SAVED (it showed a game time that never moved).

@@ -64,6 +64,16 @@ Importadas por `tools/sounds/import.js`, ao mesmo volume do som gerado que subst
 - `flashlight.mp3`: 10 Clicks and Switches, StarNinjas (https://opengameart.org/content/10-clicks-and-switches)
 - `door-close.mp3`: 4 Door Closes, StarNinjas (https://opengameart.org/content/4-door-closes)
 
+### Packs escolhidos pelo autor (ronda 9, dezembro de 2026)
+Importados por `tools/sounds/import-packs.js` (mais graves e abafados, ao volume do som que substituem).
+- Interface SFX Pack 1, ObsydianX, CC0 (https://obsydianx.itch.io/interface-sfx-pack-1; README do pack: "License: CC0"):
+  `ui-click`, `ui-open`, `ui-close`, `ui-confirm`, `ui-error`, `ui-notify`, `ui-level-up`.
+- "horror_sfx_vol_1" (pacote enviado pelo autor; o zip não traz licença nem autor, origem por confirmar):
+  `danger` e `tension` (Monster Growl), `door-open` a `door-open-4` (Creaking Door), `step-concrete-1..6`
+  (Concrete Footsteps), `step-floor-1..6` (Carpet Footstep). Confirmar a licença antes de vender o jogo.
+- Removidos nesta ronda (eram síntese): `pain-hard.mp3` (grito sintético; o jogo usa as gravações do autor) e
+  `night-theme.mp3` (música gerada).
+
 ### Gravações do autor do jogo
 Feitas pelo autor do projeto com o gravador do telemóvel (dezembro de 2026), limpas e niveladas:
 `pain-light.mp3`, `pain-heavy.mp3`, `cough.mp3`, `breathless.mp3`, `drink.mp3`, `eat-2.mp3`, `effort.mp3`, `bitten.mp3`

@@ -386,13 +386,6 @@ function tension2() {
   for (let t = .5; t < 24; t += 1) add(out, t, .5, u => .5 * Math.sin(TAU * 52 * u) * (env(u, .01, 12) + .6 * env(u - .22, .01, 14)));
   return fades(reverb(out, halls["cinema-hall"], .35), 1, 2);
 }
-function nightTheme() {
-  reseed(1402); const out = buf(32), scale = [45, 48, 50, 52, 55, 57, 60, 62, 64, 67];
-  pad(out, [33, 40], 0, 29, .08);
-  for (let t = 1; t < 29; t += .8 + rnd() * 1.6) { const f = hz(scale[Math.floor(rnd() * scale.length)]), a = .2 + .2 * rnd();
-    add(out, t, 3.5, u => a * (Math.sin(TAU * f * u) * Math.exp(-u * 1.3) + .3 * Math.sin(TAU * 2 * f * u) * Math.exp(-u * 2.5) + .1 * Math.sin(TAU * 3.01 * f * u) * Math.exp(-u * 4)) * Math.min(1, u / .004)); }
-  return fades(reverb(out, halls["cinema-hall"], .45), 1, 2);
-}
 function dangerRising() {
   reseed(1403); const out = buf(22);
   let t = 0, beat = 0;
@@ -598,7 +591,6 @@ function struggle3() {
   return fades(out);
 }
 const painGrunt3 = () => { reseed(1031); return fades(fadeAway(voice(.32, t => lerp(150, 105, t / .3), UH, t => env(t, .015, 10), .35, DRIER)), .005, .03); };
-const painAgh3 = () => { reseed(1032); return fades(fadeAway(voice(.55, t => lerp(200, 130, t / .5), AH, t => env(t, .02, 5), .4, DRIER)), .005, .03); };
 function painHeavy3() {
   reseed(1033); const out = buf(1.4);
   mixInto(out, voice(.35, t => lerp(230, 170, t / .3), AH, t => env(t, .01, 9), .5, DRIER));
@@ -717,13 +709,13 @@ const list = [
   ["car-start", carStart(), .89], ["car-skid", skid2(), .45],
   ["generator-start", slice(gen, 0, 2.9), .89], ["generator-stop", slice(gen, 9.3, 12, 1), .89],
   ["tap-run", tap2(), .45],
-  ["pain-light", painGrunt3(), .89], ["pain-hard", painAgh3(), .89], ["pain-heavy", painHeavy3(), .89],
+  ["pain-light", painGrunt3(), .89], ["pain-heavy", painHeavy3(), .89],   // no synth scream (round 9)
   ["bitten", bite4(), .89], ["grabbed", struggle3(), .89], ["breathless", breathing2(), .7], ["cough", coughFromGroan(), .7],
   ["eat", eat3(), .89], ["drink", drink2(), .89], ["bandage", bandage(), .89], ["craft", crafting2(), .89],
   ["zip", zipper(), .89], ["flashlight", flashlight(), .89], ["dry-fire", dryFire2(), .7],
   ...["click", "open", "close", "confirm", "error", "notify", "level-up"].map(n => ["ui-" + n, ui(n), .6]),
   // music and set pieces
-  ["tension", tension2(), .8], ["night-theme", nightTheme(), .8], ["danger", dangerRising(), .8], ["violin", violin2(), .8],
+  ["tension", tension2(), .8], ["danger", dangerRising(), .8], ["violin", violin2(), .8],   // round 9 replaces tension, danger
   ["horde", hordeSteps(), .85],
 ];
 for (const [name, samples, peak] of list) wav(name, samples, peak);

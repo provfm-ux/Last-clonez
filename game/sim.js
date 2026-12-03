@@ -2596,7 +2596,7 @@ const Sim = (() => {
 
   // Which footstep texture a ground surface plays (sound only, never saved). Hard ground holds puddles in the rain.
   const stepSurfaces = {grass:"grass",field:"grass",sand:"sand",path:"gravel",rock:"gravel",cave:"gravel",
-    asphalt:"concrete",concrete:"concrete",rail:"concrete",tile:"wood",bridge:"wood",water:"water"};
+    asphalt:"concrete",concrete:"concrete",rail:"concrete",tile:"floor",bridge:"wood",water:"water"};
   const stepSurface = (s, surface) => {
     const step = stepSurfaces[surface] ?? "concrete";
     return step === "concrete" && s.weather === "Rain" ? "puddle" : step;

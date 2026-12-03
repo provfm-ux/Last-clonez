@@ -468,3 +468,41 @@ def build(out_dir, only=None):
         done = build_character(out_dir, ch, rig)
         print(ch["id"].ljust(16), ", ".join(done))
     json.dump(index, open(path, "w"), indent=1)
+
+
+def build_infected_walk(out_dir, only=None):
+    """Infected with Pixel Lab walk frames in sources/ai/<id>/walk (first frame = the finished, outlined HD idle cell):
+    the walk atlases are rebuilt from them in the final idle palette of each tier (already outlined, so `readable` skips
+    them). Run `looks --only <id>` afterwards: the look tables are measured on the idle palette, which the walk now uses."""
+    path = os.path.join(out_dir, "index.json")
+    index = json.load(open(path))
+    for ch in index["characters"]:
+        cid = ch["id"]
+        if ch.get("category") != "infected" or (only and cid not in only) or not ai_available(cid, "walk"):
+            continue
+        def tier_cells(tier):
+            t = ch["tiers"][tier]
+            a = np.array(Image.open(os.path.join(out_dir, t["file"])).convert("RGBA"))
+            return [a[:, d * t["cell"][0]:(d + 1) * t["cell"][0]] for d in range(8)], t
+        hd, hd_t = tier_cells("hd")
+        palette = lambda cells: np.unique(np.concatenate([c[..., :3][c[..., 3] > 0] for c in cells]), axis=0).astype(np.int32)
+        per_dir = ai_cycle(cid, "walk", palette(hd))
+        ax, ay = per_dir[0][3]
+        for tier in TIERS:
+            idle, t = tier_cells(tier)
+            f = t["scale"] / hd_t["scale"]
+            rows = [[None] * 8 for _ in range(F)]
+            cell = None
+            for d in range(8):
+                frames = per_dir[d][0]
+                small, _, cell = reduce(frames, frames, f, palette(idle))
+                for i in range(F):
+                    rows[i][d] = small[i]
+            atlas = np.concatenate([np.concatenate(r, axis=1) for r in rows], axis=0)
+            fn = f"{cid}_walk_{tier}.png"
+            Image.fromarray(atlas, "RGBA").save(os.path.join(out_dir, fn))
+            old = ch.get("walk", {}).get(tier, {})
+            ch.setdefault("walk", {})[tier] = {"file": fn, "cell": list(cell), "anchor": [round(ax * f), round(ay * f)], "frames": F,
+                                               "scale": t["scale"], **({"outline": old["outline"]} if "outline" in old else {})}
+        print(cid.ljust(16), "walk (Pixel Lab)")
+    json.dump(index, open(path, "w"), indent=1)

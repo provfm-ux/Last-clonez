@@ -2168,12 +2168,23 @@ const View = (() => {
           for (const c of index.characters) charEntries.set(c.id, c);
           restPoses = index.poses ?? null;
           charState = 2;
+          preloadCharacters();
         }).catch(() => { charState = -1; });
       } catch { charState = -1; }
       return false;
     }
     return charState === 2;
   }
+
+  // Start decoding every atlas (and the player's recolour masks) of the tier now, so a sprite never drops to the procedural
+  // figure, or to another pose, the first time an animation plays (seconds on a slow connection).
+  function preloadCharacters() {
+    for (const c of charEntries.values()) {
+      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "hurt", "reach"]) if (c[anim]?.[charTier]) charImage(c[anim][charTier].file);
+      for (const file of Object.values(c.recolor?.[charTier] ?? {})) if (typeof file === "string" && file.endsWith(".png")) charImage(file);
+    }
+  }
+  const decoded = (img, cell, frames = 1) => Boolean(img && img.naturalWidth === cell[0] * 8 && img.naturalHeight === cell[1] * frames);
 
   // anim (player only): [name, frame] of a baked animation (tools/pixelforge anim): "strike" 0 guard 1 raised 2 swing 3 follow-through,
   // "hurt" 0 snap back 1 recover, "run" / "sneak" cycles (frame left out: follows the stride). Falls back to walk / idle until loaded.
@@ -2184,12 +2195,16 @@ const View = (() => {
     if (!t) return false;
     // Reaching (infected winding up, swinging or holding the player): arms out. Straight on (S, N) the diagonal towards the victim.
     const reachSrc = reachSide && entry.reach?.[charTier], reachImg = reachSrc && charImage(reachSrc.file);
-    const reaching = Boolean(reachImg && reachImg.naturalWidth === reachSrc.cell[0] * 8 && reachImg.naturalHeight === reachSrc.cell[1]);
+    const reaching = Boolean(reachImg && decoded(reachImg, reachSrc.cell));
+    // The player's sheets are recoloured with a mask: an animation counts as ready only once its mask is decoded too,
+    // until then the walk or idle sheet stands in (never the procedural figure).
+    const rcs = isPlayer && entry.recolor?.[charTier];
+    const maskReady = (key, img) => !rcs?.[key] || decoded(charImage(rcs[key]), [img.naturalWidth / 8, 1], img.naturalHeight);
     const named = !reaching && anim && entry[anim[0]]?.[charTier], namedImg = named && charImage(named.file);
-    const posed = Boolean(namedImg && namedImg.naturalWidth === named.cell[0] * 8 && namedImg.naturalHeight === named.cell[1] * named.frames);
+    const posed = Boolean(namedImg && decoded(namedImg, named.cell, named.frames) && maskReady(anim[0] + "Mask", namedImg));
     const walk = a.moving && !reaching && !posed ? entry.walk?.[charTier] : null;   // baked walk cycle: rows = 8 frames, columns = 8 directions
     const walkImg = walk && charImage(walk.file);
-    const baked = Boolean(walkImg && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
+    const baked = Boolean(walkImg && decoded(walkImg, walk.cell, walk.frames) && maskReady("walkMask", walkImg));
     const src = reaching ? reachSrc : posed ? named : baked ? walk : t;
     const img = reaching ? reachImg : posed ? namedImg : baked ? walkImg : charImage(t.file);
     if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (posed ? named.frames : baked ? walk.frames : 1)) return false;   // not decoded yet
@@ -2206,8 +2221,7 @@ const View = (() => {
       const hair = pal.cut === "shaved" ? mixRgb(hexRgb(pal.skin), [40, 30, 28], .45) : hexRgb(pal.hair);
       const jacket = hexRgb(a.gear?.body === "raincoat" ? "#9b8652" : pal.jacket);
       sheet = recolouredAtlas(img, maskFile, rc.refs, [hexRgb(pal.skin), hair, jacket, pal.beard ? hexRgb(pal.hair) : hexRgb(pal.skin)], !pal.beard);
-      if (sheet === undefined) return false;           // mask still loading: draw the procedural sprite meanwhile
-      sheet ||= img;
+      sheet ||= img;                                   // mask still loading (undefined) or no recolour (null): the plain atlas
     } else if (!isPlayer && a.stats && entry.looks) sheet = infectedSheet(img, src, entry, a);   // every infected its own look
     // Every infected limps (a sprinting runner excepted): the bad leg drags, so half the cycle is slow and the body dips on it.
     const limp = !isPlayer && a.stats && a.moving && !posed && !reaching && !(a.kind === "runner" && a.alert > 0) && a.kind !== "crawler";

@@ -606,8 +606,13 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     const charIndex = JSON.parse(fs.readFileSync(idxFile, "utf8"));
     const sync = v => ({then: f => sync(f(v)), catch: () => sync(v)});   // fetch síncrono: o teste não espera por microtarefas
     context.fetch = () => sync({json: () => charIndex});
+    const slowFiles = new Set();                                            // files still downloading: no size yet
     context.Image = class {
-      constructor() { this.naturalWidth = 672; this.naturalHeight = 800; }
+      constructor() { this._w = 672; this._h = 800; }
+      get naturalWidth() { return slowFiles.has(this._s?.split("/").pop()) ? 0 : this._w; }
+      set naturalWidth(v) { this._w = v; }
+      get naturalHeight() { return slowFiles.has(this._s?.split("/").pop()) ? 0 : this._h; }
+      set naturalHeight(v) { this._h = v; }
       get complete() { return !sheetsLoading; }
       set src(v) {
         this._s = v; charRequests.push(v);
@@ -729,6 +734,20 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       p.flash = .1; charDraws.length = 0; View.render(cs, 4.1, 1 / 60);
       check("animações do jogador: ferido recua e depois recompõe-se", hit === 0 && row(drawn("hurt")) === 1, hit + " -> " + row(drawn("hurt")));
       p.flash = 0;
+      // A slow connection: the run sheet's mask is still downloading. The player keeps a sprite (the walk cycle), never the
+      // procedural figure; once the mask arrives the run cycle plays.
+      slowFiles.add("protagonist_run_mini_mask.png");
+      cs.running = true; p.moving = true; charDraws.length = 0;
+      for (let i = 0; i < 6; i++) { p.x += .2; View.render(cs, 5 + i / 60, 1 / 60); }
+      const waiting = {run: Boolean(drawn("run")), walk: Boolean(drawn("walk"))};
+      slowFiles.clear(); charDraws.length = 0;
+      for (let i = 0; i < 6; i++) { p.x += .2; View.render(cs, 6 + i / 60, 1 / 60); }
+      check("animações do jogador: com a máscara de corrida a carregar anda com o ciclo de andar, depois corre",
+        !waiting.run && waiting.walk && Boolean(drawn("run")), JSON.stringify(waiting));
+      cs.running = false; p.moving = false;
+      check("personagens: todos os atlas do tamanho em uso (e as máscaras do jogador) começam a carregar logo",
+        charIndex.characters.every(c => ["walk", "reach"].every(a => !c[a]?.mini || charRequests.some(r => r.endsWith("/" + c[a].mini.file)))) &&
+        ["strike", "run", "sneak", "hurt"].every(n => charRequests.some(r => r.endsWith("survivor_female_" + n + "_mini_mask.png"))));
       check("animações do jogador: pede as máscaras de recolor das animações",
         ["strike", "run", "sneak", "hurt"].every(n => charRequests.some(r => r.endsWith("protagonist_" + n + "_mini_mask.png"))));
     }

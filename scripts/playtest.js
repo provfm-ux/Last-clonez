@@ -587,6 +587,15 @@ const scenarios = {
     const sneak = await page.evaluate(() => pt.s().quiet && document.getElementById("run-btn").getAttribute("aria-pressed") === "false");
     return {pass: visible && running && sneak, notes: "both buttons shown: " + visible + ", Run + D runs: " + running + ", Sneak turns Run off: " + sneak};
   },
+  async "new-run-from-pause"(page) { // Pause > Start a new run saves the run and opens the title at "Start a new game"
+    await startCampaign(page);
+    await page.evaluate(() => document.querySelector("dialog[open]")?.close());
+    await page.click("#pause-btn"); await page.waitForTimeout(300);
+    const shown = Boolean(await page.$('[data-action="new-run"]'));
+    if (shown) { await page.click('[data-action="new-run"]'); await page.waitForTimeout(500); }
+    const r = await page.evaluate(() => ({menu: pt.s().mode === "menu", cont: !document.getElementById("continue-btn").hidden, focus: document.activeElement?.id}));
+    return {pass: shown && r.menu && r.cont && r.focus === "story-btn", notes: "button shown: " + shown + ", title: " + r.menu + ", Continue kept: " + r.cont + ", focus: " + r.focus};
+  },
   async "watch-clock"(page) { // the HUD shows only the part of the day without a wristwatch, the exact time with one
     await startCampaign(page);
     const read = () => page.evaluate(() => ({timer: document.getElementById("timer").textContent, saved: document.getElementById("save-status").textContent}));

@@ -624,6 +624,13 @@
     titleScreen();
   }
 
+  // Pause > Start a new run: save this run (Continue keeps it) and open the title screen at "Start a new game".
+  function newRunMenu() {
+    menu();
+    if (state.mode !== "menu") return;
+    requestAnimationFrame(() => { $("new-game-label").scrollIntoView({block: "start"}); $("story-btn").focus({preventScroll: true}); });
+  }
+
   function titleScreen() {
     if (lesson) return endLesson();
     close(false);
@@ -2181,7 +2188,7 @@
     if (!active()) return;
     if (dialog.open) { close(); return; }
     show("Paused", "<p>The game is paused.</p>" + button("Resume", "resume", false, "primary") +
-      '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
+      '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
       ((state.guideStep === undefined && !state.longHaul) || lesson ? "" : button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle")) +
       button("Atmosphere: " + atmosphereLabels[visualAtmosphere()], "atmosphere-options") +
       (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + "</div>", "pause");
@@ -2376,6 +2383,7 @@
     else if (action === "gfx-toggle") { look = look === "dark" ? "fast" : look === "fast" ? "classic" : "dark"; try { localStorage.setItem("clonez-gfx", look); } catch {} close(); }
     else if (action === "unstick") { close(); Sim.unstick(state); updateHud(); }
     else if (action === "menu") menu();
+    else if (action === "new-run") newRunMenu();
     else if (action === "new") { if (lesson) endLesson(); else titleScreen(); }
     else if (action === "afterlife") startAfterlife();
     else if (action === "afterlife-skip") skipAfterlife();

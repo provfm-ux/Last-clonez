@@ -215,6 +215,21 @@ for (const [mode, expected] of [["training", false], ["survival", true]]) {
   check("sono: estado limpo no fim", !p.sleeping && !p.resting && s.mode === "play");
   const s2 = fresh("training"); s2.player.fatigue = 10;
   check("sono: recusado se não houver cansaço", Sim.sleep(s2) === false); }
+// Ritmo do dia: um dia acordado cansa (sem chegar a exausto), dormir recupera mais do que descansar, e uma hora de jogo
+// cura o mesmo no relógio Realista (0.4) e no normal (2).
+{ const hours = (s, h) => { const m0 = s.minutes; while (s.mode === "play" && s.minutes - m0 < h * 60) Sim.tick(s, .1, idle); return s; };
+  const calm = clock => { const s = fresh("survival"); s.world.enemies = []; s.rules.clock = clock; s.rules.exposure = "off";
+    Object.assign(s.player, {hunger: 100, hydration: 100, fatigue: 0, hp: 100}); return s; };
+  const day = hours(calm(2), 16).player.fatigue;
+  check("ritmo: 16 h acordado deixam cansaço para uma noite (35-60)", day >= 35 && day < 60, day.toFixed(1));
+  const rest = calm(2), bed = calm(2);
+  Object.assign(rest.player, {fatigue: 60, resting: true}); Object.assign(bed.player, {fatigue: 60, resting: true, sleeping: true}); bed.sleepGear = "bed";
+  hours(rest, 1); hours(bed, 1);
+  check("ritmo: uma hora a dormir recupera mais fadiga do que a descansar", 60 - bed.player.fatigue > 2 * (60 - rest.player.fatigue),
+    (60 - bed.player.fatigue).toFixed(1) + " vs " + (60 - rest.player.fatigue).toFixed(1));
+  const heal = clock => { const s = calm(clock); Object.assign(s.player, {hp: 40, fatigue: 60, resting: true, sleeping: true}); s.sleepGear = "bed"; return hours(s, 1).player.hp - 40; };
+  const slow = heal(.4), normal = heal(2);
+  check("ritmo: dormir cura o mesmo por hora de jogo em qualquer relógio até 2", normal > 5 && Math.abs(slow - normal) < .5, slow.toFixed(1) + " vs " + normal.toFixed(1)); }
 { const s = fresh("survival"), p = s.player; p.fatigue = 80;
   const z = s.world.enemies.find(e => e.hp > 0); Object.assign(z, {x: p.x + 2, y: p.y});
   const near = Sim.threats(s).length > 0;

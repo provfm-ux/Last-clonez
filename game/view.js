@@ -1511,7 +1511,8 @@ const View = (() => {
       skin:colour("skinTone","#bca383"),
       hair:colour("hairColor",female ? "#624c39" : "#413e35"),
       jacket:colour("jacketColor","#748d7a"),
-      cut:player.hairStyle && player.hairStyle !== "default" ? player.hairStyle : female ? "tied" : "short"
+      cut:player.hairStyle && player.hairStyle !== "default" ? player.hairStyle : female ? "tied" : "short",
+      beard:player.beard === "full" || (player.beard !== "none" && !female)          // by appearance: men bearded
     };
   }
 
@@ -1854,8 +1855,11 @@ const View = (() => {
   const hexRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
   const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
   // returns the recoloured canvas, undefined while the mask is still loading, null if it cannot be done (use the plain atlas)
-  function recolouredAtlas(img, maskFile, refs, colours) {
-    const key = maskFile + "|" + colours.join("|");
+  // colours: [skin, hair, jacket, beard?]; mask value 128 is the beard (pixelforge beard). Clean-shaven (beard = skin) keeps
+  // only a hint of the beard's shading so the jaw reads as skin, not as pale stubble.
+  const BEARD_MASK = 128;
+  function recolouredAtlas(img, maskFile, refs, colours, shaven = false) {
+    const key = maskFile + "|" + colours.join("|") + (shaven ? "|shaven" : "");
     if (recoloured.has(key)) return recoloured.get(key);
     const mask = charImage(maskFile);
     if (mask.naturalWidth !== img.naturalWidth || mask.naturalHeight !== img.naturalHeight) return undefined;
@@ -1870,10 +1874,12 @@ const View = (() => {
       const md = m.getImageData(0, 0, w, h).data, d = pix.data;
       const lum = (r, g, b) => .299 * r + .587 * g + .114 * b;
       for (let i = 0; i < d.length; i += 4) {
-        const region = Math.round(md[i] / 85);
+        const beard = Math.abs(md[i] - BEARD_MASK) <= 10;
+        const region = beard ? (colours[3] ? 4 : 2) : Math.round(md[i] / 85);
         if (!region || d[i + 3] === 0) continue;
-        const target = colours[region - 1], ref = refs[regions[region - 1]];
-        const ratio = Math.min(1.7, Math.max(.35, lum(d[i], d[i + 1], d[i + 2]) / lum(ref[0], ref[1], ref[2])));
+        const target = colours[region - 1], ref = (beard && refs.beard) || refs[regions[Math.min(region, 3) - 1]];
+        const raw = lum(d[i], d[i + 1], d[i + 2]) / lum(ref[0], ref[1], ref[2]);
+        const ratio = beard && shaven ? Math.min(1.06, Math.max(.86, raw ** .3)) : Math.min(1.7, Math.max(.35, raw));
         d[i] = Math.min(255, target[0] * ratio); d[i + 1] = Math.min(255, target[1] * ratio); d[i + 2] = Math.min(255, target[2] * ratio);
       }
       c.putImageData(pix, 0, 0);
@@ -2135,7 +2141,7 @@ const View = (() => {
     const pal = survivorPalette(a);
     const hair = pal.cut === "shaved" ? mixRgb(hexRgb(pal.skin), [40, 30, 28], .45) : hexRgb(pal.hair);
     const jacket = hexRgb(a.gear?.body === "raincoat" ? "#9b8652" : pal.jacket);
-    const tinted = recolouredAtlas(img, set.mask, set.refs, [hexRgb(pal.skin), hair, jacket]);
+    const tinted = recolouredAtlas(img, set.mask, set.refs, [hexRgb(pal.skin), hair, jacket, pal.beard ? hexRgb(pal.hair) : hexRgb(pal.skin)], !pal.beard);
     if (tinted === undefined) return false;
     sheet = tinted || img;
     const z = scale * charTiers.hd * restPoses.scale * (rest.fit ?? 1), [sx, sy] = p(rest.x, rest.y, rest.lift);
@@ -2199,7 +2205,7 @@ const View = (() => {
       const pal = survivorPalette(a);
       const hair = pal.cut === "shaved" ? mixRgb(hexRgb(pal.skin), [40, 30, 28], .45) : hexRgb(pal.hair);
       const jacket = hexRgb(a.gear?.body === "raincoat" ? "#9b8652" : pal.jacket);
-      sheet = recolouredAtlas(img, maskFile, rc.refs, [hexRgb(pal.skin), hair, jacket]);
+      sheet = recolouredAtlas(img, maskFile, rc.refs, [hexRgb(pal.skin), hair, jacket, pal.beard ? hexRgb(pal.hair) : hexRgb(pal.skin)], !pal.beard);
       if (sheet === undefined) return false;           // mask still loading: draw the procedural sprite meanwhile
       sheet ||= img;
     } else if (!isPlayer && a.stats && entry.looks) sheet = infectedSheet(img, src, entry, a);   // every infected its own look

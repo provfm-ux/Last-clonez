@@ -45,7 +45,7 @@ Weapon hand: for the customisable characters (`recolor.IDS`) `sheets` also write
 
 Limits: one photo gives one view. `--dirs` makes S,SE,E,SW,W by squashing; N-facing needs a back view.
 Web images may be copyrighted: keep refs/*.json (source URL), do not commit refs/ or out/.
-Tests: `python3 tests/test_core.py && python3 tests/test_pipeline.py && python3 tests/test_voxel.py && python3 tests/test_organic.py && python3 tests/test_readable.py && python3 tests/test_anim.py && python3 tests/test_looks.py && python3 tests/test_icons.py` (healthy = `Tudo OK` x8).
+Tests: `python3 tests/test_core.py && python3 tests/test_pipeline.py && python3 tests/test_voxel.py && python3 tests/test_organic.py && python3 tests/test_readable.py && python3 tests/test_anim.py && python3 tests/test_looks.py && python3 tests/test_icons.py && python3 tests/test_beard.py` (healthy = `Tudo OK` x9).
 
 Reaching poses (infected and bosses): `python3 -m pixelforge reach -o ../../game/assets/characters` writes `<id>_reach_game.png`
 and `<id>_reach_mini.png` (one row of 8 cells, cell padded so outstretched arms fit) and adds `reach` to each entry in
@@ -71,6 +71,11 @@ Drawn cycles (Pixel Lab): when `sources/ai/<id>/<walk|run|sneak>/<D>_<1..8>.png`
 puppetry (W SW NW are mirrored; `walk` then replaces the rig walk from `sheets`). Each set is 5 PixMiniMax calls (`POST /v2/animate-pixminimax`,
 1 generation each, one job at a time on the free plan): first frame = the clean HD idle cell pasted on a 176 x 176 canvas with the feet at (88, 168),
 `frame_count` 8, `no_background` true, `direction`, `view` "low top-down". Off-palette pixels are repainted from their neighbours, loose specks dropped.
+
+Beard (player option "Beard / Clean-shaven"): `python3 -m pixelforge beard -o ../../game/assets/characters` marks the hair on the lower face of the
+bearded player character (`beard.BEARDED`) as mask value 128 in every protagonist mask (idle, walk, run, sneak, strike, hurt) and stores
+`refs.beard`. The game paints 128 in the hair colour, or in the skin colour with flattened shading when clean-shaven (`view.js` recolouredAtlas).
+Run it last (`... -> anim -> readable -> looks -> beard`): anim and readable rewrite the masks.
 
 Zombie looks (no two infected alike): `python3 -m pixelforge looks -o ../../game/assets/characters --sheet /tmp/looks.png` writes `looks` into
 `index.json` for every infected in `looks.json` `ids`: per tier (mini, game) a table palette colour -> region (1 skin, 2 hair, 3 top, 4 bottom,

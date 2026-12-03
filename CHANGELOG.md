@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Tools: sprite viewer (tools/sprite-viewer) shows every character and animation on the game floor, turning every 2 s; build.py makes a one-file copy to share.
 - Infected: the common walker now shambles (uneven steps, a dragged foot, loose arms) and the runner charges in a frantic lurch, both drawn in every direction.
 - Survivor style: Beard option (by appearance, beard, clean-shaven); the beard follows the hair colour.
 - Survivor animations: drawn walk, run and sneak cycles in every direction for the man and the woman (arms swing with the stride, the run pumps, sneaking crouches with the arms in front) replace the stiff puppet poses.

@@ -1,0 +1,336 @@
+<title>Last CloneZ Sprites</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: field-notebook tool. Character list on the left, a stage on a game floor, all 8 directions under it. */
+:root{
+  --bg:#eef0ea; --panel:#f8f9f5; --ink:#1d241d; --muted:#5d6a5c; --line:#cdd3c8;
+  --accent:#a8541f; --accent-ink:#fff; --chip:#e2e6dc; --chip-on:#2e3a2e; --chip-on-ink:#eef3e8;
+  --boss:#8b2f2f; --infected:#4f6b2c; --human:#2d5873; --pose:#6b5a2a;
+  --display:"Chakra Petch","Arial Narrow",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#151a16; --panel:#1d241e; --ink:#e3e9dd; --muted:#9aa695; --line:#334033;
+  --accent:#e08a4c; --accent-ink:#1a120b; --chip:#273027; --chip-on:#d9e4cf; --chip-on-ink:#172017;
+  --boss:#e07a6e; --infected:#9cc46a; --human:#79b3d6; --pose:#d2b86c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#151a16; --panel:#1d241e; --ink:#e3e9dd; --muted:#9aa695; --line:#334033;
+  --accent:#e08a4c; --accent-ink:#1a120b; --chip:#273027; --chip-on:#d9e4cf; --chip-on-ink:#172017;
+  --boss:#e07a6e; --infected:#9cc46a; --human:#79b3d6; --pose:#d2b86c; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 32px}
+h1{font-family:var(--display);font-weight:700;font-size:1.6rem;letter-spacing:.02em;margin:0;text-wrap:balance}
+h2{font-family:var(--display);font-weight:600;font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;margin-bottom:14px}
+header p{margin:0;color:var(--muted);max-width:65ch}
+.app{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:760px){.app{grid-template-columns:minmax(0,1fr)}}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 120px);overflow:auto}
+@media (max-width:760px){aside{max-height:260px}}
+.group{display:flex;flex-direction:column;gap:2px}
+.group h2{margin-bottom:4px;display:flex;align-items:center;gap:6px}
+.group h2::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--c)}
+.who{all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:4px;font-size:13px}
+.who:hover{background:var(--chip)}
+.who:focus-visible,.chip:focus-visible,.dir:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.who[aria-pressed="true"]{background:var(--chip-on);color:var(--chip-on-ink)}
+.who small{font-family:var(--mono);font-size:11px;opacity:.7}
+main{display:flex;flex-direction:column;gap:12px;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.field{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.field>span{font-family:var(--display);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.chip{all:unset;cursor:pointer;padding:4px 10px;border-radius:999px;background:var(--chip);font-size:12.5px;font-weight:500}
+.chip[aria-pressed="true"]{background:var(--chip-on);color:var(--chip-on-ink)}
+.chip[disabled]{opacity:.35;cursor:not-allowed}
+.chip.go{background:var(--accent);color:var(--accent-ink)}
+select,input[type=range]{accent-color:var(--accent)}
+select{font:inherit;padding:3px 6px;border-radius:4px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.stagewrap{display:grid;grid-template-columns:minmax(0,1fr) 168px;gap:12px}
+@media (max-width:560px){.stagewrap{grid-template-columns:minmax(0,1fr)}}
+canvas{image-rendering:pixelated;display:block;max-width:100%;border-radius:6px;border:1px solid var(--line)}
+#stage{width:100%;height:auto;aspect-ratio:16/10}
+.compass{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-content:start;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px}
+.compass h2{grid-column:1/-1}
+.dir{all:unset;cursor:pointer;text-align:center;padding:8px 0;border-radius:4px;background:var(--chip);font-family:var(--mono);font-size:12px}
+.dir[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.dir.mirror{font-style:italic}
+.hub{display:grid;place-items:center;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.compass .note{grid-column:1/-1;font-size:11.5px;color:var(--muted);margin:4px 0 0}
+.meta{font-family:var(--mono);font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 14px;font-variant-numeric:tabular-nums}
+.meta b{color:var(--ink);font-weight:500}
+#strip{width:100%;height:auto}
+.load{font-family:var(--mono);color:var(--muted)}
+</style>
+
+<header>
+  <h1>Last CloneZ · Sprites</h1>
+  <p>Todas as personagens e animações sobre chão do jogo. Escolhe personagem, animação e direção, ou deixa rodar a cada 2 s. Teclas: ← → direção, ↑ ↓ personagem, espaço pausa.</p>
+</header>
+<p class="load" id="load">A carregar atlas…</p>
+<div class="app" id="app" hidden>
+  <aside id="list" aria-label="Personagens"></aside>
+  <main>
+    <div class="bar">
+      <div class="field" id="anims"><span>Animação</span></div>
+      <div class="field"><span>Ver</span>
+        <button class="chip" id="mode-one" aria-pressed="true">Uma</button>
+        <button class="chip" id="mode-all" aria-pressed="false">Todas as personagens</button>
+      </div>
+    </div>
+    <div class="bar">
+      <div class="field"><span>Chão</span>
+        <select id="floor"><option value="grass">Relva</option><option value="field">Campo</option><option value="concrete">Betão</option><option value="sand">Areia</option><option value="rock">Rocha</option></select></div>
+      <div class="field" id="tierf"><span>Tamanho</span><select id="tier"></select></div>
+      <div class="field"><span>Zoom</span><input id="zoom" type="range" min="1" max="6" step="1" value="3"><b id="zoomv" class="meta">3×</b></div>
+      <div class="field"><span>Velocidade</span><input id="fps" type="range" min="1" max="20" step="1" value="10"><b id="fpsv" class="meta">10 fps</b></div>
+      <div class="field"><button class="chip" id="pause" aria-pressed="false">Pausa</button><button class="chip" id="step">+1 frame</button></div>
+    </div>
+    <div class="stagewrap">
+      <canvas id="stage" width="960" height="600"></canvas>
+      <div class="compass" id="compass"><h2>Direção</h2></div>
+    </div>
+    <div class="meta" id="meta"></div>
+    <h2>As 8 direções</h2>
+    <canvas id="strip" width="960" height="180"></canvas>
+  </main>
+</div>
+
+<script>
+/* Viewer for game/assets/characters/index.json. EMBED is filled by build.py for a single-file copy; otherwise the page
+   fetches the atlases from the repo (serve the repo root and open /tools/sprite-viewer/). */
+const EMBED = null;
+const BASE = "../../game/assets/characters/";
+const DIRS = ["N","NE","E","SE","S","SW","W","NW"];
+const MIRRORED = {W:"E", SW:"SE", NW:"NE"};       // drawn from these
+const ANIMS = [["idle","Parado"],["walk","Andar"],["run","Correr"],["sneak","Stealth"],["strike","Ataque"],["hurt","Dano"],["reach","Agarrar"],["pose","Descanso"]];
+const CATS = [["human","Humanos","--human"],["boss","Bosses","--boss"],["infected","Infetados","--infected"],["pose","Poses","--pose"]];
+const FLOORS = {grass:["#45553a","#3e4e34","#4b5c3f"], field:["#726247","#695a41","#7a6a4e"], concrete:["#61635d","#5a5c56","#686a63"], sand:["#a39771","#998d68","#ab9f79"], rock:["#656d64","#5d655c","#6c746a"]};
+const $ = id => document.getElementById(id);
+const S = {who:null, anim:"idle", dir:4, tier:"game", zoom:3, fps:10, paused:false, all:false, frame:0, auto:true, lastTurn:0};
+const imgs = {};
+let index, chars = [];
+
+function src(file){ return EMBED ? EMBED.images[file] : BASE + file; }
+function image(file){
+  if(!imgs[file]){ const i = new Image(); i.src = src(file); imgs[file] = i; }
+  return imgs[file];
+}
+function anims(c){                                  // animations this character has, in display order
+  if(c.category === "pose") return ["pose"];
+  return ANIMS.map(a => a[0]).filter(a => a === "idle" || (a !== "pose" && c[a] && c[a][S.tier]));
+}
+function entry(c, a){                               // {file, cell, anchor, frames} for the current tier
+  if(a === "idle") return Object.assign({frames:1}, c.tiers[S.tier]);
+  return Object.assign({frames:1}, c[a][S.tier]);
+}
+
+function build(){
+  chars = index.characters.slice();
+  const P = index.poses;
+  if(P) for(const [k, name] of [["m","Descanso (homem)"],["f","Descanso (mulher)"],["props","Adereços"]]) if(P[k]){
+    const sp = Object.entries(P[k].sprites);
+    chars.push({id:"rest_" + k, name, category:"pose", pose:{file:P[k].file, sprites:sp, frames:sp.length}});
+  }
+  const list = $("list");
+  for(const [cat, label, col] of CATS){
+    const cs = chars.filter(c => c.category === cat);
+    if(!cs.length) continue;
+    const g = document.createElement("div"); g.className = "group"; g.style.setProperty("--c", `var(${col})`);
+    g.innerHTML = `<h2>${label} · ${cs.length}</h2>`;
+    for(const c of cs){
+      const b = document.createElement("button"); b.className = "who"; b.dataset.id = c.id;
+      b.innerHTML = `<span>${c.name || c.id}</span><small>${anims(c).length} anim</small>`;
+      b.onclick = () => pick(c.id);
+      g.appendChild(b);
+    }
+    list.appendChild(g);
+  }
+  for(const [a, label] of ANIMS){
+    const b = document.createElement("button"); b.className = "chip"; b.dataset.anim = a; b.textContent = label;
+    b.onclick = () => { S.anim = a; S.frame = 0; sync(); };
+    $("anims").appendChild(b);
+  }
+  const comp = $("compass");
+  for(const d of ["NW","N","NE","W",null,"E","SW","S","SE"]){
+    if(!d){ const h = document.createElement("div"); h.className = "hub"; h.id = "hub"; comp.appendChild(h); continue; }
+    const b = document.createElement("button"); b.className = "dir" + (MIRRORED[d] ? " mirror" : ""); b.dataset.dir = d; b.textContent = d;
+    b.title = MIRRORED[d] ? "Espelho de " + MIRRORED[d] : "Desenhado";
+    b.onclick = () => { S.dir = DIRS.indexOf(d); S.auto = false; sync(); };
+    comp.appendChild(b);
+  }
+  const rot = document.createElement("button"); rot.className = "chip go"; rot.id = "auto"; rot.style.gridColumn = "1/-1"; rot.style.textAlign = "center";
+  rot.onclick = () => { S.auto = !S.auto; S.lastTurn = performance.now(); sync(); };
+  comp.appendChild(rot);
+  const n = document.createElement("p"); n.className = "note"; n.textContent = "Itálico = espelhado (W, SW, NW).";
+  comp.appendChild(n);
+  $("tier").innerHTML = Object.keys(index.tiers).filter(t => t !== "hd" && (!EMBED || EMBED.tiers.includes(t)))
+    .map(t => `<option value="${t}">${t} · ${index.tiers[t].height}px</option>`).join("");
+  $("tier").value = S.tier;
+  $("tierf").hidden = $("tier").options.length < 2;
+  $("tier").onchange = e => { S.tier = e.target.value; pick(S.who); };
+  $("zoom").oninput = e => { S.zoom = +e.target.value; $("zoomv").textContent = S.zoom + "×"; };
+  $("fps").oninput = e => { S.fps = +e.target.value; $("fpsv").textContent = S.fps + " fps"; };
+  $("pause").onclick = () => { S.paused = !S.paused; sync(); };
+  $("step").onclick = () => { S.paused = true; S.frame++; sync(); };
+  $("mode-one").onclick = () => { S.all = false; pick(S.who); };
+  $("mode-all").onclick = () => { S.all = true; sync(); };
+  addEventListener("keydown", e => {
+    if(e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+    if(e.key === "ArrowRight"){ S.dir = (S.dir + 1) % 8; S.auto = false; sync(); }
+    else if(e.key === "ArrowLeft"){ S.dir = (S.dir + 7) % 8; S.auto = false; sync(); }
+    else if(e.key === "ArrowDown" || e.key === "ArrowUp"){
+      const i = chars.findIndex(c => c.id === S.who), j = (i + (e.key === "ArrowDown" ? 1 : chars.length - 1)) % chars.length;
+      pick(chars[j].id); e.preventDefault();
+    } else if(e.key === " "){ S.paused = !S.paused; sync(); e.preventDefault(); }
+  });
+  const h = location.hash.slice(1);
+  pick(chars.some(c => c.id === h) ? h : "protagonist");
+}
+
+function pick(id){
+  S.who = id; S.frame = 0;
+  const c = chars.find(c => c.id === id), av = anims(c);
+  if(!S.all && !av.includes(S.anim)) S.anim = av.includes("walk") ? "walk" : av[0];
+  try{ history.replaceState(null, "", "#" + id); }catch(e){}
+  sync();
+}
+
+function sync(){
+  const c = chars.find(c => c.id === S.who), av = anims(c);
+  document.querySelectorAll(".who").forEach(b => b.setAttribute("aria-pressed", b.dataset.id === S.who));
+  document.querySelectorAll("[data-anim]").forEach(b => {
+    b.setAttribute("aria-pressed", b.dataset.anim === S.anim);
+    b.disabled = S.all ? b.dataset.anim === "pose" : !av.includes(b.dataset.anim);
+  });
+  document.querySelectorAll(".dir").forEach(b => b.setAttribute("aria-pressed", DIRS[S.dir] === b.dataset.dir));
+  $("auto").textContent = S.auto ? "A rodar · 2 s" : "Rodar a cada 2 s";
+  $("auto").setAttribute("aria-pressed", S.auto);
+  $("pause").setAttribute("aria-pressed", S.paused);
+  $("pause").textContent = S.paused ? "Continuar" : "Pausa";
+  $("mode-one").setAttribute("aria-pressed", !S.all);
+  $("mode-all").setAttribute("aria-pressed", S.all);
+  $("hub").textContent = DIRS[S.dir];
+  let rows;
+  if(S.all) rows = [["modo", "todas"], ["animação", S.anim], ["direção", DIRS[S.dir]]];
+  else if(S.anim === "pose") rows = [["id", c.id], ["ficheiro", c.pose.file], ["sprites", c.pose.sprites.map(s => s[0]).join(", ")]];
+  else if(av.includes(S.anim)){
+    const e = entry(c, S.anim);
+    rows = [["id", c.id], ["categoria", c.category], ["ficheiro", e.file], ["célula", e.cell.join("×")], ["âncora", e.anchor.join(",")],
+      ["frame", (S.frame % e.frames) + 1 + "/" + e.frames], ["direção", DIRS[S.dir] + (MIRRORED[DIRS[S.dir]] ? " (espelho)" : "")],
+      e.outline != null ? ["contorno", e.outline] : null].filter(Boolean);
+  } else rows = [["id", c.id], ["aviso", "sem esta animação"]];
+  $("meta").innerHTML = rows.map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join("");
+}
+
+let floorCache = null;
+function floor(ctx, w, h){                           // isometric tiles in the game's ground colours, cached per size and surface
+  const key = $("floor").value + w + "x" + h;
+  if(!floorCache || floorCache.key !== key){
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const g = cv.getContext("2d"), [base, dark, light] = FLOORS[$("floor").value];
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    const tw = 64, th = 32;
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for(let y = -th, row = 0; y < h + th; y += th / 2, row++) for(let x = -tw; x < w + tw; x += tw){
+      const cx = x + (row & 1 ? tw / 2 : 0), cy = y, r = rnd();
+      g.beginPath(); g.moveTo(cx, cy - th / 2); g.lineTo(cx + tw / 2, cy); g.lineTo(cx, cy + th / 2); g.lineTo(cx - tw / 2, cy); g.closePath();
+      g.fillStyle = r < .33 ? dark : r < .66 ? base : light; g.fill();
+      g.strokeStyle = "#101b1322"; g.lineWidth = 1; g.stroke();
+      for(let k = 0; k < 5; k++){ g.fillStyle = rnd() < .5 ? "#101b1330" : "#ffffff14"; g.fillRect(cx + (rnd() - .5) * tw * .6 | 0, cy + (rnd() - .5) * th * .5 | 0, 2, 2); }
+    }
+    floorCache = {key, cv};
+  }
+  ctx.drawImage(floorCache.cv, 0, 0);
+}
+let floorCache2 = null;
+function floorStrip(ctx, w, h){ const keep = floorCache; floorCache = floorCache2; floor(ctx, w, h); floorCache2 = floorCache; floorCache = keep; }
+
+function shadow(ctx, x, y, rx){
+  ctx.fillStyle = "#0b120c55"; ctx.beginPath(); ctx.ellipse(x, y, Math.max(6, rx), Math.max(3, rx * .38), 0, 0, Math.PI * 2); ctx.fill();
+}
+function label(ctx, t, x, y, max){
+  ctx.font = "600 12px 'IBM Plex Mono', monospace"; ctx.textAlign = "center";
+  if(max) while(t.length > 3 && ctx.measureText(t).width + 10 > max) t = t.slice(0, -2) + "…";
+  const w = ctx.measureText(t).width + 10;
+  ctx.fillStyle = "#111812aa"; ctx.fillRect(Math.round(x - w / 2), y - 12, Math.round(w), 17);
+  ctx.fillStyle = "#eef3e8"; ctx.fillText(t, x, y);
+}
+function drawSprite(ctx, c, anim, dir, frame, x, y, z){  // x, y = feet on the floor; false when there is nothing to draw
+  if(anim === "pose"){
+    const P = c.pose, [name, sp] = P.sprites[frame % P.sprites.length], im = image(P.file);
+    if(!im.complete || !im.naturalWidth) return false;
+    const [sx, sy, w, h] = sp.rect, s = z / 2;
+    shadow(ctx, x, y, w * s * .4);
+    ctx.drawImage(im, sx, sy, w, h, Math.round(x - sp.anchor[0] * s), Math.round(y - sp.anchor[1] * s), Math.round(w * s), Math.round(h * s));
+    label(ctx, name, x, y + 14 + 8 * z);
+    return true;
+  }
+  if(anim !== "idle" && !(c[anim] && c[anim][S.tier])) return false;
+  const e = entry(c, anim), im = image(e.file);
+  if(!im.complete || !im.naturalWidth) return false;
+  const [cw, ch] = e.cell, f = frame % e.frames;
+  shadow(ctx, x, y, index.tiers[S.tier].height * z * .17);
+  ctx.drawImage(im, dir * cw, f * ch, cw, ch, Math.round(x - e.anchor[0] * z), Math.round(y - e.anchor[1] * z), cw * z, ch * z);
+  return true;
+}
+
+function draw(){
+  const st = $("stage"), ctx = st.getContext("2d"); ctx.imageSmoothingEnabled = false;
+  floor(ctx, st.width, st.height);
+  const c = chars.find(c => c.id === S.who), th = index.tiers[S.tier].height;
+  if(S.all){
+    const list = chars.filter(k => k.category !== "pose" && anims(k).includes(S.anim));
+    const cols = Math.min(7, Math.max(1, Math.ceil(Math.sqrt(list.length * 1.8)))), rows = Math.max(1, Math.ceil(list.length / cols));
+    const z = Math.max(1, Math.min(S.zoom, Math.floor(st.height / rows / (th * 1.35)), Math.floor(st.width / cols / (th * .9))));
+    list.forEach((k, i) => {
+      const x = (i % cols + .5) * st.width / cols, y = (Math.floor(i / cols) + .8) * st.height / rows;
+      drawSprite(ctx, k, S.anim, S.dir, S.frame, x, y, z);
+      label(ctx, k.name || k.id, x, y + 16, st.width / cols - 6);
+    });
+    if(!list.length) label(ctx, "Nenhuma personagem tem esta animação", st.width / 2, st.height / 2);
+  } else {
+    const z = S.anim === "pose" ? S.zoom : Math.min(S.zoom, Math.floor(st.height * .78 / th) || 1);
+    if(!drawSprite(ctx, c, S.anim, S.dir, S.anim === "pose" ? Math.floor(S.frame / S.fps) : S.frame, st.width / 2, st.height * .82, z))
+      label(ctx, "Sem esta animação", st.width / 2, st.height / 2);
+  }
+  const sp = $("strip"), sx = sp.getContext("2d"); sx.imageSmoothingEnabled = false;
+  floorStrip(sx, sp.width, sp.height);
+  if(S.all) return;
+  if(S.anim === "pose"){
+    c.pose.sprites.forEach((_, i) => drawSprite(sx, c, "pose", 0, i, (i + .5) * sp.width / c.pose.sprites.length, sp.height * .6, 1.4));
+    return;
+  }
+  const zs = Math.max(1, Math.floor(sp.height * .8 / th));
+  DIRS.forEach((d, i) => {
+    const x = (i + .5) * sp.width / 8, y = sp.height * .9;
+    drawSprite(sx, c, S.anim, i, S.frame, x, y, zs);
+    sx.font = "600 12px 'IBM Plex Mono', monospace"; sx.textAlign = "center";
+    sx.fillStyle = i === S.dir ? "#ffb070" : "#eef3e8";
+    sx.fillText(d + (MIRRORED[d] ? "*" : ""), x, 16);
+  });
+}
+
+let last = 0;
+function tick(t){
+  if(!S.paused && t - last > 1000 / S.fps){ last = t; S.frame++; if(!S.all) sync(); }
+  if(S.auto && t - S.lastTurn > 2000){ S.lastTurn = t; S.dir = (S.dir + 1) % 8; sync(); }
+  draw();
+  requestAnimationFrame(tick);
+}
+
+async function start(){
+  try{
+    index = EMBED ? EMBED.index : await (await fetch(BASE + "index.json")).json();
+  }catch(e){
+    $("load").textContent = "Não encontrei " + BASE + "index.json. Serve a raiz do repo (npx serve .) e abre /tools/sprite-viewer/, ou usa a cópia gerada por build.py.";
+    return;
+  }
+  if(EMBED) S.tier = EMBED.tiers[0];
+  $("load").hidden = true; $("app").hidden = false;
+  build(); requestAnimationFrame(tick);
+}
+start();
+</script>

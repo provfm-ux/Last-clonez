@@ -829,5 +829,21 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   }
 }
 
+{ // visualizador de sprites (tools/sprite-viewer): conhece todas as animações do index.json e os atlas que vai embeber existem
+  const viewer = path.join(__dirname, "..", "tools", "sprite-viewer", "index.html");
+  const idxFile = path.join(dir, "assets/characters/index.json");
+  if (fs.existsSync(viewer) && fs.existsSync(idxFile)) {
+    const page = fs.readFileSync(viewer, "utf8"), idx = JSON.parse(fs.readFileSync(idxFile, "utf8"));
+    const known = [...page.matchAll(/\["(\w+)","[^"]+"\]/g)].map(m => m[1]);
+    const used = new Set(idx.characters.flatMap(c => Object.keys(c).filter(k => k !== "tiers" && c[k]?.game?.file)));
+    const missing = [...used].filter(a => !known.includes(a));
+    check("sprite viewer: mostra todas as animações do index.json", used.size > 3 && missing.length === 0, missing.join(" "));
+    check("sprite viewer: tem o marcador EMBED para a cópia num só ficheiro", page.includes("const EMBED = null;"));
+    const files = idx.characters.flatMap(c => [c.tiers.game.file, ...[...used].map(a => c[a]?.game?.file).filter(Boolean)]);
+    const gone = files.filter(f => !fs.existsSync(path.join(dir, "assets/characters", f)));
+    check("sprite viewer: todos os atlas game do index.json existem", gone.length === 0, gone.join(" "));
+  }
+}
+
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

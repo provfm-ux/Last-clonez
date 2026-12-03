@@ -1898,6 +1898,13 @@
       '<div class="item-actions">' + action + warm + "</div></section>", "object-" + id);
   }
 
+  // Sit or lie down and let time pass quickly (no tiredness needed): 1 h, 3 h, or until dusk/dawn.
+  function waitButtons(id) {
+    const night = Sim.isNight(state);
+    return button("Wait 1 h", "restwait-" + id + "-60") + button("Wait 3 h", "restwait-" + id + "-180") +
+      button(night ? "Wait until dawn" : "Wait until dusk", "restwait-" + id + "-" + (night ? "dawn" : "dusk"));
+  }
+
   function objectPanel(o, feedback = "") {
     if (!o?.active) return;
     if (Chronicle.isScene(o) || o.action === "ledger-desk") { ledgerPanel(o); return; }
@@ -1905,7 +1912,7 @@
     const id = objectIndex(o);
     if (Sim.isFurniture(o)) {
       show(o.name, (Sim.isSeat(o) ? "<p>Sit down to rest. Resting restores your strength and helps wounds heal; sleep needs a bed.</p>" : "") +
-        '<div class="item-actions">' + (Sim.isSeat(o) ? button("Sit and rest", "seatrest-" + id, false, "primary") : "") + button("Dismantle…", "furnituremenu-" + id) +
+        '<div class="item-actions">' + (Sim.isSeat(o) ? button("Sit and rest", "seatrest-" + id, false, "primary") + waitButtons(id) : "") + button("Dismantle…", "furnituremenu-" + id) +
         button("Back", "interactions") + "</div>", "object-" + id);
       return;
     }
@@ -2077,6 +2084,12 @@
         state.supplyRun === "complete" ? "Read check-in" : "Read reply";
       show("Shelter radio", detail + button(label, "context-" + id, !state.flags.radio && !ready, "primary") +
         (state.flags.radio ? "" : " " + button(state.flags.radioPin ? "Unpin checklist" : "Pin checklist", "radiopin-" + id)), "object-" + id);
+      return;
+    }
+    if (o.action === "bed" && o.kind !== "tent" && !state.player.resting && !Sim.sleepReady(state)) {
+      show(o.name ?? "Bed", "<p>You are not tired enough to sleep. Lie down to rest, or wait while time passes quickly.</p>" +
+        '<div class="item-actions">' + button("Lie down and rest", "context-" + id, false, "primary") + waitButtons(id) +
+        button("Back", "interactions") + "</div>", "object-" + id);
       return;
     }
     Sim.contextual(state, o);
@@ -2460,6 +2473,12 @@
     } else {
       const [kind, first, second] = action.split("-");
       const index = Number(first), o = state.world.objects[index];
+      if (kind === "restwait" && dialogView === "object-" + index) {
+        if (Sim.beginWait(state, o, /^\d+$/.test(second) ? Number(second) : second)) close();
+        else if (state.notice) $("dialog-title").textContent = state.notice.text;
+        updateHud();
+        return;
+      }
       if (Sim.isFurniture(o) && Sim.reachableObject(state, o)) {
         if (kind === "seatrest" && dialogView === "object-" + index) {
           if (Sim.restOnSeat(state, o)) { close(); updateHud(); }
@@ -2895,8 +2914,8 @@
   });
 
   let sleepWake = false;                              // a tap or key while asleep: wake up on the next frame
-  addEventListener("keydown", () => { if (state.sleepRun) sleepWake = true; }, true);
-  addEventListener("pointerdown", () => { if (state.sleepRun) sleepWake = true; }, true);
+  addEventListener("keydown", () => { if (state.sleepRun || state.waitRun) sleepWake = true; }, true);
+  addEventListener("pointerdown", () => { if (state.sleepRun || state.waitRun) sleepWake = true; }, true);
   function frame(now) {
     const delta = Math.min(.2, Math.max(0, (now - lastFrame) / 1000));
     lastFrame = now;
@@ -2935,7 +2954,15 @@
       } else {
         const previousDay = state.daily.day;
         state.liveSleep = true;                         // sleep plays out on screen: a few sim steps per frame until you move
-        if (state.sleepRun) {
+        if (state.waitRun) {                            // sitting or lying awake while time runs fast, like sleep
+          if (input.x || input.y || sleepWake) { state.player.resting = false; Sim.endWait(state, "You get up. "); }
+          else {
+            const want = Math.ceil(Math.min(delta, .1) * Data.sleepSpeed / (.25 * state.rules.clock)), stop = performance.now() + 8;
+            for (let done = 0; done < want && state.waitRun && performance.now() < stop; done += 2) Sim.waitStep(state, Math.min(2, want - done));
+          }
+          sleepWake = false;
+        }
+        else if (state.sleepRun) {
           if (input.x || input.y || sleepWake) Sim.wake(state, "You get up. ");
           else {
             // Fast-forward: enough sim steps for Data.sleepSpeed game minutes per real second, whatever the clock and

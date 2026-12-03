@@ -3470,6 +3470,7 @@ const View = (() => {
             (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label]);
         }
         if (entry.kind === "player" && state.sleepRun && player.sleeping) lateMarkers.push([player.x, player.y, 44, "Sleeping · move to wake", "#b8c7e0", .85]);
+        if (entry.kind === "player" && state.waitRun) lateMarkers.push([player.x, player.y, 44, "Waiting · move to stop", "#b8c7e0", .85]);
         if (entry.kind === "player" && state.grab && player.grabbed > 0) {   // the grab: how long before it bites
           lateMarkers.push([player.x, player.y, 88, "Break free! " + Math.max(0, Data.grab.biteAt - state.grab.t).toFixed(1) + " s", "#e3a289"]);
         }

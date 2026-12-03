@@ -235,6 +235,25 @@ for (const [mode, expected] of [["training", false], ["survival", true]]) {
   day.player.fatigue = 40; Sim.sleep(day); const nap = day.minutes % 1440 / 60 - 13;
   check("sono: uma sesta de dia acaba quando descansas (3-7 h)", nap >= 3 && nap <= 7, nap.toFixed(2) + " h");
   Object.assign(Data.sleepRisk, risk); }
+// Esperar sentado ou deitado, sem sono: o tempo corre até à hora escolhida; perigo interrompe.
+{ const s = fresh("training"); s.world.enemies = []; s.player.fatigue = 5;
+  const seat = s.world.objects.find(o => o.active !== false && Sim.isSeat(o) && Sim.isRestSpot(o));
+  let placed = false;
+  if (seat) for (const r of [.7, .9, 1.2]) for (let a = 0; a < 24 && !placed; a++) {
+    const p = {x: seat.x + Math.cos(a * Math.PI / 12) * r, y: seat.y + Math.sin(a * Math.PI / 12) * r};
+    if (World.clear(s.world, p.x, p.y, .18)) { Object.assign(s.player, p, {path: []}); placed = Sim.reachableObject(s, seat); }
+  }
+  if (!placed) check("espera: há uma cadeira alcançável", false);
+  else {
+    const t0 = s.minutes, ok = Sim.beginWait(s, seat, 180); while (Sim.waitStep(s, 50));
+    check("espera: sentado, 3 h passam sem precisar de cansaço", ok && Math.abs(s.minutes - t0 - 180) < .01 && !s.waitRun && s.player.resting, ((s.minutes - t0) / 60).toFixed(2) + " h");
+    const night = s.minutes % 1440 >= 1200 || s.minutes % 1440 < 390;
+    Sim.beginWait(s, seat, night ? "dawn" : "dusk"); while (Sim.waitStep(s, 50));
+    const hour = s.minutes % 1440;
+    check("espera: até ao anoitecer ou amanhecer acaba à hora certa", Math.abs(hour - (night ? 390 : 1200)) < .01, (hour / 60).toFixed(2) + " h");
+    s.player.hunger = 10;
+    check("espera: recusada com muita fome", !Sim.beginWait(s, seat, 60));
+  } }
 // Ritmo do dia: um dia acordado cansa (sem chegar a exausto), dormir recupera mais do que descansar, e uma hora de jogo
 // cura o mesmo no relógio Realista (0.4) e no normal (2).
 { const hours = (s, h) => { const m0 = s.minutes; while (s.mode === "play" && s.minutes - m0 < h * 60) Sim.tick(s, .1, idle); return s; };

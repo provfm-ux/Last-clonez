@@ -4771,6 +4771,51 @@ const Sim = (() => {
     if (s.mode === "play") { const h = Math.round((s.minutes - start) / 6) / 10; notify(s, cause + "You slept " + h + (h === 1 ? " hour." : " hours.")); }
     return false;
   }
+  // Waiting without sleep: sit on a seat or lie on a bed and let time run fast (like sleep, but awake: no tiredness is
+  // needed and it clears little). Ends at the chosen time, on danger, pain, moving, or when hunger or thirst run low.
+  const isRestSpot = o => Boolean(o && (isSeat(o) || o.action === "bed" && o.kind !== "tent"));
+  function waitTarget(s, until) {                      // "dawn" (06:30) or "dusk" (20:00), whichever comes next
+    const day = s.minutes % 1440, at = until === "dawn" ? 390 : 1200;
+    return s.minutes + ((at - day + 1440) % 1440 || 1440);
+  }
+  function waitProblem(s, o) {
+    const p = s.player;
+    if (s.mode !== "play" || p.vehicle || p.sleeping) return "Find a safe place on foot before waiting.";
+    if (!isRestSpot(o) || !reachableObject(s, o)) return "Sit on a chair or sofa, or lie on a bed, to wait.";
+    if (threats(s).length) return "Infected are nearby. Find a safer place to wait.";
+    if (Math.min(p.hunger, p.hydration) < 15) return "You are too hungry or thirsty to sit and wait.";
+    return "";
+  }
+  function beginWait(s, o, length) {                   // length: minutes, or "dawn" / "dusk"
+    const problem = waitProblem(s, o);
+    if (problem) { notify(s, problem, true); return false; }
+    const p = s.player, end = typeof length === "string" ? waitTarget(s, length) : s.minutes + Math.max(15, Math.min(720, Number(length) || 60));
+    endPursuit(s);
+    p.resting = true; p.path = []; s.target = null; s.interaction = null; s.dash = false;
+    s.waitRun = {start: s.minutes, end: Math.min(end, s.minutes + 720), hp0: p.hp};
+    notify(s, "You " + (isSeat(o) ? "sit" : "lie down") + " and wait. Time passes quickly: move or tap to stop.");
+    return true;
+  }
+  function waitStep(s, ticks) {                         // true while still waiting
+    const r = s.waitRun, p = s.player;
+    if (!r) return false;
+    for (let i = 0; i < ticks && s.mode === "play"; i++) {
+      tick(s, Math.min(.25, (r.end - s.minutes) / s.rules.clock));
+      if (p.hp < r.hp0 - .05) return endWait(s, "Pain stopped you waiting. ");
+      if (!p.resting || threats(s).length) return endWait(s, "Something disturbed you. ");
+      if (Math.min(p.hunger, p.hydration) < 15) return endWait(s, "You are getting too hungry or thirsty to keep waiting. ");
+      if (r.end - s.minutes <= .000001) return endWait(s, "");
+    }
+    if (s.mode !== "play") { s.waitRun = null; return false; }
+    return true;
+  }
+  function endWait(s, cause = "") {
+    const start = s.waitRun?.start ?? s.minutes;
+    s.waitRun = null;
+    if (s.mode === "play") { const h = Math.round((s.minutes - start) / 6) / 10; notify(s, cause + "You waited " + h + (h === 1 ? " hour." : " hours.")); }
+    return false;
+  }
+
   function fastSleep(s) {
     beginSleep(s);
     if (sleepStep(s, 6000)) wake(s, "");
@@ -5209,7 +5254,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {beginSleep, sleepStep, wake, sleepReady, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

@@ -316,6 +316,71 @@ def reduce(frames, codes_, f, colours):
     return out, masks, (w, h)
 
 
+AI_SRC = os.path.join(os.path.dirname(__file__), "..", "sources", "ai")
+AI_ANCHOR = (88, 168)                                   # feet of the idle cell pasted on the 176 x 176 first frame
+MIRROR = {"W": "E", "SW": "SE", "NW": "NE"}
+
+
+def ai_available(cid, name):
+    """True when Pixel Lab frames for every drawn direction (N NE E SE S; W SW NW are mirrored) are in sources/ai."""
+    base = os.path.join(AI_SRC, cid, name)
+    return all(os.path.exists(os.path.join(base, f"{d}_{i}.png")) for d in ("N", "NE", "E", "SE", "S") for i in range(1, F + 1))
+
+
+def _despeckle(a, colours, far=70):
+    """Pixels whose colour is far from every idle colour (stray reds, tints) take the commonest near colour around them;
+    loose specks (under 6 px, off the body) are dropped."""
+    op = a[..., 3] >= 128
+    a[..., 3] = np.where(op, 255, 0)
+    uniq, inv = np.unique(a[..., :3].reshape(-1, 3).astype(np.int32), axis=0, return_inverse=True)
+    near = np.array([((colours - u) ** 2).sum(-1).min() for u in uniq])   # per distinct colour, not per pixel
+    bad = op & (near[inv.reshape(-1)].reshape(op.shape) > far * far)
+    good = op & ~bad
+    h, w = op.shape
+    for y, x in zip(*np.nonzero(bad)):
+        for r in (1, 2, 3):
+            y0, y1, x0, x1 = max(0, y - r), min(h, y + r + 1), max(0, x - r), min(w, x + r + 1)
+            pick = a[y0:y1, x0:x1][good[y0:y1, x0:x1]][:, :3]
+            if len(pick):
+                vals, counts = np.unique(pick, axis=0, return_counts=True)
+                a[y, x, :3] = vals[counts.argmax()]
+                break
+    from .hands import _label
+    labels, sizes = _label(op)
+    if len(sizes) > 2:
+        keep = np.isin(labels, [i for i in range(1, len(sizes)) if sizes[i] >= 6])
+        a[~keep] = 0
+    return a
+
+
+def ai_cycle(cid, name, colours):
+    """Pixel Lab frames (PixMiniMax, first frame = the clean HD idle cell) -> per direction ([rgba], [code], [hand], (mx, mt)),
+    cropped to one box for all directions so the atlas keeps a single cell and anchor."""
+    base = os.path.join(AI_SRC, cid, name)
+    raw = {}
+    for d in DIRS:
+        src = MIRROR.get(d, d)
+        fr = [np.array(Image.open(os.path.join(base, f"{src}_{i}.png")).convert("RGBA")) for i in range(1, F + 1)]
+        if d in MIRROR:
+            fr = [f[:, ::-1].copy() for f in fr]
+        raw[d] = [_despeckle(f, colours) for f in fr]
+    alpha = np.zeros(raw["S"][0].shape[:2], bool)
+    for fr in raw.values():
+        for f in fr:
+            alpha |= f[..., 3] > 0
+    ys, xs = np.nonzero(alpha)
+    ax, ay = AI_ANCHOR
+    half = int(max(ax - xs.min(), xs.max() - ax)) + 2   # symmetric about the feet, so mirrored views share the anchor
+    x0, x1, y0, y1 = ax - half, ax + half + 1, ys.min() - 1, max(ys.max(), ay) + 2
+    out = []
+    for d in DIRS:
+        frames = [f[y0:y1, x0:x1].copy() for f in raw[d]]
+        codes_ = [_codes(f) for f in frames]
+        hands = [hand_point(f, ax - x0, d) for f in frames]
+        out.append((frames, codes_, hands, (ax - x0, ay - y0)))
+    return out
+
+
 def _clean(cid):
     meta = json.load(open(os.path.join(SRC, "clean.json")))["characters"][cid]
     def cells(tier):
@@ -339,7 +404,13 @@ def build_character(out_dir, ch, rig):
         pc = arm_strip(codes[DIRS.index(src)], src, s) if piece is not None else None
         side_arms[d] = (piece, pc) if piece is not None else None
     built = {}
-    for name in ("strike", "run", "sneak", "hurt"):
+    hd_colours = np.unique(np.concatenate([c[..., :3][c[..., 3] > 0] for c in hd]), axis=0).astype(np.int32)
+    for name in ("walk", "strike", "run", "sneak", "hurt"):
+        if name in ("walk", "run", "sneak") and ai_available(cid, name):
+            built[name] = ai_cycle(cid, name, hd_colours)   # drawn motion beats puppetry
+            continue
+        if name == "walk":
+            continue                                        # no drawn walk: keep the rig walk from `sheets`
         per_dir = []
         for d, dname in enumerate(DIRS):
             if name == "strike":
@@ -359,6 +430,8 @@ def build_character(out_dir, ch, rig):
     for name, per_dir in built.items():
         frames_n = len(per_dir[0][0])
         mx, mt = per_dir[0][3]
+        if name in ("walk", "run", "sneak") and ai_available(cid, name):
+            mx, mt = mx - anchor[0], mt - anchor[1]          # ai_cycle returns the anchor in the cropped frame
         for tier in TIERS:
             idle, t = cells(tier)
             f = t["scale"] / hd_t["scale"]

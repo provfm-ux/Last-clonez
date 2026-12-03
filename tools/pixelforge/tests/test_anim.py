@@ -36,4 +36,20 @@ near = raised[max(0, int(hy) - 2):int(hy) + 8, max(0, int(hx) - 6):int(hx) + 3]
 check((near == 255).any() or (near == 85).any(), "strike: the raised sleeve and hand keep their recolour regions")
 r = ch["run"]["mini"]
 check(r["cell"][1] >= ch["strike"]["mini"]["cell"][1] * .5, "run: cell height sane")
+# Drawn walk (Pixel Lab frames in sources/ai): replaces the rig walk, one cell for all 8 views, feet on the anchor row.
+check(anim.ai_available("protagonist", "walk"), "walk: Pixel Lab frames present for N NE E SE S")
+for tier in ("mini", "game"):
+    e = ch["walk"][tier]
+    img = np.array(Image.open(f"{tmp}/{e['file']}"))
+    cw, chh = e["cell"]
+    check(e["frames"] == 8 and img.shape[:2] == (chh * 8, cw * 8), f"walk {tier}: 8 x 8 atlas")
+    check(len(e["hands"]) == 8 and all(len(r) == 8 for r in e["hands"]), f"walk {tier}: a hand per frame and view")
+    for f in range(8):
+        for d in range(8):
+            cell = img[f * chh:(f + 1) * chh, d * cw:(d + 1) * cw, 3]
+            rows = np.nonzero(cell.any(axis=1))[0]
+            check(len(rows) and abs(rows.max() - e["anchor"][1]) <= max(2, chh // 12), f"walk {tier} f{f} {anim.DIRS[d]}: feet near the anchor")
+    w, east = img[:chh, anim.DIRS.index("W") * cw:(anim.DIRS.index("W") + 1) * cw], img[:chh, anim.DIRS.index("E") * cw:(anim.DIRS.index("E") + 1) * cw]
+    a, b = (w[..., 3] > 0).sum(), (east[..., 3] > 0).sum()
+    check(abs(int(a) - int(b)) <= .04 * b, f"walk {tier}: west is the mirrored east ({a} vs {b} px)")
 print("Tudo OK")

@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Survivor walk: a drawn 8-frame walk in every direction (legs step and arms swing naturally) replaces the stiff puppet walk.
 - Sound: every melee blow now whooshes and lands on flesh (a wet chop for blades and axes, a meaty thud with a bone crack for bats, pipes and mauls) instead of a metal clang. Chopping a tree plays three axe chops and the split; boarding a door rings a hammer on a nail.
 - Sound: under a roof the world plays at 70 % (rain on the roof is much softer than the rain outside); refused actions click instead of bleeping.
 - Sound: the out-of-breath gasp comes out different each time (higher or lower, and every other time it trails away).

@@ -67,6 +67,11 @@ cells in `sources/clean/` (saved before `readable`; refresh them from a new `she
 (skin / hair / jacket) goes through the same moves, so recolour masks follow a raised arm; each frame stores its weapon hand. Pose angles,
 leans and crouch are the constants at the top of `pixelforge/anim.py`. The game picks the frame in `view.js` (`microActor` -> `drawCharacter`).
 
+Drawn cycles (Pixel Lab): when `sources/ai/<id>/<walk|run|sneak>/<D>_<1..8>.png` exist for N NE E SE S, `anim` uses them instead of
+puppetry (W SW NW are mirrored; `walk` then replaces the rig walk from `sheets`). Each set is 5 PixMiniMax calls (`POST /v2/animate-pixminimax`,
+1 generation each, one job at a time on the free plan): first frame = the clean HD idle cell pasted on a 176 x 176 canvas with the feet at (88, 168),
+`frame_count` 8, `no_background` true, `direction`, `view` "low top-down". Off-palette pixels are repainted from their neighbours, loose specks dropped.
+
 Zombie looks (no two infected alike): `python3 -m pixelforge looks -o ../../game/assets/characters --sheet /tmp/looks.png` writes `looks` into
 `index.json` for every infected in `looks.json` `ids`: per tier (mini, game) a table palette colour -> region (1 skin, 2 hair, 3 top, 4 bottom,
 5 blood, 0 keep: outline, shoes, eyes, badges, helmets), the zone lines (neck, hip, ankle in pixels above the feet), the mean colour of each

@@ -287,6 +287,12 @@ function catalogue() {
   const sources = ["game.js", "sim.js"].map(f => fs.readFileSync(path.join(__dirname, "../game", f), "utf8")).join("\n");
   assert.deepEqual(sources.match(/"ui(Notify|LevelUp)"/g).sort(), ['"uiLevelUp"', '"uiNotify"'], "bells only for level up and goals");
   assert.match(sources, /goalsDone[^\n]*uiSound\("uiNotify"\)/, "the goal bell rings only when a story goal is done");
+  // GUI and menus are only a click: no zipper or synth tone for a panel or the start of a run, and every interface
+  // sound the game code asks for is a click cue (or a bell for an achievement).
+  const game = fs.readFileSync(path.join(__dirname, "../game/game.js"), "utf8");
+  assert.ok(!/createOscillator/.test(game), "no synth tone in the interface");
+  const uiKinds = new Set([...game.matchAll(/"ui[A-Z][a-zA-Z]*"|uiSound\("([a-zA-Z]+)"/g)].map(m => m[1] ?? m[0].slice(1, -1)));
+  assert.deepEqual([...uiKinds].sort(), ["uiClick", "uiClose", "uiConfirm", "uiNotify", "uiOpen"], "interface sounds: " + [...uiKinds]);
   // Round 9: no synth scream or generated night music; doors, concrete and indoor steps are recorded (several takes each).
   assert.ok(!("nightTheme" in recordings) && !cues.includes("nightTheme"), "the generated night music is gone");
   assert.ok([].concat(recordings.painHard).every(file => !/pain-hard/.test(file)), "no synth scream for a medium hit");

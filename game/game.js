@@ -374,7 +374,6 @@
     rememberSetup();
     write(startChoiceKey, "advanced");
     save();
-    cue(170, 86, .3, .07);
   }
 
   // Every start path refuses an unpaid or contradictory trait selection instead of silently dropping it.
@@ -414,7 +413,6 @@
     write(startChoiceKey, "recommended");
     $("advanced-start").open = false;
     save();
-    cue(170, 86, .3, .07);
   }
 
   function showStartDetail() {
@@ -597,7 +595,7 @@
     dialogView = view;
     $("close-dialog").hidden = view === "crossing";
     dialog.classList.toggle("wide", ["bag", "gear", "craft", "research", "rules", "map"].includes(view));
-    if (!dialog.open) { dialog.showModal(); uiSound(view === "bag" ? "zip" : "uiOpen"); }
+    if (!dialog.open) { dialog.showModal(); uiSound("uiOpen"); }
   }
 
   function close(checkpoint = true) {
@@ -675,29 +673,27 @@
     } catch { /* Audio is optional. */ }
   }
 
-  function cue(from, to, duration, gain) {
-    if (muted || !audio || audio.state !== "running") return;
-    const osc = audio.createOscillator(), volume = audio.createGain(), t = audio.currentTime;
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(from, t);
-    osc.frequency.exponentialRampToValueAtTime(to, t + duration);
-    volume.gain.setValueAtTime(gain, t);
-    volume.gain.exponentialRampToValueAtTime(.0001, t + duration);
-    osc.connect(volume).connect(audio.destination);
-    osc.start(t); osc.stop(t + duration);
-  }
 
   // Ambience, room reverb and the moments the interface marks with a sound. Runs every frame; sound is optional.
   const smallRooms = new Set(["Bathroom", "Toilets", "Storage", "Ticket booth", "Projection booth", "Closet", "Pantry"]);
   let nextThunder = 0, nextHowl = 0, goalsDone = null, lastInput = -1e9, lastNotice = null;
-  // Buttons inside panels click (main buttons confirm); a refusal right after your own tap or key press sounds an error.
+  // Every menu, panel and HUD button just clicks (playtest: GUI and menus are only a click, never a tone or chime);
+  // the in-game action buttons (attack, use, shove, run, sneak, search) make their own action sounds instead.
+  const actionButtons = new Set(["touch-attack", "touch-use", "touch-shove", "touch-run", "attack-btn", "shove-btn", "sneak-btn", "run-btn", "search-btn"]);
   document.addEventListener("click", event => {
     lastInput = performance.now();
     const button = event.target.closest?.("button");
-    if (button && button.closest("dialog") && button.id !== "close-dialog") uiSound(button.classList.contains("primary") ? "uiConfirm" : "uiClick");
+    if (button && !button.disabled && !actionButtons.has(button.id)) uiSound(button.classList.contains("primary") ? "uiConfirm" : "uiClick");
   }, true);
   document.addEventListener("keydown", () => { lastInput = performance.now(); }, true);
-  function uiSound(kind) { if (!muted && audio) Soundscape.play(audio, {kind, x: 0, y: 0}, {x: 0, y: 0}); }
+  // One tap is one click: a panel opening or closing in the same moment as the button's own click does not click again.
+  let lastUiSound = -1e9;
+  function uiSound(kind) {
+    const now = performance.now();
+    if (muted || !audio || now - lastUiSound < 120) return;
+    lastUiSound = now;
+    Soundscape.play(audio, {kind, x: 0, y: 0}, {x: 0, y: 0});
+  }
   function updateSoundscape() {
     if (!audio || muted) return;
     if (afterlife || !active()) { Soundscape.ambience(audio, {}); Soundscape.setIndoor(audio, false); return; }

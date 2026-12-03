@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Sound: every menu, title-screen and HUD button now makes the same short click (main buttons a slightly firmer click); the bag no longer opens with a zipper, starting a run no longer plays a tone, and one tap never clicks twice. Attack, use, shove, run and sneak keep their own action sounds; a bell rings only for achievements.
 - Sound: menus, alerts, doors and footsteps now use real sound packs instead of synthesised tones. Buttons and menus (including the actions menu of a door or object) make a short, dark click from Interface SFX Pack 1 (CC0), never a tone; the horde warning and the cinema trap are a distant growl; doors creak; steps on roads and indoor floors are recorded. The synthetic scream and the generated night music are gone.
 - Sound: tapping items and buttons now makes a soft, tactile click (and a slightly deeper click for main actions) instead of a ringing tone or two-note chime. A bell now rings only for achievements: a skill level up and a story goal done.
 - Pause menu: Start a new run saves the current run (Continue keeps it) and opens the title screen at Start a new game.

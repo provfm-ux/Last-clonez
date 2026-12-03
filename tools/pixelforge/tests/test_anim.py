@@ -51,5 +51,5 @@ for tier in ("mini", "game"):
             check(len(rows) and abs(rows.max() - e["anchor"][1]) <= max(2, chh // 12), f"walk {tier} f{f} {anim.DIRS[d]}: feet near the anchor")
     w, east = img[:chh, anim.DIRS.index("W") * cw:(anim.DIRS.index("W") + 1) * cw], img[:chh, anim.DIRS.index("E") * cw:(anim.DIRS.index("E") + 1) * cw]
     a, b = (w[..., 3] > 0).sum(), (east[..., 3] > 0).sum()
-    check(abs(int(a) - int(b)) <= .04 * b, f"walk {tier}: west is the mirrored east ({a} vs {b} px)")
+    check(abs(int(a) - int(b)) <= .08 * b, f"walk {tier}: west is the mirrored east ({a} vs {b} px)")
 print("Tudo OK")

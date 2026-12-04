@@ -68,7 +68,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
         survivorFrames.push(args.slice(1, 3).join(","));
       }
     }; },
-  set(t, k, v) { t[k] = v; return true; }});
+  set(t, k, v) { if (k === "globalCompositeOperation" && v === "lighter") counts.lighter = (counts.lighter || 0) + 1; t[k] = v; return true; }});
 const mkCanvas = () => { const canvas = {width: 0, height: 0, getContext: () => mk(canvas), getBoundingClientRect: () => ({left: 0, top: 0, width: 1280, height: 720}), style: {}, clientWidth: 160}; return canvas; };
 const worldCanvas = mkCanvas();
 const context = {console, Math: Object.assign(Object.create(Math), {random: (() => { let s = 3; return () => (s = s * 16807 % 2147483647) / 2147483647; })()}), Date, JSON, structuredClone, devicePixelRatio: 1,
@@ -608,11 +608,17 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   const tilt = clock => { rotations.length = 0; View.render(run, clock, 1/60); return Math.max(0, ...rotations.map(Math.abs)); };
   at(1);
   z.flash = .2; const hit = at(1.1); z.flash = 0;
-  z.hp = 0; const start = tilt(2.05), lying = tilt(2.6), lying2 = at(2.7);
+  z.flash = .3; const fresh = at(1.15); z.flash = 0;
+  z.windup = .2; const windup = tilt(1.2); z.windup = 0; z.swing = .1; const strike = tilt(1.25); z.swing = 0;
+  z.hp = 0; const start = tilt(2.05), buckle = tilt(2.05 + .12), bouncing = tilt(2.05 + .3 * .8 + .9 * .7 * .8), lying = tilt(2.9), lying2 = at(3);
   const corpse = {...z, phase: .3}; run.world.enemies = [corpse]; const old = tilt(3);
   check("animation zombie visto vivo cai devagar e acelera (gravidade) até ficar deitado", start > 0 && start < .3 && Math.abs(lying - 1.35) < 1e-6,
     "ângulo " + start.toFixed(2) + " -> " + lying.toFixed(2));
   check("animation corpos que já estavam no chão aparecem logo deitados, com o mesmo sprite", Math.abs(old - 1.35) < 1e-6);
+  check("animation morte em 3 tempos: cambaleia para trás, cai, ressalta uma vez", buckle > .05 && buckle < .3 && bouncing > .8 && bouncing < 1.35 * .81 - .05,
+    "cambaleio " + buckle.toFixed(2) + ", ressalto " + bouncing.toFixed(2));
+  check("animation ataque: inclina-se para trás no balanço e para a frente no golpe", windup > .05 && strike > windup, windup.toFixed(2) + " -> " + strike.toFixed(2));
+  check("animation golpe acabado de levar: flash branco (um blit aditivo), só no início", (fresh.lighter ?? 0) >= 1 && !(hit.lighter > 0), (fresh.lighter ?? 0) + " vs " + (hit.lighter ?? 0));
   check("animation a pancada achata o zombie (squash)", (hit.scale ?? 0) > (lying2.scale ?? 0), "scale " + (hit.scale ?? 0) + " vs " + (lying2.scale ?? 0));
 }
 { // atlas das personagens em 8 direções: só desenham depois de carregados; a direção escolhe a célula; infetados usam a sua personagem

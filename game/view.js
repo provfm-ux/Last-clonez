@@ -2393,7 +2393,7 @@ const View = (() => {
 
   // Seconds-long fall after death, tracked per infected in the view only (0 = just died, 1 = on the ground).
   // Only infected seen alive fall: corpses that were already down when the area loaded stay down.
-  const deathTimes = new WeakMap(), seenAlive = new WeakSet(), fallSeconds = .45;
+  const deathTimes = new WeakMap(), seenAlive = new WeakSet(), fallSeconds = .8;
   function deathFall(a, clock) {
     if (!seenAlive.has(a)) return 1;
     if (!deathTimes.has(a)) deathTimes.set(a, clock);
@@ -2433,16 +2433,37 @@ const View = (() => {
       const hit = alive && a.stats && a.flash > 0 ? Math.min(1, a.flash / .25) : 0;
       const down = !alive && a.stats; // infected corpses keep the same sprite they fell with, so there is no pop at the end
       const knocked = alive && a.kind === "armored" && (a.downUntil ?? 0) > state.elapsed;   // shoved over, getting back up
-      if (down || knocked || hit > 0) {
-        const side = (a.face ?? 1) < 0 ? -1 : 1, ease = fallen * fallen; // topple: slow start, gravity speeds it up
+      // Attack: the infected leans back on the wind-up and throws its weight towards the survivor on the strike.
+      const lean = alive && a.stats && !knocked && hit === 0 ? (a.swing > 0 ? 1 : a.windup > 0 ? -.6 : 0) : 0;
+      if (down || knocked || hit > 0 || lean) {
+        const side = (a.face ?? 1) < 0 ? -1 : 1;
         ctx.save();
         ctx.translate(x, y);
-        if (down) { ctx.rotate(side * ease * 1.35); ctx.globalAlpha *= 1 - .18 * ease; }
+        let sink = knocked ? 3 : 0;
+        if (down) {
+          // Death in three beats: the blow staggers it back, the knees give (it sinks), then it topples and bounces once.
+          const stagger = Math.min(1, fallen / .3), topple = Math.max(0, (fallen - .3) / .7), ease = topple * topple;
+          const bounce = topple >= 1 ? 0 : topple > .8 ? Math.sin((topple - .8) / .2 * Math.PI) * .12 : 0;
+          ctx.rotate(side * (-.18 * Math.sin(stagger * Math.PI) * (1 - topple) + ease * 1.35 - bounce));
+          if (topple < 1) ctx.scale(1, 1 - .1 * stagger * (1 - topple));
+          ctx.globalAlpha *= 1 - .18 * ease;
+          sink = ease * 3 + 2 * stagger;
+        }
         else if (knocked) ctx.rotate(side * 1.2);
-        else ctx.scale(1 + .14 * hit, 1 - .12 * hit);
-        ctx.translate(-x, -y + (down ? ease * 3 : knocked ? 3 : 0));
-        microActor(down ? Object.assign(Object.create(a), {hp: 1, flash: .03, moving: false, swing: 0, windup: 0, alert: 0}) : a,
-          isPlayer, state, true, x, y, scale, clock);
+        else if (hit > 0) ctx.scale(1 + .14 * hit, 1 - .12 * hit);
+        else {
+          const toward = state.player.x - a.x - (state.player.y - a.y) < 0 ? -1 : 1;   // survivor left or right on screen
+          ctx.rotate(toward * lean * .16);
+          if (lean > 0) ctx.scale(1.05, .97);
+        }
+        ctx.translate(-x, -y + sink);
+        const body = down ? Object.assign(Object.create(a), {hp: 1, flash: .03, moving: false, swing: 0, windup: 0, alert: 0}) : a;
+        microActor(body, isPlayer, state, true, x, y, scale, clock);
+        if (a.flash > .22 && !down) {      // the first frames of a hard hit: the body flashes white (one extra additive blit)
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha *= Math.min(1, (a.flash - .22) / .06) * .7;
+          microActor(body, isPlayer, state, true, x, y, scale, clock);
+        }
         ctx.restore();
       } else microActor(a, isPlayer, state, alive, x, y, scale, clock);
       if (alive && a.origin === "cinema-winner") {

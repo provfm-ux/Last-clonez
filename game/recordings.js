@@ -49,8 +49,8 @@ const Recordings = Object.freeze({
   windHowl:"audio/wind-howl.mp3",
   effort:"audio/effort.mp3",
   doorClose:"audio/door-close.mp3",
-  // Listening round 9: Interface SFX Pack 1 (ObsydianX, CC0) for the menus above, Horror SFX Vol 1 for these and the
-  // danger and tension growls (tools/sounds/import-packs.js, docs/ORIGEM_LICENCA.md).
+  // Listening round 9: Interface SFX Pack 1 (ObsydianX, CC0) for the menus above. Doors, steps and the danger and tension
+  // growls: CC0 recordings from OpenGameArt (tools/sounds/import-cc0.js, docs/ORIGEM_LICENCA.md).
   doorOpen:["audio/door-open.mp3","audio/door-open-2.mp3","audio/door-open-3.mp3","audio/door-open-4.mp3"],
   stepConcrete:[1,2,3,4,5,6].map(n => "audio/step-concrete-" + n + ".mp3"),
   stepFloor:[1,2,3,4,5,6].map(n => "audio/step-floor-" + n + ".mp3")

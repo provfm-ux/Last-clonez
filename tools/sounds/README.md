@@ -36,11 +36,12 @@ for f in $out/wav/*.wav; do n=$(basename $f .wav)
 ## Sound packs (listening round 9)
 
 The menus, the horde warning, the cinema trap pulse, opening doors and the footsteps on concrete and indoor floors use two
-packs the author chose: Interface SFX Pack 1 (ObsydianX, CC0) and "horror_sfx_vol_1" (licence to confirm, see
-`docs/ORIGEM_LICENCA.md`). The synth scream (`pain-hard`) and the generated night theme are gone. Run this after
-`generate.js` (it overwrites the UI, danger and tension files):
+packs: Interface SFX Pack 1 (ObsydianX, CC0) for the menus, and CC0 OpenGameArt recordings for the alerts, doors and
+footsteps (`import-cc0.js`; they replaced "horror_sfx_vol_1", which had no licence). Credits: `docs/ORIGEM_LICENCA.md`. The synth scream (`pain-hard`) and the generated night theme are gone. Run this after
+`generate.js` (they overwrite the UI, danger, tension, door and footstep files):
 
-    node tools/sounds/import-packs.js <interface pack>/Ogg <horror_sfx_vol_1 folder>
+    node tools/sounds/import-packs.js <interface pack>/Ogg
+    node tools/sounds/import-cc0.js <folder with zuujis-cc0 checkouts se-3, se-8, se-9>
 
 ## Real recordings (listening rounds 7 and 8)
 

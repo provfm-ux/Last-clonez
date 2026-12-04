@@ -615,7 +615,7 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       set naturalHeight(v) { this._h = v; }
       get complete() { return !sheetsLoading; }
       set src(v) {
-        this._s = v; charRequests.push(v);
+        this._raw = v; v = this._s = v.split("?")[0]; charRequests.push(v);   // the index fingerprint (?v=) is not part of the file name
         if (v.endsWith("_mask.png")) v = v.replace("_mask.png", ".png");   // a mask has the size of its atlas
         for (const c of charIndex.characters) {
           for (const t of Object.values(c.tiers)) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
@@ -624,8 +624,21 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
             if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
         }
       }
-      get src() { return this._s; }
+      get src() { return this._raw; }
     };
+    {                                                                       // deploys: a failed index is retried later, sheet URLs carry the index fingerprint
+      const realFetch = context.fetch, RealDate = context.Date; let asks = 0;
+      const fresh = Sim.createControl("survival", "carer", "shelter"); View.prepare(fresh.world);
+      const ghost = context.Afterlife.start(fresh, .1, .6, "brains");
+      context.fetch = () => { asks++; return sync({ok: false, json: () => null}); };
+      View.renderAfterlife(ghost); View.renderAfterlife(ghost);
+      const backedOff = asks === 1;
+      context.fetch = realFetch; context.Date = class extends RealDate { static now() { return RealDate.now() + 60000; } };
+      charDraws.length = 0; View.renderAfterlife(ghost); View.renderAfterlife(ghost); context.Date = RealDate;
+      const sheet = charDraws.at(-1)?.[0]?.src ?? "";
+      check("sprites: sem índice (deploy a meio) tenta de novo mais tarde em vez de desistir; as folhas levam a impressão do índice",
+        backedOff && charDraws.length > 0 && /\.png\?v=[a-z0-9]+$/.test(sheet), asks + " pedidos, " + charDraws.length + " sprites, " + sheet);
+    }
     {                                                                       // afterlife: a half-loaded sheet is never copied blank for the rest of the game
       const dead = Sim.createControl("survival", "carer", "shelter");
       View.prepare(dead.world);

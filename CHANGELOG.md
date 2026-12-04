@@ -1,6 +1,7 @@
 # Last CloneZ — registo de alterações (cumulativo)
 
 ## Em desenvolvimento
+- Fix: characters no longer vanish after an update until the page is reloaded. The sprite index is revalidated and its fingerprint goes on every sprite sheet, so a new index never meets old cached sheets; a failed index or sheet download (connection drop, update in progress) is retried after a few seconds instead of leaving the game without sprites.
 - Sound: every menu, title-screen and HUD button now makes the same short, low mouse click (main buttons a touch deeper), replacing the sharper cursor tones; the bag no longer opens with a zipper, starting a run no longer plays a tone, and one tap never clicks twice. Attack, use, shove, run and sneak keep their own action sounds; a bell rings only for achievements.
 - Sound: menus, alerts, doors and footsteps now use real sound packs instead of synthesised tones. Buttons and menus (including the actions menu of a door or object) make a short, dark click from Interface SFX Pack 1 (CC0), never a tone; the horde warning and the cinema trap are a distant growl; doors creak; steps on roads and indoor floors are recorded. The synthetic scream and the generated night music are gone.
 - Sound: tapping items and buttons now makes a soft, tactile click (and a slightly deeper click for main actions) instead of a ringing tone or two-note chime. A bell now rings only for achievements: a skill level up and a story goal done.

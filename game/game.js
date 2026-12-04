@@ -34,6 +34,12 @@
   let reduceFlicker = storedFlicker === null ? Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) : storedFlicker === "1";
   const vibrationKey = "clonez-vibration";
   let vibration = read(vibrationKey) !== "0";
+  // Parent mode: pause after a few seconds with no input (seconds stored, "0" = off). Automated browsers (playtests) never auto-pause.
+  const autoPauseKey = "clonez-auto-pause";
+  const storedAutoPause = Number(read(autoPauseKey) ?? Data.autoPause.seconds);
+  let autoPause = storedAutoPause === 0 || Data.autoPause.choices.includes(storedAutoPause) ? storedAutoPause : Data.autoPause.seconds, idleSince = 0;
+  const parentLabel = () => "Parent mode: " + (autoPause ? "pause after " + autoPause + " s idle" : "off");
+  const autoPauseSupported = !navigator.webdriver;
   // Game feel: a landed blow freezes the simulation for a few hundredths of a second (hit-stop) and buzzes the phone.
   const feltHits = new WeakSet();
   let hitStopUntil = 0;
@@ -2203,11 +2209,16 @@
     return false;
   }
 
-  function pause() {
+  function pause(why) {
+    const auto = why === "auto";
     if (!active()) return;
     if (dialog.open) { close(); return; }
-    show("Paused", "<p>The game is paused.</p>" + button("Resume", "resume", false, "primary") +
-      '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
+    const intro = auto ? '<p class="auto-pause-note">Parent mode paused the game: ' + autoPause + " seconds with no touch or key, so we froze the apocalypse. " +
+      "Kids? Doorbell? Something boiling over? Go. The infected will wait (they are very patient, being dead).</p>" +
+      "<p>Nothing moves until you press Resume. Playing without interruptions? Turn parent mode off here, or change its delay in Pause.</p>" : "<p>The game is paused.</p>";
+    const resume = button("Resume", "resume", false, "primary");
+    show(auto ? "Paused (auto)" : "Paused", intro + (auto ? '<div class="item-actions">' + resume + button("Turn off parent mode", "auto-pause-off") + "</div>" : resume) +
+      '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button(parentLabel(), "auto-pause-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
       ((state.guideStep === undefined && !state.longHaul) || lesson ? "" : button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle")) +
       button("Atmosphere: " + atmosphereLabels[visualAtmosphere()], "atmosphere-options") +
       (lesson ? "" : button(read(permadeathKey) === "1" ? "Permadeath: on" : "Permadeath: off (restart the day)", "permadeath-toggle")) +
@@ -2225,7 +2236,9 @@
     show("Atmosphere effects", '<form id="atmosphere-form"><div class="rules-grid"><label>Effects<select name="effects">' +
       options + '</select></label></div><label class="onboarding-option"><input type="checkbox" name="reduce-flicker"' +
       (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><label class="onboarding-option"><input type="checkbox" name="vibration"' +
-      (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="section-label">SOUND</div><div class="rules-grid">' +
+      (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="rules-grid"><label>Parent mode (pause when idle)<select name="auto-pause">' +
+      [...Data.autoPause.choices, 0].map(n => '<option value="' + n + '"' + (n === autoPause ? " selected" : "") + '>' + (n ? "After " + n + " s" : "Off") + '</option>').join("") +
+      '</select></label></div><div class="section-label">SOUND</div><div class="rules-grid">' +
       Object.entries(volumeLabels).map(([id,label]) => '<label>' + label + '<input type="range" name="vol-' + id + '" min="0" max="100" step="5" value="' +
         Math.round(soundVolumes[id] * 100) + '"></label>').join("") + '</div><div class="item-actions">' +
       '<button type="submit" class="small-button primary">Apply</button></div></form>', "atmosphere-options");
@@ -2241,6 +2254,9 @@
     write(flickerKey, reduceFlicker ? "1" : "0");
     vibration = form.has("vibration");
     write(vibrationKey, vibration ? "1" : "0");
+    const delay = Number(form.get("auto-pause"));
+    autoPause = Data.autoPause.choices.includes(delay) ? delay : 0;
+    write(autoPauseKey, String(autoPause));
     soundVolumes = Soundscape.setVolumes(Object.fromEntries(Object.keys(volumeLabels).map(id => [id, Number(form.get("vol-" + id)) / 100])));
     write(volumeKey, JSON.stringify(soundVolumes));
     close();
@@ -2402,6 +2418,14 @@
     else if (action === "noise-toggle") { noiseRings = !noiseRings; close(); }
     else if (action === "permadeath-toggle") { write(permadeathKey, read(permadeathKey) === "1" ? "0" : "1"); close(); pause(); }
     else if (action === "restart-day") restartDay();
+    else if (action === "auto-pause-off" || action === "auto-pause-toggle") {
+      // the Pause button steps through the delays, then off, then back to the shortest
+      const choices = Data.autoPause.choices, next = choices[choices.indexOf(autoPause) + 1] ?? 0;
+      autoPause = action === "auto-pause-toggle" ? (autoPause ? next : choices[0]) : 0;
+      write(autoPauseKey, String(autoPause));
+      close();
+      pause();
+    }
     else if (action === "gfx-toggle") { look = look === "dark" ? "fast" : look === "fast" ? "classic" : "dark"; try { localStorage.setItem("clonez-gfx", look); } catch {} close(); }
     else if (action === "unstick") { close(); Sim.unstick(state); updateHud(); }
     else if (action === "menu") menu();
@@ -2945,6 +2969,9 @@
     if (document.hidden) pauseOnInterruption();
   });
 
+  for (const type of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"])
+    addEventListener(type, () => { idleSince = performance.now(); }, {capture: true, passive: true});
+
   let sleepWake = false;                              // a tap or key while asleep: wake up on the next frame
   addEventListener("keydown", () => { if (state.sleepRun || state.waitRun) sleepWake = true; }, true);
   addEventListener("pointerdown", () => { if (state.sleepRun || state.waitRun) sleepWake = true; }, true);
@@ -3031,8 +3058,14 @@
         if (state.daily.day !== previousDay) dayCheckpointDue = true;
         takeDayCheckpoint();
         if (!lesson && (state.daily.day !== previousDay || state.elapsed >= nextSave)) save();
+        const holding = keys.size || stick.pointer !== null || pedal.gas || pedal.brake;
+        if (holding || !idleSince) idleSince = now;
+        if (autoPause && autoPauseSupported && !dialog.open && Sim.autoPauseDue(state, (now - idleSince) / 1000, autoPause)) {
+          save();
+          pause("auto");
+        }
       }
-    }
+    } else idleSince = now;                             // menus, dialogs and hidden tabs: the idle clock starts again on resume
     if (state.mode === "dead" && !deathShown && !afterlife) {
       deathShown = true;
       afterlifeResult = "";

@@ -1003,7 +1003,7 @@
       "<p>Tap the ground to walk or double-tap to run. In a vehicle, use Brake and Exit. Use +/− to zoom and Roofs or T to hide roofs. Menus pause the game.</p>" +
       "<p>Open Map to mark a crossing. Follow its arrow to the signpost, then tap the sign or press F to cross. The north trail is on foot. Road crossings take vehicles.</p>" +
       "<p>Use the speaker button for sound. Shuffling steps can warn of a horde. Use Listen at doors to check for movement. A closed bedroom can hide an infected. Set a wristwatch down as a timed distraction in Gear.</p>" +
-      "<p>In Inventory, use Nearby to choose a source, or Backpack to pin supplies and store matching items. Look for notes while searching buildings. Read them again in the journal’s Outbreak log.</p>" + button("Research and game systems", "research"), "help");
+      "<p>In Inventory, use Nearby to choose a source, or Backpack to pin supplies and store matching items. Look for notes while searching buildings. Read them again in the journal’s Outbreak log.</p>", "help");
   }
 
   function landmarks() {
@@ -1512,7 +1512,7 @@
       '<p>Eva · ' + esc(evaStatus) + '</p><div class="item-actions">' +
       button("Water for the shelter" + (state.flags.water ? " ✓" : ""), "water-project", false, "primary") +
       button("Save now", "save", state.mode === "menu") + button("Export save", "export", state.mode === "menu") + button("Import save", "import") +
-      button("What's new", "releases") + button("Research and sources", "research") + "</div>", "diary");
+      "</div>", "diary");
   }
 
   function dispatchStatus() {
@@ -1802,21 +1802,6 @@
       '<div class="item-actions">' + button("Mark generator", "station-" + objectIndex(generator), !active()) +
       button("Mark kitchen tap", "station-" + objectIndex(tap), !active()) + button("Rainwater project", "water-project") +
       button("Back to journal", "diary") + "</div>", "utilities");
-  }
-
-  function releases() {
-    show("What's new", Research.releases.map(release => '<section class="research-section"><h3>Version ' +
-      esc(release.version) + '</h3><div class="item-meta">' + esc(release.date) + '</div>' +
-      release.changes.map(change => '<p>• ' + esc(change) + '</p>').join("") +
-      (release.checks ? '<p>' + esc(release.checks) + '</p>' : "") + '</section>').join(""), "releases");
-  }
-
-  function research() {
-    show("Research and sources", '<div class="source-note">' + esc(Research.scope) + "</div><p>Reviewed on " + Research.date + ". The community sources describe individual experiences and suggestions.</p>" +
-      '<table class="research-table"><thead><tr><th>System</th><th>Status</th><th>Current coverage</th></tr></thead><tbody>' +
-      Research.systems.map(row => "<tr>" + row.map(cell => "<td>" + esc(cell) + "</td>").join("") + "</tr>").join("") + "</tbody></table>" +
-      Research.sources.map(source => '<section class="research-section"><h3>' + esc(source.name) + '</h3><div class="item-meta">' + esc(source.kind) + "</div><p>" + esc(source.finding) + "</p><p>" + esc(source.decision) + '</p><a class="source-link" href="' + source.url + '" target="_blank" rel="noopener noreferrer">View source ↗</a></section>').join("") +
-      '<section class="research-section"><h3>PZwiki</h3><p>Automated access to the wiki was blocked.</p><a class="source-link" href="https://pzwiki.net/wiki/Main_Page" target="_blank" rel="noopener noreferrer">Open the official wiki ↗</a></section>', "research");
   }
 
   function npcPanel() {
@@ -2393,8 +2378,6 @@
     else if (action === "export") exportSave();
     else if (action === "share-run") shareRun();
     else if (action === "import") $("import-input").click();
-    else if (action === "research") research();
-    else if (action === "releases") releases();
     else if (action === "diary") diary();
     else if (action === "playtest") playtestReport();
     else if (action === "copy-playtest") copyPlaytest();

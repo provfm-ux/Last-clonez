@@ -25,7 +25,7 @@
  "characters": [
   {
    "id": "woman",
-   "name": "Mulher do Pont\u00e3o",
+   "name": "Mulher do Pontão",
    "category": "boss",
    "order": [
     "N",
@@ -135,7 +135,17 @@
      "outline": 1
     }
    },
-   "shade_pivot": 69.2
+   "shade_pivot": 69.2,
+   "variants": {
+    "bare": {
+     "woman_game.png": "woman_bare_game.png",
+     "woman_mini.png": "woman_bare_mini.png",
+     "woman_walk_game.png": "woman_bare_walk_game.png",
+     "woman_walk_mini.png": "woman_bare_walk_mini.png",
+     "woman_reach_game.png": "woman_bare_reach_game.png",
+     "woman_reach_mini.png": "woman_bare_reach_mini.png"
+    }
+   }
   },
   {
    "id": "david",
@@ -249,7 +259,17 @@
      "outline": 1
     }
    },
-   "shade_pivot": 71.5
+   "shade_pivot": 71.5,
+   "variants": {
+    "bare": {
+     "david_game.png": "david_bare_game.png",
+     "david_mini.png": "david_bare_mini.png",
+     "david_walk_game.png": "david_bare_walk_game.png",
+     "david_walk_mini.png": "david_bare_walk_mini.png",
+     "david_reach_game.png": "david_bare_reach_game.png",
+     "david_reach_mini.png": "david_bare_reach_mini.png"
+    }
+   }
   },
   {
    "id": "friend",
@@ -363,7 +383,17 @@
      "outline": 1
     }
    },
-   "shade_pivot": 64.2
+   "shade_pivot": 64.2,
+   "variants": {
+    "locked": {
+     "friend_game.png": "friend_locked_game.png",
+     "friend_mini.png": "friend_locked_mini.png",
+     "friend_walk_game.png": "friend_locked_walk_game.png",
+     "friend_walk_mini.png": "friend_locked_walk_mini.png",
+     "friend_reach_game.png": "friend_locked_reach_game.png",
+     "friend_reach_mini.png": "friend_locked_reach_mini.png"
+    }
+   }
   },
   {
    "id": "pip",
@@ -477,7 +507,17 @@
      "outline": 1
     }
    },
-   "shade_pivot": 77.5
+   "shade_pivot": 77.5,
+   "variants": {
+    "bare": {
+     "pip_game.png": "pip_bare_game.png",
+     "pip_mini.png": "pip_bare_mini.png",
+     "pip_walk_game.png": "pip_bare_walk_game.png",
+     "pip_walk_mini.png": "pip_bare_walk_mini.png",
+     "pip_reach_game.png": "pip_bare_reach_game.png",
+     "pip_reach_mini.png": "pip_bare_reach_mini.png"
+    }
+   }
   },
   {
    "id": "walker",
@@ -1130,7 +1170,7 @@
   },
   {
    "id": "construction",
-   "name": "Infetado da constru\u00e7\u00e3o",
+   "name": "Infetado da construção",
    "category": "infected",
    "order": [
     "N",
@@ -1390,7 +1430,7 @@
   },
   {
    "id": "paramedic",
-   "name": "Infetado param\u00e9dico",
+   "name": "Infetado paramédico",
    "category": "infected",
    "order": [
     "N",
@@ -1916,7 +1956,7 @@
   },
   {
    "id": "police",
-   "name": "Infetado pol\u00edcia",
+   "name": "Infetado polícia",
    "category": "infected",
    "order": [
     "N",
@@ -9451,7 +9491,7 @@
   },
   {
    "id": "missing_left_arm",
-   "name": "Zombie sem um bra\u00e7o",
+   "name": "Zombie sem um braço",
    "category": "infected",
    "order": [
     "N",

@@ -632,6 +632,8 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       set src(v) {
         this._raw = v; v = this._s = v.split("?")[0]; charRequests.push(v);   // the index fingerprint (?v=) is not part of the file name
         if (v.endsWith("_mask.png")) v = v.replace("_mask.png", ".png");   // a mask has the size of its atlas
+        for (const c of charIndex.characters) for (const files of Object.values(c.variants ?? {}))   // a boss variant has the size of its original
+          for (const [orig, alt] of Object.entries(files)) if (v.endsWith("/" + alt)) v = v.slice(0, -alt.length) + orig;
         for (const c of charIndex.characters) {
           for (const t of Object.values(c.tiers)) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
           for (const t of Object.values(c.walk ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
@@ -690,6 +692,27 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const cr = charDraws.find(a => a[0]._s.includes("crawler"));
       check("rastejante: desenhado achatado (altura < célula)", cr && cr[8] < cr[4] * 1.0 * (cr[7] / cr[3]) - .5, cr ? cr[8] + " vs " + (cr[4] * cr[7] / cr[3]) : "sem desenho");
       Object.assign(walkerZ, keep);
+    }
+    { // bosses (pixelforge bosses): coat or vest off once the guard breaks, Vic's helmet locked, a little taller, guard bar over the health bar
+      const boss = cs.world.enemies[0], keep = {...boss}, inf = context.Data.infected;
+      const sheet = () => { charDraws.length = 0; View.render(cs, 3, 1 / 60); return charDraws.find(a => !a[0]._s.includes("protagonist")); };
+      const file = d => d ? d[0]._s.split("/").pop() : "";
+      Object.assign(boss, {kind: "david", stats: inf.david, hp: inf.david.hp, moving: false, alert: 20, windup: 0, swing: 0, x: cs.player.x + 2, y: cs.player.y + 2, guard: true, guardDmg: 0});
+      sheet(); const guarded = sheet();
+      boss.guard = false; sheet(); const bare = sheet();
+      Object.assign(boss, {kind: "vic", stats: inf.vic, hp: inf.vic.hp, guard: true}); sheet(); const locked = sheet();
+      boss.guard = false; const open = sheet();
+      check("bosses: David com colete até a guarda partir, depois sem colete; Vic com o capacete trancado usa a variante 'locked'",
+        file(guarded) === "david_mini.png" && file(bare) === "david_bare_mini.png" && file(locked) === "friend_locked_mini.png" && file(open) === "friend_mini.png",
+        [guarded, bare, locked, open].map(file).join(" "));
+      Object.assign(boss, {kind: "pip", stats: {...inf.pip, boss: false}, hp: inf.pip.hp, guard: true}); const plain = sheet();   // same sheet, not a boss
+      boss.stats = inf.pip; const pip = sheet();
+      const tall = d => d ? d[8] / d[4] : 0;
+      check("bosses: desenhados maiores do que um infetado comum", tall(pip) > tall(plain) * 1.08, tall(pip).toFixed(2) + " vs " + tall(plain).toFixed(2));
+      check("bosses: todas as variantes do index.json existem", charIndex.characters.every(c => Object.values(c.variants ?? {}).every(f =>
+        Object.values(f).every(n => fs.existsSync(path.join(dir, "assets/characters", n))))) && ["woman", "david", "pip", "friend"].every(id =>
+        charIndex.characters.find(c => c.id === id)?.variants));
+      Object.assign(boss, keep);
     }
     charDraws.length = 0;                                                   // a andar: o ciclo de caminhada é desenhado e muda de linha com o passo
     cs.player.moving = true;

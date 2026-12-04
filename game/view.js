@@ -3365,7 +3365,7 @@ const View = (() => {
     if (darkLook) ctx.setTransform(1 / pixCss,0,0,1 / pixCss,0,0);
     for (const effect of state.effects) if (effect.impact && !feltImpacts.has(effect)) { feltImpacts.add(effect); trauma = Math.min(1, trauma + effect.impact); }
     trauma = Math.max(0, trauma - (dt || 0) * shakeDecay); shakeClock += (dt || 0) * 30;
-    const shake = motion ? trauma * trauma : 0;
+    const shake = motion ? trauma * trauma * (state.shakeScale ?? 1) : 0;   // Options > Screen shake: full, half or off
     ctx.translate(camera.x + 12 * shake * Math.sin(shakeClock * 1.7), camera.y + 8 * shake * Math.sin(shakeClock * 2.3));ctx.scale(zoom,zoom);
     const optics = Sim.sight(state);
     labelledWorld = world;

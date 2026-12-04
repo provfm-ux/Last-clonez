@@ -26,6 +26,20 @@
   let atmosphereChoice = read(atmosphereKey);
   const storedFlicker = read(flickerKey);
   let reduceFlicker = storedFlicker === null ? Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) : storedFlicker === "1";
+  // Display and controls (Options): text size, which hand holds the stick, screen shake. Kept per device.
+  const displayKeys = {text:"clonez-text-size", hand:"clonez-hand", shake:"clonez-shake"};
+  const displayChoices = {text:{normal:"Normal", large:"Large", larger:"Larger"}, hand:{right:"Stick left, actions right", left:"Left-handed: stick right, actions left"},
+    shake:{full:"Full", half:"Half", off:"Off"}};
+  const displayLabels = {text:"Text size", hand:"Controls", shake:"Screen shake"};
+  const display = Object.fromEntries(Object.entries(displayChoices).map(([id, choices]) => {
+    const v = read(displayKeys[id]); return [id, Object.hasOwn(choices, v) ? v : Object.keys(choices)[0]]; }));
+  function applyDisplay() {
+    const root = document.documentElement;
+    root.classList.toggle("text-large", display.text === "large");
+    root.classList.toggle("text-larger", display.text === "larger");
+    root.classList.toggle("left-handed", display.hand === "left");
+  }
+  applyDisplay();
   const vibrationKey = "clonez-vibration";
   let vibration = read(vibrationKey) !== "0";
   // Game feel: a landed blow freezes the simulation for a few hundredths of a second (hit-stop) and buzzes the phone.
@@ -2177,7 +2191,7 @@
     show("Paused", "<p>The game is paused.</p>" + button("Resume", "resume", false, "primary") +
       '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
       ((state.guideStep === undefined && !state.longHaul) || lesson ? "" : button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle")) +
-      button("Atmosphere: " + atmosphereLabels[visualAtmosphere()], "atmosphere-options") +
+      button("Options: sound, text, controls", "atmosphere-options") +
       (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + "</div>", "pause");
   }
 
@@ -2189,7 +2203,11 @@
     const selected = Object.hasOwn(atmosphereLabels, atmosphereChoice) ? atmosphereChoice : "default";
     const options = Object.entries({default:"Graphics default (" + (look === "fast" ? "Reduced" : "Full") + ")", ...atmosphereLabels})
       .map(([id,label]) => '<option value="' + id + '"' + (id === selected ? " selected" : "") + '>' + label + '</option>').join("");
-    show("Atmosphere effects", '<form id="atmosphere-form"><div class="rules-grid"><label>Effects<select name="effects">' +
+    const displayHtml = '<div class="section-label">TEXT AND CONTROLS</div><div class="rules-grid">' +
+      Object.entries(displayChoices).map(([id, choices]) => '<label>' + displayLabels[id] + '<select name="display-' + id + '">' +
+        Object.entries(choices).map(([v, label]) => '<option value="' + v + '"' + (display[id] === v ? " selected" : "") + '>' + label + '</option>').join("") +
+        '</select></label>').join("") + '</div>';
+    show("Options", '<form id="atmosphere-form">' + displayHtml + '<div class="section-label">ATMOSPHERE</div><div class="rules-grid"><label>Effects<select name="effects">' +
       options + '</select></label></div><label class="onboarding-option"><input type="checkbox" name="reduce-flicker"' +
       (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><label class="onboarding-option"><input type="checkbox" name="vibration"' +
       (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="section-label">SOUND</div><div class="rules-grid">' +
@@ -2210,6 +2228,11 @@
     write(vibrationKey, vibration ? "1" : "0");
     soundVolumes = Soundscape.setVolumes(Object.fromEntries(Object.keys(volumeLabels).map(id => [id, Number(form.get("vol-" + id)) / 100])));
     write(volumeKey, JSON.stringify(soundVolumes));
+    for (const id of Object.keys(displayChoices)) {
+      const v = form.get("display-" + id);
+      if (Object.hasOwn(displayChoices[id], v)) { display[id] = v; write(displayKeys[id], v); }
+    }
+    applyDisplay();
     close();
   }
 
@@ -3021,6 +3044,7 @@
       state.look = look;
       state.visualAtmosphere = visualAtmosphere();
       state.reduceFlicker = reduceFlicker;
+      state.shakeScale = {full:1, half:.5, off:0}[display.shake];
       if (afterlife) View.renderAfterlife(afterlife);
       else View.render(state, now / 1000, Math.min(.2, (now - lastRender) / 1000));
       lastRender = now;

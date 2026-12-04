@@ -4778,6 +4778,14 @@ const Sim = (() => {
     const day = s.minutes % 1440, at = until === "dawn" ? 390 : 1200;
     return s.minutes + ((at - day + 1440) % 1440 || 1440);
   }
+  // Auto-pause when idle: only in live play, never while sleeping or waiting (time is meant to run then), nor while the
+  // survivor still walks a tapped path or heads for something to use. `idle` is real seconds without any input,
+  // `limit` the player's chosen delay (0 = parent mode off).
+  function autoPauseDue(s, idle, limit = Data.autoPause.seconds) {
+    return s.mode === "play" && limit > 0 && idle >= limit && !s.sleepRun && !s.waitRun &&
+      !s.player.path?.length && !s.interaction;
+  }
+
   function waitProblem(s, o) {
     const p = s.player;
     if (s.mode !== "play" || p.vehicle || p.sleeping) return "Find a safe place on foot before waiting.";
@@ -5254,7 +5262,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

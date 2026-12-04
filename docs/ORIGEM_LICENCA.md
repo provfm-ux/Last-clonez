@@ -68,9 +68,13 @@ Importadas por `tools/sounds/import.js`, ao mesmo volume do som gerado que subst
 Importados por `tools/sounds/import-packs.js` (mais graves e abafados, ao volume do som que substituem).
 - Interface SFX Pack 1, ObsydianX, CC0 (https://obsydianx.itch.io/interface-sfx-pack-1; README do pack: "License: CC0"):
   `ui-click`, `ui-open`, `ui-close`, `ui-confirm`, `ui-error`, `ui-notify`, `ui-level-up`.
-- "horror_sfx_vol_1" (pacote enviado pelo autor; o zip não traz licença nem autor, origem por confirmar):
-  `danger` e `tension` (Monster Growl), `door-open` a `door-open-4` (Creaking Door), `step-concrete-1..6`
-  (Concrete Footsteps), `step-floor-1..6` (Carpet Footstep). Confirmar a licença antes de vender o jogo.
+- Pack "horror_sfx_vol_1" RETIRADO (4 de dezembro de 2026): não trazia licença nem autor. Os sons que vinham dele foram
+  trocados por gravações CC0 do OpenGameArt (via espelho zuujis-cc0 no GitHub), com `tools/sounds/import-cc0.js`:
+  - `danger`, `tension`: 16 Monster Growls, StarNinjas (https://opengameart.org/content/16-monster-growls), mais graves e com eco.
+  - `door-open`, `door-open-4`: Various sound effects, door creak open (https://opengameart.org/content/various-sound-effects);
+    `door-open-2`, `door-open-3`: Creaky door hinge (spooky) (https://opengameart.org/content/creaky-door-hinge-spooky).
+  - `step-concrete-1..6`: Footsteps (https://opengameart.org/content/footsteps-0).
+  - `step-floor-1..6`: 100 CC0 SFX #2, rubberduck, footstep e footstep_wood (https://opengameart.org/content/100-cc0-sfx-2).
 - Removidos nesta ronda (eram síntese): `pain-hard.mp3` (grito sintético; o jogo usa as gravações do autor) e
   `night-theme.mp3` (música gerada).
 

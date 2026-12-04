@@ -4,7 +4,7 @@
 | File | Global | Role |
 |---|---|---|
 | data.js | Data | items, recipes, skills, seasons, modes, rules, infected stats, version |
-| research.js | Research | in-game research/notes content |
+| (archived) | - | old research/sources panel moved to docs/archive/research.js (not loaded) |
 | legacy-level.js, level.js | LegacyLevel, Level | Cold Vale town layout, seeded RNG (`Level.seeded`) |
 | regions.js | Regions | regions (outer areas, grotto, far areas), exits/links, wild finds |
 | homes.js | Homes | named houses, locks and keys, wardrobe loot |

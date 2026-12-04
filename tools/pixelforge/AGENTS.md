@@ -45,13 +45,24 @@ Weapon hand: for the customisable characters (`recolor.IDS`) `sheets` also write
 
 Limits: one photo gives one view. `--dirs` makes S,SE,E,SW,W by squashing; N-facing needs a back view.
 Web images may be copyrighted: keep refs/*.json (source URL), do not commit refs/ or out/.
-Tests: `python3 tests/test_core.py && python3 tests/test_pipeline.py && python3 tests/test_voxel.py && python3 tests/test_organic.py && python3 tests/test_readable.py && python3 tests/test_anim.py && python3 tests/test_looks.py && python3 tests/test_icons.py && python3 tests/test_beard.py` (healthy = `Tudo OK` x9).
+Tests: `python3 tests/test_core.py && python3 tests/test_pipeline.py && python3 tests/test_voxel.py && python3 tests/test_organic.py && python3 tests/test_readable.py && python3 tests/test_anim.py && python3 tests/test_looks.py && python3 tests/test_icons.py && python3 tests/test_beard.py && python3 tests/test_reach.py` (healthy = `Tudo OK` x10).
 
-Reaching poses (infected and bosses): `python3 -m pixelforge reach -o ../../game/assets/characters` writes `<id>_reach_game.png`
-and `<id>_reach_mini.png` (one row of 8 cells, cell padded so outstretched arms fit) and adds `reach` to each entry in
-`index.json`. It works from the finished game-tier atlas, so run it again after every `sheets` run (sheets rewrites the
-entries). Front/diagonal arm strips are moved, side views reuse the front-diagonal arm turned horizontal; S and N stay as
-idle and the game shows the diagonal towards the victim. Only `missing_*` characters keep a missing arm.
+Reaching poses (infected and bosses): `python3 -m pixelforge reach -o ../../game/assets/characters [--only id ...]` writes
+`<id>_reach_game.png` and `<id>_reach_mini.png` (one row of 8 cells, cell padded so outstretched arms fit) and adds `reach` to
+each entry in `index.json`. It works from the HD idle atlas, so run it after `sheets` (and again after every `sheets` run,
+which rewrites the entries), and pastes the result over each tier's own idle cell in that tier's palette: a reach frame never
+adds a colour (`looks` relies on that). Per view the hanging arm is lifted off the body whole, hand included (by colour; along
+the seam between arm and torso in the diagonal views; in profile the flank behind it is repainted), then turned about the
+shoulder to point at the victim (forward and a little down, shorter on the diagonals). The far arm is a darker copy, a darker
+line is drawn where arms cross the body. S and N stay as idle: the game shows the diagonal towards the victim. Only `missing_*`
+characters keep a missing arm (`rigs.json` `arms`; a profile whose near arm is the missing one borrows the other profile's,
+mirrored).
+When the automatic arm geometry (read off the silhouette) is wrong, `reach.json` overrides it per character and view:
+`near` / `far` = `{s: shoulder, e: elbow (optional), h: hand, w: width}` in HD cell pixels (see `<id>_hd.png`), `null` for no
+arm, `wide: 1` when the sleeve is the colour of the torso; `params` (`arm_w`, `arm_s`, `arm_h`, `far_dark`, `droop`, ...);
+`idle: true` (or a list of views) keeps the idle pose where the arms already point forward (brute, runner, elderly_female,
+woman). After any change look at a before/after sheet of both tiers (a loose hand at the hip, a cut into the torso, a lump at
+the hem), then run `tests/test_reach.py` and `tests/test_looks.py`.
 Rest poses: `python3 -m pixelforge poses -o ../../game/assets/characters` (sheet in sources/rest_poses_sheet.png).
 
 Readability pass (art style B, the one style of the game): `python3 -m pixelforge readable -o ../../game/assets/characters` adds a dark

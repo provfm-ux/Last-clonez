@@ -1454,6 +1454,20 @@ const View = (() => {
     return px >= left && px <= right && py >= top && py - 31 <= bottom;
   }
 
+  // A label over an infected next to the survivor (combat: "In range", "Recovering"...) is lifted above the survivor's head,
+  // so a message never hides the player's sprite. Labels over the survivor themselves already sit at playerLabelZ.
+  const playerLabelZ = 62, survivorHeight = 50;
+  function clearOfSurvivor(m, player) {
+    const [x, y, z, text] = m;
+    if (x === player.x && y === player.y) return m;
+    const k = Math.min(1, 1.2 / (camera.zoom || 1)), half = (String(text).length * 7.2 + 15) / 2 * k + 12;
+    const [lx, ly] = p(x, y, z), [px, py] = p(player.x, player.y);
+    if (Math.abs(lx - px) > half || ly - 10 * k > py || ly + 17 * k < py - survivorHeight) return m;
+    const lifted = [...m];
+    lifted[2] = z + (ly + 17 * k) - (py - survivorHeight) + 2;      // box bottom (arrow tip) just above the head
+    return lifted;
+  }
+
   function marker(x, y, z, text, color = "#ebc278", alpha = 1) {
     const [sx, sy] = p(x, y, z);
     // Labels keep one size on screen: zooming in enlarges the world, not the label over the survivor's head.
@@ -3486,8 +3500,9 @@ const View = (() => {
           lateMarkers.push([entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" :
             (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label]);
         }
-        if (entry.kind === "player" && state.sleepRun && player.sleeping) lateMarkers.push([player.x, player.y, 44, "Sleeping · move to wake", "#b8c7e0", .85]);
-        if (entry.kind === "player" && state.waitRun) lateMarkers.push([player.x, player.y, 44, "Waiting · move to stop", "#b8c7e0", .85]);
+        // Status over the survivor goes above the head (it used to sit at chest height and hide the sprite, worst when seated).
+        if (entry.kind === "player" && state.sleepRun && player.sleeping) lateMarkers.push([player.x, player.y, playerLabelZ, "Sleeping · move to wake", "#b8c7e0", .85]);
+        if (entry.kind === "player" && state.waitRun) lateMarkers.push([player.x, player.y, playerLabelZ, "Waiting · move to stop", "#b8c7e0", .85]);
         if (entry.kind === "player" && state.grab && player.grabbed > 0) {   // the grab: how long before it bites
           lateMarkers.push([player.x, player.y, 88, "Break free! " + Math.max(0, Data.grab.biteAt - state.grab.t).toFixed(1) + " s", "#e3a289"]);
         }
@@ -3507,7 +3522,7 @@ const View = (() => {
       microActor(player, true, state, true, px, py, 1, clock);
       ctx.restore();
     }
-    for (const m of lateMarkers) marker(...m);
+    for (const m of lateMarkers) marker(...(menu || player.vehicle ? m : clearOfSurvivor(m, player)));
     if(!menu) {
       const track = Sim.nearbyTrack(state);
       if (track) marker(track.x,track.y,4,"Tracks","#c4ad87");

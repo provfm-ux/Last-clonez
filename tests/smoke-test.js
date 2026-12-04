@@ -234,6 +234,15 @@ for (const [mode, expected] of [["training", false], ["survival", true]]) {
   check("sono: de dia, cansaço 25 só dá para descansar", !Sim.sleepReady(day));
   day.player.fatigue = 40; Sim.sleep(day); const nap = day.minutes % 1440 / 60 - 13;
   check("sono: uma sesta de dia acaba quando descansas (3-7 h)", nap >= 3 && nap <= 7, nap.toFixed(2) + " h");
+  // Deitar às 20:00 acorda às 06:30 (não às 06:00, ainda de noite).
+  const dusk = fresh("training"); dusk.world.enemies = []; dusk.minutes = Math.floor(dusk.minutes / 1440) * 1440 + 20 * 60; dusk.player.fatigue = 30;
+  Sim.sleep(dusk); const wakeAt = dusk.minutes % 1440 / 60;
+  check("sono: deitar às 20:00 acorda às 06:30, já de dia", wakeAt >= 6.5 && wakeAt < 7, wakeAt.toFixed(2) + " h");
+  // No Fácil (necessidades a 50 %) o cansaço de um dia chega para dormir à noite.
+  const easy = fresh("longhaul"); easy.world.enemies = []; easy.minutes = Math.floor(easy.minutes / 1440) * 1440 + 21 * 60; easy.player.fatigue = 9;
+  check("sono: no Fácil, à noite, cansaço 9 já deixa dormir", Sim.sleepReady(easy) && Sim.sleep(easy));
+  const normal = fresh("survival"); normal.minutes = Math.floor(normal.minutes / 1440) * 1440 + 21 * 60; normal.player.fatigue = 9;
+  check("sono: no normal, à noite, cansaço 9 ainda não chega", !Sim.sleepReady(normal));
   Object.assign(Data.sleepRisk, risk); }
 // Esperar sentado ou deitado, sem sono: o tempo corre até à hora escolhida; perigo interrompe.
 { const s = fresh("training"); s.world.enemies = []; s.player.fatigue = 5;

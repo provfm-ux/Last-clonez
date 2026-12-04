@@ -29,7 +29,8 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
     if (k === "createRadialGradient" || k === "createLinearGradient") return () => { counts[k] = (counts[k] || 0) + 1; return {addColorStop() {}}; };
     return (...args) => {
       counts[k] = (counts[k] || 0) + 1;
-      if (k === "fillText") labelTexts.push({text: args[0], alpha: t.globalAlpha});
+      if (k === "fillText") labelTexts.push({text: args[0], alpha: t.globalAlpha, at: t.at});
+      if (k === "translate") t.at = args;                                   // a label's anchor: marker() translates to it
       if (opLog && (k === "fillText" || k === "drawImage" && args.length === 9)) opLog.push(k === "fillText" ? "text:" + args[0] : "sprite");
       if (k === "drawImage" && args.length === 3) t.drawn = args[0];          // what getImageData reads back
       if (k === "putImageData" && owner) owner.pixels = args[0].data;
@@ -534,6 +535,20 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   check("sono: rótulo 'move to wake' sobre o sobrevivente", labelTexts.some(l => /move to wake/.test(l.text)));
   Sim.wake(r); labelTexts.length = 0; View.render(r, 0, 1/60);
   check("sono: acordado, o rótulo desaparece", !labelTexts.some(l => /move to wake/.test(l.text)));
+}
+{ // mensagens não tapam o sobrevivente: o rótulo de sono e o rótulo de combate de um infetado à frente ficam acima da cabeça
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; r.world.enemies = []; const pl = r.player;
+  r.player.fatigue = 80; Sim.beginSleep(r); labelTexts.length = 0; View.render(r, 0, 1/60);
+  const sleepLabel = labelTexts.find(l => /move to wake/.test(l.text));
+  const head = (pl.x + pl.y) * 16 - 44;                                     // screen y of the head: feet (halfH 16) minus ~44 px of sprite
+  check("mensagens: 'Sleeping' fica acima da cabeça do sobrevivente", sleepLabel && sleepLabel.at[1] + 17 <= head, sleepLabel ? String(sleepLabel.at) : "sem rótulo");
+  Sim.wake(r); r.wakePose = null;
+  const z = Sim.createControl("survival", "carer", "shelter").world.enemies[0];
+  Object.assign(z, {kind:"walker", x:pl.x + .8, y:pl.y + .8, hp:40, dormant:false, alert:20, windup:0, swing:0, cooldown:9});
+  r.world.enemies = [z]; r.target = z; pl.cooldown = 0; View.render(r, 0, 1/60); labelTexts.length = 0; View.render(r, 0, 1/60);
+  const combat = labelTexts.find(l => /In range$|Recovering$|Closing in$/.test(l.text));
+  check("mensagens: o rótulo de combate de um infetado à frente não tapa a cabeça do sobrevivente", combat && combat.at[1] + 17 <= head + 1,
+    combat ? combat.text + " " + combat.at + " cabeça " + head.toFixed(1) : "sem rótulo");
 }
 { // sangue no chão: 80 manchas custam poucos rects e nenhum polígono ou gradiente a mais
   const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; View.render(r, 0, 1/60);

@@ -21,6 +21,7 @@ const smokeFrames = [], canopyPositions = [], rippleFrames = [], propSprites = [
 let beamOpacity = 1;
 let sheetsLoading = false;
 const labelTexts = [];
+let lastBlit = null;
 let opLog = null;                                                           // when an array: order of label texts and sprite blits                                                  // images report their size but are still downloading
 const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
   get(t, k) { if (k in t) return t[k]; if (k === "canvas") return {width: 1280, height: 720}; if (k === "measureText") return () => ({width: 10});
@@ -57,6 +58,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
         counts.furnitureBlit = (counts.furnitureBlit || 0) + 1;
         propSprites.push(args[0]);
       }
+      if (k === "drawImage" && args.length === 5) lastBlit = args;
       if (k === "drawImage" && args.length === 3 && args[0]?.width === 36 && args[0]?.height === 36) { heldWeapon = args[0]; heldWeaponAt = [args[1], args[2]]; }
       if (k === "drawImage" && args.length === 9 && args[3] === 24 && args[4] === 40) {
         infectedFrames.push(args.slice(1, 7));
@@ -914,6 +916,17 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     check("sprite viewer: todos os atlas game do index.json existem", gone.length === 0, gone.join(" "));
   }
 }
+
+// Pixels nítidos: num telemóvel de densidade 2,75 o visual escuro usa a densidade toda e cada pixel do mundo
+// ocupa um número inteiro de pixels do ecrã (sem reescala do browser, sem pixels de tamanhos diferentes).
+{ const d = Sim.createControl("survival", "carer", "shelter"); View.prepare(d.world); d.look = "dark";
+  for (const dpr of [2.75, 3, 1.5]) {
+    context.devicePixelRatio = dpr; lastBlit = null; worldCanvas.width = 0; View.render(d, 0, 1 / 60); View.render(d, .1, 1 / 60);
+    const k = lastBlit && lastBlit[3] / lastBlit[0].width;
+    check("pixels nítidos: densidade " + dpr + " desenha à resolução do ecrã com blow-up inteiro",
+      worldCanvas.width === Math.round(1280 * dpr) && k && Math.abs(k - Math.round(k)) < 1e-9 && lastBlit[3] >= worldCanvas.width,
+      worldCanvas.width + " px, x" + k); }
+  context.devicePixelRatio = 1; }
 
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

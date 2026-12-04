@@ -42,7 +42,9 @@ const View = (() => {
 
   function resize() {
     const bounds = canvas.getBoundingClientRect();
-    const dpr = Math.min(1.7, window.devicePixelRatio || 1);
+    // The dark look draws the world at about 1 CSS pixel and blows it up by a whole number of screen pixels, so the main
+    // canvas uses the screen's full density (up to 3): no browser rescale, no blur, every sprite pixel the same size.
+    const dpr = Math.min(darkLook ? 3 : 1.7, window.devicePixelRatio || 1);
     if (size.width === bounds.width && size.height === bounds.height && dpr === size.dpr) return;
     Object.assign(size, {width: bounds.width, height: bounds.height, dpr});
     canvas.width = Math.max(1, Math.round(bounds.width * dpr));
@@ -3335,6 +3337,8 @@ const View = (() => {
   }
 
   function render(state, clock, dt) {
+    if ((state.look === "dark") !== darkLook) { darkLook = state.look === "dark"; size.width = 0; }   // density depends on the look
+    if (Math.min(darkLook ? 3 : 1.7, window.devicePixelRatio || 1) !== size.dpr) size.width = 0;      // or the window changed screen
     if (!size.width) resize();
     if (!size.width || !size.height) return;
     updateCamera(state,dt);
@@ -3350,8 +3354,9 @@ const View = (() => {
     lookFrame++; lookBudget = 4;                                    // zombie looks: at most a few new recoloured sheets a frame
     ctx = mainCtx;
     darkLook = state.look === "dark";
-    // Retain individual sprite pixels on phones and ordinary desktop viewports.
-    const pixCss = darkLook ? Math.max(1, Math.floor(width / 840)) : 1;
+    // Retain individual sprite pixels on phones and ordinary desktop viewports: one world pixel is a whole number of
+    // screen pixels (about 1 CSS pixel, or more on wide screens), so the final blow-up is sharp and even.
+    const pixCss = darkLook ? Math.max(1, Math.round(dpr * Math.max(1, Math.floor(width / 840)))) / dpr : 1;
     if (darkLook) {
       const lw = Math.ceil(width / pixCss), lh = Math.ceil(height / pixCss);
       if (!lowCanvas) { lowCanvas = document.createElement("canvas"); lowCtx = lowCanvas.getContext("2d"); }
@@ -3657,7 +3662,7 @@ const View = (() => {
       ctx = mainCtx;
       ctx.setTransform(1,0,0,1,0,0);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(lowCanvas,0,0,lw * pixCss * dpr,lh * pixCss * dpr);
+      ctx.drawImage(lowCanvas,0,0,lw * Math.round(pixCss * dpr),lh * Math.round(pixCss * dpr));
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);
     if (!effects) drawDestination(state,width,height,zoom);

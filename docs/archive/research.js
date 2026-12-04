@@ -1,3 +1,5 @@
+// Arquivo (dezembro de 2026): antes era o painel "Research and sources" e "What's new" do diário, retirado do jogo antes do lançamento.
+// Fica aqui só como registo das fontes e versões; o jogo já não o carrega.
 "use strict";
 
 const Research = {

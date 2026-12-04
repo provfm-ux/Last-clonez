@@ -43,7 +43,7 @@ const Regions = (() => {
   const oldTownExits = {ridge:[29,2],ironworks:[61,29],coast:[29,61],fields:[2,29]};
   const oldEntrances = {ridge:[47,92],ironworks:[3,47],coast:[47,3],fields:[92,47]};
   const oldArrivals = {ridge:[47,89],ironworks:[6,47],coast:[47,6],fields:[89,47]};
-  const vehicleNames = {"quarry-hauler":"Quarry hauler", "reservoir-van":"Waterworks van", "lighthouse-jeep":"Lighthouse jeep", "ironworks-van":"Yard van", "coast-service":"Coastguard car", "fields-pickup":"Farm pickup"};
+  const vehicleNames = {"quarry-hauler":"Quarry hauler", "reservoir-van":"Waterworks van", "lighthouse-jeep":"Lighthouse 4x4", "ironworks-van":"Yard van", "coast-service":"Coastguard car", "fields-pickup":"Farm pickup"};
 
   function cinemaOutcome(seed) {
     const roll = Level.seeded(seed ^ 0x521cf149)();

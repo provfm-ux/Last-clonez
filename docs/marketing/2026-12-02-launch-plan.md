@@ -89,7 +89,7 @@ Confirmar os valores de referência nos benchmarks do portal antes de os fixar.
 ## 8. Pressupostos e incógnitas
 - Sem perfil de criador: orçamento e horas assumidos.
 - Splits do CrazyGames não publicados oficialmente.
-- O jogo cita o Project Zomboid só como pesquisa (`game/research.js`); não usa nomes, arte nem personagens dele. Manter
+- O painel de pesquisa (que citava o Project Zomboid) saiu do jogo; o registo está em `docs/archive/research.js`. Manter
   assim: nada de "Zomboid" em títulos ou tags de loja.
 - Diversão, áudio e dificuldade real precisam do playtest humano (`.claude/skills/playtest/report-template.md`).
 

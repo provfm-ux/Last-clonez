@@ -904,3 +904,49 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 /* Survivor's journal: skills carried over from the last survivor. */
 .inherited-tag { margin-left:6px; padding:1px 6px; border:1px solid #6b5a38; border-radius:3px; color:var(--gold); font:700 9px var(--mono); letter-spacing:.06em; text-transform:uppercase; vertical-align:middle; }
 .journal-note { color:var(--gold) !important; }
+
+/* Release readability pass (December 2026, game-ui-ux: phone text >= ~10-12 px, touch targets close to 44 px).
+   Only sizes change: colours, art and layout order stay as they were. Last in the file so it wins over the older rules. */
+@media (any-pointer:coarse) {
+  .small-button { min-height:40px; font-size:12px; }
+  .new-world-options label, .rules-grid label { font-size:10px; }
+  .trait-choices input, .onboarding-option input { width:20px; height:20px; }
+  #longhaul-btn { min-height:40px; }
+  .stick-guide { font-size:9px; top:-16px; }
+  .touch-hint { font-size:10px; }
+  .world-tools span { font-size:11px; }
+}
+@media (any-pointer:coarse) and (orientation:portrait) {
+  .stage-top { font-size:11px; }
+  .destination-tag { font-size:11px; }
+  .vital { font-size:9px; }
+  .vital b { font-size:11px; }
+  .equip-label, .equipped .equip-label { font-size:10px; }
+  .belt-slot span, .belt-slot small { font-size:11px; }
+  .live-tag { font-size:10px; }
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .mast .nav .icon-button, .world-tools button { width:42px; height:42px; }
+  .world-tools { top:calc(max(4px,env(safe-area-inset-top)) + 48px); }
+  .stage-top { height:26px; font-size:11px; }
+  .hud-stack { top:calc(max(4px,env(safe-area-inset-top)) + 30px); }
+  .hud-strip { height:auto; min-height:28px; }
+  .event-status { font-size:11px; line-height:14px; padding-block:2px; }
+  #event-text { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }   /* whole message, up to 2 lines */
+  .condition-bar { font-size:12px; }
+  .onboarding { font-size:12px; }
+  .vital { font-size:9px; }
+  .vital b { font-size:10px; }
+  #gear-btn, #craft-btn, .actions button, .belt-slot { min-height:40px; }
+  .belt-slot span { font-size:10px; }
+  .touch-controls button { font-size:12px; }
+  .destination-tag { min-height:40px; font-size:11px; }
+}
+@media (any-pointer:coarse) {
+  .app .stage-top #location, .app .stage-top #day, .app .stage-top .divider, .app .stage-top #weather { font-size:11px; }
+  .app .actions button, .app #craft-btn, .app .equipped .equip-label { font-size:11px; }
+  .app #roof-toggle span { font-size:10px; }
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:760px) {
+  .app .actions button, .app #craft-btn, .app .equipped .equip-label { font-size:10px; }
+}

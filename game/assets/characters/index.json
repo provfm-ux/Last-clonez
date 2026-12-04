@@ -353,11 +353,11 @@
     "mini": {
      "file": "friend_reach_mini.png",
      "cell": [
-      44,
+      45,
       43
      ],
      "anchor": [
-      21,
+      22,
       41
      ],
      "outline": 1
@@ -581,7 +581,7 @@
     "mini": {
      "file": "walker_reach_mini.png",
      "cell": [
-      46,
+      45,
       43
      ],
      "anchor": [
@@ -854,7 +854,7 @@
     "mini": {
      "file": "runner_reach_mini.png",
      "cell": [
-      54,
+      55,
       40
      ],
      "anchor": [
@@ -1104,11 +1104,11 @@
     "game": {
      "file": "brute_reach_game.png",
      "cell": [
-      165,
+      167,
       109
      ],
      "anchor": [
-      82,
+      83,
       105
      ],
      "outline": 2
@@ -1116,7 +1116,7 @@
     "mini": {
      "file": "brute_reach_mini.png",
      "cell": [
-      82,
+      83,
       54
      ],
      "anchor": [
@@ -1234,7 +1234,7 @@
       43
      ],
      "anchor": [
-      21,
+      22,
       41
      ],
      "outline": 1
@@ -1494,7 +1494,7 @@
       43
      ],
      "anchor": [
-      23,
+      22,
       41
      ],
      "outline": 1
@@ -1758,7 +1758,7 @@
     "mini": {
      "file": "hiker_reach_mini.png",
      "cell": [
-      46,
+      45,
       43
      ],
      "anchor": [
@@ -9551,11 +9551,11 @@
     "mini": {
      "file": "missing_left_arm_reach_mini.png",
      "cell": [
-      44,
+      45,
       43
      ],
      "anchor": [
-      23,
+      22,
       41
      ],
      "outline": 1
@@ -10422,7 +10422,7 @@
       43
      ],
      "anchor": [
-      25,
+      26,
       41
      ],
      "outline": 1
@@ -10683,11 +10683,11 @@
     "game": {
      "file": "obese_male_reach_game.png",
      "cell": [
-      159,
+      161,
       102
      ],
      "anchor": [
-      77,
+      78,
       97
      ],
      "outline": 2
@@ -10947,11 +10947,11 @@
     "game": {
      "file": "obese_female_reach_game.png",
      "cell": [
-      137,
+      139,
       102
      ],
      "anchor": [
-      70,
+      71,
       97
      ],
      "outline": 2
@@ -10959,11 +10959,11 @@
     "mini": {
      "file": "obese_female_reach_mini.png",
      "cell": [
-      68,
+      70,
       51
      ],
      "anchor": [
-      35,
+      36,
       48
      ],
      "outline": 1

@@ -3094,10 +3094,10 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   s.minutes = 1440 + 23 * 60; const night = Sim.watchReading(s);
   check("relógio: de noite mostra o tempo até amanhecer", night.night && night.left === 450 && /until first light/.test(night.text), night.text);
 }
-{ // modo pais (pausa automática): 3 s parado pausa, tempo ajustável ou desligado; nunca a dormir/esperar, a andar ou fora do jogo
+{ // modo pais (pausa automática): 5 s parado pausa (por defeito), tempo ajustável ou desligado; nunca a dormir/esperar, a andar ou fora do jogo
   const s = fresh("survival");
-  check("modo pais: 3 s parado pausa, menos não", Data.autoPause.seconds === 3 && Sim.autoPauseDue(s, 3) && !Sim.autoPauseDue(s, 2.9));
-  check("modo pais: o tempo é ajustável e 0 desliga", Sim.autoPauseDue(s, 10, 10) && !Sim.autoPauseDue(s, 9, 10) && !Sim.autoPauseDue(s, 999, 0) &&
+  check("modo pais: por defeito 5 s parado pausa, menos não", Data.autoPause.seconds === 5 && Sim.autoPauseDue(s, 5) && !Sim.autoPauseDue(s, 4.9));
+  check("modo pais: o tempo é ajustável e 0 desliga", Sim.autoPauseDue(s, 3, 3) && !Sim.autoPauseDue(s, 2.9, 3) && Sim.autoPauseDue(s, 10, 10) && !Sim.autoPauseDue(s, 9, 10) && !Sim.autoPauseDue(s, 999, 0) &&
     Data.autoPause.choices.includes(3) && Data.autoPause.choices.length >= 3);
   s.sleepRun = true; const asleep = Sim.autoPauseDue(s, 60); s.sleepRun = false;
   s.waitRun = true; const waiting = Sim.autoPauseDue(s, 60); s.waitRun = false;

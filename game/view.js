@@ -1830,6 +1830,12 @@ const View = (() => {
   let charHand = null;                               // screen position of the weapon hand of the sprite drawn last (player only)
   let charAnim = null;                               // baked player animation of the sprite drawn last ("strike", "run"...), or null
   let charTier = "mini", charState = 0;              // 0 not started, 1 loading, 2 ready, -1 unavailable
+  // Sprites must survive a deploy (playtest: they vanished after an update until a reload). The index is revalidated and its
+  // fingerprint goes on every sheet URL, so a page never mixes a new index with old cached sheets; a failed index or sheet
+  // download is retried with backoff instead of leaving the game without sprites until the page is reloaded.
+  let charVersion = "", indexTries = 0, indexRetryAt = 0;
+  const sheetTries = new Map();
+  const fingerprint = text => { let h = 5381; for (let i = 0; i < text.length; i++) h = (h * 33 ^ text.charCodeAt(i)) >>> 0; return h.toString(36); };
   try {
     const wanted = /[?&]chars=(off|mini|game|hd)\b/.exec(location.search)?.[1];
     if (wanted) charTier = wanted;
@@ -2088,7 +2094,14 @@ const View = (() => {
 
   function charImage(file) {
     let img = charImages.get(file);
-    if (!img) { img = new Image(); img.src = "assets/characters/" + file; charImages.set(file, img); }
+    if (!img) {
+      img = new Image();
+      const tries = sheetTries.get(file) ?? 0;
+      // A failed sheet (dropped connection, or a deploy in progress) is asked for again after 2, 4, 8... s, up to 6 times.
+      img.onerror = () => { if (tries < 6) { sheetTries.set(file, tries + 1); setTimeout(() => { if (charImages.get(file) === img) charImages.delete(file); }, 2000 * 2 ** tries); } };
+      img.src = "assets/characters/" + file + (charVersion ? "?v=" + charVersion + (tries ? "-" + tries : "") : "");
+      charImages.set(file, img);
+    }
     return img;
   }
 
@@ -2161,16 +2174,20 @@ const View = (() => {
 
   function charactersReady() {
     if (charState < 0 || charTier === "off" || typeof Image !== "function" || typeof fetch !== "function") return false;
-    if (charState === 0) {
+    if (charState === 0 && Date.now() >= indexRetryAt) {
       charState = 1;
+      // No index (offline, or a deploy in progress): try again after 2, 4, 8... s; only after 8 failures fall back for good.
+      const failed = () => { indexTries++; charState = indexTries >= 8 ? -1 : 0; indexRetryAt = Date.now() + 1000 * 2 ** Math.min(indexTries, 5); };
       try {
-        fetch("assets/characters/index.json").then(r => r.json()).then(index => {
+        fetch("assets/characters/index.json", {cache: "no-cache"}).then(r => { if (r.ok === false) throw new Error("index " + r.status); return r.json(); }).then(index => {
+          if (!Array.isArray(index?.characters)) throw new Error("bad index");
+          charVersion = fingerprint(JSON.stringify(index));
           for (const c of index.characters) charEntries.set(c.id, c);
           restPoses = index.poses ?? null;
           charState = 2;
           preloadCharacters();
-        }).catch(() => { charState = -1; });
-      } catch { charState = -1; }
+        }).catch(failed);
+      } catch { failed(); }
       return false;
     }
     return charState === 2;

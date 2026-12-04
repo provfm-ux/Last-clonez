@@ -1,0 +1,155 @@
+{
+ "_help": "Boss variants (pixelforge/bosses.py). variants[id][name].rules, first match wins per pixel: boxes = HSV [h0, h1, s0, s1, v0, v1] (hue in degrees, h0 > h1 wraps through red), zone = [low, high] share of the figure height above the feet, to = target colour (keeps each pixel's brightness relative to the rule's mean), streaks = [every n pixels, darken]. Check: python3 -m pixelforge bosses -o ../../game/assets/characters --sheet /tmp/bosses.png",
+ "variants": {
+  "david": {
+   "bare": {
+    "rules": [
+     {
+      "_": "orange life vest -> his grey shirt",
+      "boxes": [
+       [
+        4,
+        24,
+        0.52,
+        1,
+        0.5,
+        1
+       ]
+      ],
+      "zone": [
+       0.42,
+       0.86
+      ],
+      "to": "#6e6673"
+     }
+    ]
+   }
+  },
+  "pip": {
+   "bare": {
+    "rules": [
+     {
+      "_": "scorched coat -> the burnt mutation under it",
+      "boxes": [
+       [
+        25,
+        65,
+        0.1,
+        0.42,
+        0.18,
+        0.6
+       ]
+      ],
+      "zone": [
+       0.28,
+       0.84
+      ],
+      "to": "#7e3a35"
+     },
+     {
+      "_": "reflective stripes -> raw blistered skin",
+      "boxes": [
+       [
+        0,
+        360,
+        0,
+        0.1,
+        0.42,
+        1
+       ]
+      ],
+      "zone": [
+       0.28,
+       0.8
+      ],
+      "to": "#b8644f"
+     }
+    ]
+   }
+  },
+  "woman": {
+   "bare": {
+    "rules": [
+     {
+      "_": "long coat -> the dark dress under it",
+      "boxes": [
+       [
+        16,
+        40,
+        0.28,
+        0.52,
+        0.28,
+        0.58
+       ]
+      ],
+      "zone": [
+       0.12,
+       0.8
+      ],
+      "to": "#3f4454"
+     },
+     {
+      "_": "coat patches",
+      "boxes": [
+       [
+        18,
+        60,
+        0.18,
+        0.6,
+        0.5,
+        1
+       ]
+      ],
+      "zone": [
+       0.12,
+       0.7
+      ],
+      "to": "#59607a"
+     },
+     {
+      "_": "pink edges of the patches",
+      "boxes": [
+       [
+        340,
+        15,
+        0.22,
+        0.46,
+        0.5,
+        0.85
+       ]
+      ],
+      "zone": [
+       0.12,
+       0.46
+      ],
+      "to": "#4f566d"
+     }
+    ]
+   }
+  },
+  "friend": {
+   "locked": {
+    "rules": [
+     {
+      "_": "chest screen turns red when the assistant locks the helmet",
+      "boxes": [
+       [
+        150,
+        210,
+        0.25,
+        1,
+        0.45,
+        1
+       ]
+      ],
+      "zone": [
+       0.45,
+       0.8
+      ],
+      "to": "#e2483e"
+     }
+    ]
+   }
+  }
+ }
+}

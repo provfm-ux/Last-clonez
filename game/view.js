@@ -1867,6 +1867,7 @@ const View = (() => {
   // (nothing spawns it yet).
   const bigInfected = ["obese_male", "obese_female"];
   const bigKind = kind => kind === "brute" || kind === "bloater";
+  const bossScale = 1.14;
   // Special infected borrow existing sprites (crawler, elderly_female, obese_*, police); lookKinds below gives them their own colours.
 
   // Player customisation on top of the sprites: skin, hair and jacket are recoloured from region masks when the atlas loads
@@ -2106,6 +2107,23 @@ const View = (() => {
     return a.id === "eva" ? "eva" : null;
   }
 
+  // Story bosses (tools/pixelforge bosses): the coat or vest is off once the guard is broken; Vic's helmet locked while guarded.
+  // The variant atlas has the cells of the original; until it is loaded the original stands in.
+  function bossVariant(a, entry) {
+    const v = entry.variants;
+    if (!v || !a.stats?.boss) return null;
+    return a.kind === "vic" ? (a.guard ? v.locked : null) : a.guard === false ? v.bare : null;
+  }
+
+  // Bosses stand a little taller than the infected around them, so they read at a glance on a phone.
+  // Share of a boss's guard still standing (1 = untouched); Vic's locked helmet takes no damage, so it stays full.
+  function bossGuardLeft(a) {
+    if (a.kind === "vic") return 1;
+    const max = a.kind === "pip" ? Data.pipFight?.guardDamage : Data.fatHill?.guardDamage;
+    return max ? Math.max(0, 1 - (a.guardDmg ?? 0) / max) : 1;
+  }
+  const actorScale = a => bigKind(a.kind) ? 1.28 : a.kind === "runner" ? .94 : a.stats?.boss ? bossScale : 1;
+
   function charImage(file) {
     let img = charImages.get(file);
     if (!img) {
@@ -2237,7 +2255,9 @@ const View = (() => {
     const walkImg = walk && charImage(walk.file);
     const baked = Boolean(walkImg && decoded(walkImg, walk.cell, walk.frames) && maskReady("walkMask", walkImg));
     const src = reaching ? reachSrc : posed ? named : baked ? walk : t;
-    const img = reaching ? reachImg : posed ? namedImg : baked ? walkImg : charImage(t.file);
+    let img = reaching ? reachImg : posed ? namedImg : baked ? walkImg : charImage(t.file);
+    const variantFile = !isPlayer && bossVariant(a, entry)?.[src.file];   // a boss with its coat or vest off (or Vic locked)
+    if (variantFile) { const v = charImage(variantFile); if (decoded(v, src.cell, baked ? walk.frames : 1)) img = v; }
     if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (posed ? named.frames : baked ? walk.frames : 1)) return false;   // not decoded yet
     let index = direction & 4 ? (direction & 2 ? 0 : 4) : direction & 8 ? (direction & 1 ? 6 : 2) :
       direction & 2 ? (direction & 1 ? 7 : 1) : (direction & 1 ? 5 : 3);
@@ -2393,7 +2413,7 @@ const View = (() => {
   function actorBody(a, isPlayer, state, clock, inReach) {
     const alive = isPlayer || a.hp > 0;
     const [x, y] = p(a.x, a.y);
-    const scale = bigKind(a.kind) ? 1.28 : a.kind === "runner" ? .94 : 1;
+    const scale = actorScale(a);
     const posed = isPlayer && darkLook && charState === 2 && restPoses && restPoseFor(state, a);
     if (posed) { deferredPose = {a, state, clock}; return; }   // drawn after the furniture, so the sofa never hides it
     shadow(a.x, a.y, alive ? 11 * scale : 15, alive ? 5 : 7, "#080e09aa");
@@ -2432,11 +2452,19 @@ const View = (() => {
         ctx.fillRect(hand,y-18+bob,1,4);
         ctx.fillRect(hand-2,y-14+bob,5,1);
       }
-      if (alive && a.stats && (state.target === a || a.hp < a.stats.hp && a.alert > 0)) {
+      if (alive && a.stats && (state.target === a || a.hp < a.stats.hp && a.alert > 0 || a.stats.boss && a.alert > 0)) {
+        const w = a.stats.boss ? 28 : 16, top = y - 42 * scale;
         ctx.fillStyle = "#1d261d";
-        ctx.fillRect(x - 8, y - 42 * scale, 16, 2);
+        ctx.fillRect(x - w / 2, top, w, 2);
         ctx.fillStyle = "#e27a5c";
-        ctx.fillRect(x - 8, y - 42 * scale, 16 * a.hp / a.stats.hp, 2);
+        ctx.fillRect(x - w / 2, top, w * a.hp / a.stats.hp, 2);
+        const guard = a.stats.boss && a.guard && bossGuardLeft(a);   // the coat, vest or helmet takes the blows first: steel bar on top
+        if (guard) {
+          ctx.fillStyle = "#1d261d";
+          ctx.fillRect(x - w / 2, top - 3, w, 2);
+          ctx.fillStyle = a.guardBroken ? "#d9b25a" : "#a9b4bd";
+          ctx.fillRect(x - w / 2, top - 3, Math.max(1, w * guard), 2);
+        }
       }
       return;
     }
@@ -3517,7 +3545,7 @@ const View = (() => {
       const grabber = player.grabbed > 0 ? world.enemies.find(z => z.hp > 0 && Math.hypot(z.x - player.x, z.y - player.y) < 1.3) : null;
       ctx.save();
       ctx.globalAlpha = .42;
-      if (grabber) { const [gx, gy] = p(grabber.x, grabber.y); microActor(grabber, false, state, true, gx, gy, bigKind(grabber.kind) ? 1.28 : 1, clock); }
+      if (grabber) { const [gx, gy] = p(grabber.x, grabber.y); microActor(grabber, false, state, true, gx, gy, actorScale(grabber), clock); }
       const [px, py] = p(player.x, player.y);
       microActor(player, true, state, true, px, py, 1, clock);
       ctx.restore();

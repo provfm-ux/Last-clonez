@@ -75,6 +75,10 @@ def main(argv=None):
     ic.add_argument("-o", "--out", default=os.path.join(os.path.dirname(__file__), "..", "..", "..", "game", "assets", "icons"))
     ic.add_argument("--data", default=os.path.join(os.path.dirname(__file__), "..", "..", "..", "game", "data.js"))
     ic.add_argument("--sheet", help="also write a check sheet (every icon at 4x) to this PNG")
+    bs = sub.add_parser("bosses", help="boss variants: protection off (coat, vest) or locked on (helmet); run after looks")
+    bs.add_argument("-o", "--out", default="out/chars")
+    bs.add_argument("--only", nargs="*")
+    bs.add_argument("--sheet", help="also write a check sheet (original above each variant) to this PNG")
     lk = sub.add_parser("looks", help="zombie looks: palette colour -> skin / hair / top / bottom / blood tables (run after readable)")
     lk.add_argument("-o", "--out", default="out/chars")
     lk.add_argument("--only", nargs="*")
@@ -107,6 +111,12 @@ def main(argv=None):
         build_icons(a.out, a.data)
         if a.sheet:
             print(icons_sheet(a.out, a.sheet))
+        return
+    if a.cmd == "bosses":
+        from .bosses import build as build_bosses, sheet as bosses_sheet
+        build_bosses(a.out, a.only)
+        if a.sheet:
+            print(bosses_sheet(a.out, a.sheet, a.only))
         return
     if a.cmd == "looks":
         from .looks import build as build_looks, sheet as looks_sheet

@@ -45,7 +45,7 @@ Weapon hand: for the customisable characters (`recolor.IDS`) `sheets` also write
 
 Limits: one photo gives one view. `--dirs` makes S,SE,E,SW,W by squashing; N-facing needs a back view.
 Web images may be copyrighted: keep refs/*.json (source URL), do not commit refs/ or out/.
-Tests: `python3 tests/test_core.py && python3 tests/test_pipeline.py && python3 tests/test_voxel.py && python3 tests/test_organic.py && python3 tests/test_readable.py && python3 tests/test_anim.py && python3 tests/test_looks.py && python3 tests/test_icons.py && python3 tests/test_beard.py && python3 tests/test_reach.py` (healthy = `Tudo OK` x10).
+Tests: `python3 tests/test_core.py && python3 tests/test_pipeline.py && python3 tests/test_voxel.py && python3 tests/test_organic.py && python3 tests/test_readable.py && python3 tests/test_anim.py && python3 tests/test_looks.py && python3 tests/test_icons.py && python3 tests/test_beard.py && python3 tests/test_reach.py && python3 tests/test_bosses.py` (healthy = `Tudo OK` x11).
 
 Reaching poses (infected and bosses): `python3 -m pixelforge reach -o ../../game/assets/characters [--only id ...]` writes
 `<id>_reach_game.png` and `<id>_reach_mini.png` (one row of 8 cells, cell padded so outstretched arms fit) and adds `reach` to
@@ -105,3 +105,9 @@ A recipe registers materials (`i.m(colour)`) and fills them with shapes (`rect`,
 Every icon gets the same finish: each material lit on its top-left edge and shaded on its bottom-right edge (pass `flat=True` to skip),
 stray single pixels dropped, and the dark outline of art style B. Weapons reuse the held-weapon art of `view.js` (`WEAPON_ART`), drawn
 diagonally. A missing recipe stops the build. After a change: bump `itemIconsVersion` (game.js) and `items.png?v=` (style.css).
+
+Boss variants: `python3 -m pixelforge bosses -o ../../game/assets/characters --sheet /tmp/bosses.png` (run last, after `looks`) repaints
+the finished boss atlases (idle, walk, reach; game and mini) by the ordered HSV rules of `bosses.json` (box, zone as a share of the figure
+height above the feet, target colour at each pixel's own relative brightness) and writes `<id>_<variant>[_walk|_reach]_<tier>.png` plus
+`variants` ({variant: {original file: variant file}}) in index.json. `bare` = protection off (woman, david, pip), `locked` = Vic's helmet
+locked. The game picks one in `view.js` `bossVariant` from the boss's `guard`. Check the sheet (original above each variant) after a change.

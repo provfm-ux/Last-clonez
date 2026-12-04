@@ -3103,5 +3103,22 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   s.minutes = 1440 + 23 * 60; const night = Sim.watchReading(s);
   check("relógio: de noite mostra o tempo até amanhecer", night.night && night.left === 450 && /until first light/.test(night.text), night.text);
 }
+{ // modo pais (pausa automática): 5 s parado pausa (por defeito), tempo ajustável ou desligado; nunca a dormir/esperar, a andar ou fora do jogo
+  const s = fresh("survival");
+  check("modo pais: por defeito 5 s parado pausa, menos não", Data.autoPause.seconds === 5 && Sim.autoPauseDue(s, 5) && !Sim.autoPauseDue(s, 4.9));
+  check("modo pais: o tempo é ajustável e 0 desliga", Sim.autoPauseDue(s, 3, 3) && !Sim.autoPauseDue(s, 2.9, 3) && Sim.autoPauseDue(s, 10, 10) && !Sim.autoPauseDue(s, 9, 10) && !Sim.autoPauseDue(s, 999, 0) &&
+    Data.autoPause.choices.includes(3) && Data.autoPause.choices.length >= 3);
+  s.sleepRun = true; const asleep = Sim.autoPauseDue(s, 60); s.sleepRun = false;
+  s.waitRun = true; const waiting = Sim.autoPauseDue(s, 60); s.waitRun = false;
+  s.player.path = [{x: s.player.x + 3, y: s.player.y}]; const walking = Sim.autoPauseDue(s, 60); s.player.path = [];
+  s.interaction = "eva"; const heading = Sim.autoPauseDue(s, 60); s.interaction = null;
+  s.mode = "dead"; const dead = Sim.autoPauseDue(s, 60); s.mode = "play";
+  check("modo pais: não pausa a dormir, a esperar, a andar, a caminho de algo nem morto", !asleep && !waiting && !walking && !heading && !dead);
+  const ui = fs.readFileSync(path.join(dir, "game.js"), "utf8");
+  check("modo pais: guarda a escolha, input mantido conta, mensagem com botão para desligar, opção no menu e ao sair da janela pausa",
+    /write\(autoPauseKey, String\(autoPause\)\)/.test(ui) && /keys\.size \|\| stick\.pointer !== null \|\| pedal\.gas/.test(ui) &&
+    /Turn off parent mode", "auto-pause-off"/.test(ui) && /"auto-pause-toggle"/.test(ui) && /name="auto-pause"/.test(ui) &&
+    /pause\("auto"\)/.test(ui) && /addEventListener\("blur", pauseOnInterruption\)/.test(ui));
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

@@ -523,7 +523,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
 
 // ---- v0.26: nomes, chaves, portas abertas ----
 { const s = fresh("survival"), homes = s.world.homes, names = homes.map(b => b.name);
-  check("casas: nomes únicos e alusivos a filmes de zombies", new Set(names).size === names.length && names.includes("Cemetery Road farmhouse") && names.includes("The Winchester cottage"), names.length + " casas");
+  check("casas: nomes únicos e alusivos a filmes de zombies", new Set(names).size === names.length && names.includes("Cemetery Road farmhouse") && names.includes("The Pinchester cottage"), names.length + " casas");
   check("casas: já não há nomes antigos", !names.some(n => /Bell Street|Southbank|Shelter Lane|postman/.test(n)));
   const locked = s.world.objects.filter(o => o.lockId), keys = [];
   for (const o of s.world.objects) for (const it of o.loot ?? []) if (it.id === "housekey") keys.push({it, host: o});

@@ -111,7 +111,7 @@ const Chronicle = (() => {
       action:"Open the offline conversation",locked:"The console needs the project alias from town, the cabin handover and the winch room log.",
       text:"PIP: Take my street off the map. VIC: Take every street off. PATCHWORK: Virus deployed. First case confirmed at Cold Vale bus depot. VIC: His name’s Eddie. PATCHWORK: Playtester 04. PIP: Undo. PATCHWORK: You wanted Survival Mode. Try surviving. VIC: I’m going to the depot. PIP: Wait. I’ve got the keys.",
       reward:{part:2,battery:2},cache:"Offline terminal spares"},
-    parade:{region:"coldvale",at:["The Winchester cottage",3,4],generator:3,style:"parade-wheel",title:"Float inspection",source:"The Winchester · Kitchen notice",extra:true,
+    parade:{region:"coldvale",at:["The Pinchester cottage",3,4],generator:3,style:"parade-wheel",title:"Float inspection",source:"The Pinchester · Kitchen notice",extra:true,
       text:"Keep the giant cheese chocked until the judging. We lost it once on Raccoon Rise and the dead got out of its way faster than the living. The inspector wants a brake. The dairy crew in Westfields got the last spare.",
       lead:"The dairy workers’ cottage is just east of the orchard farmhouse in Westfields."},
     chock:{region:"fields",at:["Dairy workers' cottage",3,4],generator:3,title:"Spare wheel chock",source:"Dairy workers’ cottage · Back of the kitchen cupboard",extra:true,needs:["parade"],

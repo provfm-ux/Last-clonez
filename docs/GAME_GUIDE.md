@@ -85,7 +85,7 @@ Jogo de sobrevivência isométrica para teclado, rato e toque. Escolhe uma apar�
 ## Novidades da 0.26
 
 - **Chaves com dono.** Cada segunda casa de porta fechada está **trancada**. A chave dessa casa está escondida noutra casa da mesma zona (armário ou despensa) e vem **etiquetada com o nome da casa** ("Key tag: Spencer Row no. 6"). A chave só abre a casa certa, e a etiqueta aparece no inventário. A porta trancada diz-te o nome da casa a que falta a chave.
-- **Casas com nome.** Todas as casas têm nome ou número, com piscadelas aos filmes de zombies (Cemetery Road farmhouse, The Winchester cottage, Raccoon Rise, Spencer Row, Willard Close, Uneeda Row, Monroe Court, Greene Acres, Knowby Woods cabin, Busan Line cottages...).
+- **Casas com nome.** Todas as casas têm nome ou número, com piscadelas aos filmes de zombies (Cemetery Road farmhouse, The Pinchester cottage, Raccoon Rise, Spencer Row, Willard Close, Uneeda Row, Monroe Court, Greene Acres, Knowby Woods cabin, Busan Line cottages...).
 - **Portas abertas deixam os infetados entrar.** Infetados parados perto de uma porta aberta podem entrar na casa e, se estás lá dentro com a porta aberta, os que estão perto reparam em ti e vêm. Fecha a porta atrás de ti.
 
 ## Novidades da 0.25

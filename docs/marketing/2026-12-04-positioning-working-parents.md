@@ -8,9 +8,9 @@ Plano de lançamento anterior: [2026-12-02-launch-plan.md](2026-12-02-launch-pla
 ## Identidade e público
 
 Last CloneZ é uma homenagem aos jogos e filmes de zombies, com história própria, humor negro e referências para descobrir.
-O público principal são pais que trabalham e outros adultos que se lembram de passar horas seguidas no PC, mas agora
-precisam de jogar entre o trabalho, os filhos e as interrupções da vida real. É um jogo para adultos; este público
-não implica conteúdo dirigido a crianças.
+O público inclui jogadores que se lembram de passar horas seguidas no PC, mas agora têm pouco tempo disponível.
+Os pais que trabalham são um dos públicos do projeto. O menu geral deve acolher também jogadores que não são pais,
+com a sobrevivência, a história e o mundo em primeiro plano. Esta orientação não implica conteúdo dirigido a crianças.
 
 História do criador a usar no marketing: um pai com emprego a tempo inteiro, que desenvolve o jogo nos tempos livres.
 A promessa central é poder voltar à sensação de um survival de PC e interromper a sessão quando a família precisa.
@@ -26,14 +26,17 @@ Não prometer progressão rápida, ausência de grind ou outras características
 - Referências a filmes e jogos de zombies integradas no mundo e no humor. Rever cada utilização antes de publicar;
   chamar-lhe homenagem não concede direitos sobre código, imagens, sons, personagens ou diálogos alheios.
 
-## Parent Mode — proposta para desenvolvimento futuro
+## Auto-pause — proposta para desenvolvimento futuro
 
-A ideia foi aceite para o posicionamento. Não anunciar o temporizador como disponível antes de estar implementado e testado.
+A ideia foi aceite para o posicionamento; começou por ser chamada Parent Mode. Decisão posterior do autor:
+mostrar a opção como **Auto-pause** dentro de **Options**, sem destaque permanente no ecrã inicial ou no HUD.
+Não anunciar o temporizador como disponível antes de estar implementado e testado.
 
 | Elemento | Direção registada |
 | --- | --- |
 | Pausa por inatividade | Três segundos sem comandos de jogo, quando o modo estiver ligado |
 | Opção do jogador | Possibilidade de desligar o modo |
+| Apresentação | Auto-pause dentro de Options; sem rótulo Parent Mode permanente no menu ou no HUD |
 | Tempo de espera | Torná-lo ajustável; 10 ou 30 segundos foram sugeridos como alternativas, ainda a definir |
 | Comando mantido | Tecla, botão ou controlo tátil mantido continua a contar como atividade |
 | Interrupção externa | Pausa imediata ao perder o foco ou mudar de aplicação; verificar a cobertura dos mecanismos existentes |
@@ -45,7 +48,8 @@ ausência de atividade quando uma tecla continua pressionada.
 
 ## Frases de referência
 
-- Principal: **The apocalypse can wait. Your kids can’t.**
+- Menu e divulgação geral: **The apocalypse can wait.**
+- Variante para campanhas dirigidas a pais: **The apocalypse can wait. Your kids can’t.**
 - Descrição curta: **Last CloneZ — Zombie survival for interrupted lives.**
 - História do criador: **Built between work, bedtime, and the next interruption.**
 - Desenvolvimento contínuo: **Built in spare time. Still growing.**
@@ -54,7 +58,7 @@ O autor descreveu a filosofia como “Forever in development mode”. Preservar 
 mas preferir a formulação pública acima. A campanha lançada deve ter um percurso que se consiga terminar.
 Não prometer atualizações eternas, um calendário que não se possa cumprir ou funcionalidades futuras como se já existissem.
 
-## Rascunho em inglês
+## Rascunho em inglês — variante para campanhas dirigidas a pais
 
 Texto de trabalho para a versão com as funcionalidades descritas implementadas e testadas.
 Confirmar a correspondência com a versão publicada antes de usar em lojas, website ou anúncios.
@@ -67,9 +71,25 @@ Confirmar a correspondência com a versão publicada antes de usar em lojas, web
 >
 > Follow the rumour of an apocalypse’s El Dorado: a self-sustaining fortress where life might finally begin again. Scavenge abandoned homes, keep the noise down, and find your way there. Or choose Survival Mode and see how long you last.
 >
-> Life interrupts. Optional Parent Mode pauses the action after three seconds without game input, letting you return when you’re ready.
+> Life interrupts. Optional auto-pause pauses the action after three seconds without game input, letting you return when you’re ready.
 >
 > **Built between work, bedtime, and the next interruption.**
+
+## Menu inicial — referência visual aprovada
+
+A versão retro de arcade dos anos 90 foi aprovada pelo autor em 4 de dezembro de 2026.
+
+![Conceito aprovado para o menu inicial: abrigo, rádio e chuva em pixel art de arcade dos anos 90](menu-arcade-1990s-approved.png)
+
+- Guardar esta composição e direção artística: formato 4:3, píxeis grandes, paleta curta e contrastada,
+  letras com sombra, sobrevivente com café, abrigo, rádio e chuva com zombies ao longe.
+- Opções de referência: Continue, New Story, Survival, Options e Credits. Na implementação,
+  Continue só aparece quando houver uma partida guardada.
+- O público geral do menu inclui jogadores que não são pais. A pausa automática é uma preferência em Options,
+  com o nome Auto-pause, e não um elemento permanente de identidade do menu ou do HUD.
+- A imagem guardada conserva o slogan da primeira proposta, dirigido a pais. No menu geral usar texto neutro,
+  por exemplo “The apocalypse can wait.”; reservar “Your kids can’t” para campanhas dirigidas a pais.
+- Esta aprovação guarda um conceito visual para trabalho futuro; não implementa o menu, as animações ou a pausa automática.
 
 ## Utilização futura
 

@@ -680,6 +680,8 @@
     let dead = false;                                   // after a death the new run is the main action: keep the choices open
     try { dead = JSON.parse(read(storageKey) || savedText || "null")?.mode === "dead"; } catch {}
     const saved = !$("continue-btn").hidden && !dead;
+    // First time here (no saved run, introduction not played): offer Easy first. Buyers who die in the first minutes ask for refunds.
+    $("easy-first-btn").hidden = $("easy-first-detail").hidden = !$("continue-btn").hidden || Boolean(read(introKey));
     $("new-run-btn").hidden = !saved || open;
     document.querySelector(".hero-setup").classList.toggle("new-closed", saved && !open);
     if (open) requestAnimationFrame(() => { $("new-game-label").scrollIntoView({block: "nearest"}); $("story-btn").focus({preventScroll: true}); });
@@ -698,7 +700,7 @@
     state.mode = "menu";
     $("hero").hidden = false;
     $("advanced-start").open = read(startChoiceKey) === "advanced";
-    requestAnimationFrame(() => { if (!$("hero").hidden && !dialog.open) ($("continue-btn").hidden ? $("story-btn") : $("continue-btn")).focus({preventScroll:true}); }); // game-ui-ux: focus the primary action
+    requestAnimationFrame(() => { if (!$("hero").hidden && !dialog.open) ($("continue-btn").hidden ? $("easy-first-btn").hidden ? $("story-btn") : $("easy-first-btn") : $("continue-btn")).focus({preventScroll:true}); }); // game-ui-ux: focus the primary action
     $("intro-btn").textContent = read(introKey) ? "Replay introduction" : "Beginner introduction";
     $("continue-btn").hidden = !savedText && !read(backupKey);
     showNewRunChoices(false);
@@ -2884,7 +2886,7 @@
 
   const handlers = {
     "opening-btn":opening, "intro-btn":startLesson, "lesson-exit":endLesson, "afterlife-exit":endAfterlife,
-    "start-btn": () => start(), "story-btn": startStory, "recommended-btn": startRecommended, "longhaul-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
+    "start-btn": () => start(), "story-btn": startStory, "recommended-btn": startRecommended, "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),
     "shove-btn": shoveOrBrake, "pack-btn": bag, "gear-btn": gear, "craft-btn": crafting,

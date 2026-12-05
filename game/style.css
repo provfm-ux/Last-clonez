@@ -987,3 +987,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 @media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
   .viewport { --touch-action-height:inherit; }
 }
+
+/* First visit: Easy is offered above the campaign (it hides once a run has been saved). */
+.hero-setup.new-closed > :is(#easy-first-btn, #easy-first-detail) { display:none; }
+#easy-first-btn[hidden], #easy-first-detail[hidden] { display:none; }

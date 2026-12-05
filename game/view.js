@@ -42,7 +42,9 @@ const View = (() => {
 
   function resize() {
     const bounds = canvas.getBoundingClientRect();
-    const dpr = Math.min(1.7, window.devicePixelRatio || 1);
+    // The dark look draws the world at about 1 CSS pixel and blows it up by a whole number of screen pixels, so the main
+    // canvas uses the screen's full density (up to 3): no browser rescale, no blur, every sprite pixel the same size.
+    const dpr = Math.min(darkLook ? 3 : 1.7, window.devicePixelRatio || 1);
     if (size.width === bounds.width && size.height === bounds.height && dpr === size.dpr) return;
     Object.assign(size, {width: bounds.width, height: bounds.height, dpr});
     canvas.width = Math.max(1, Math.round(bounds.width * dpr));
@@ -2393,7 +2395,7 @@ const View = (() => {
 
   // Seconds-long fall after death, tracked per infected in the view only (0 = just died, 1 = on the ground).
   // Only infected seen alive fall: corpses that were already down when the area loaded stay down.
-  const deathTimes = new WeakMap(), seenAlive = new WeakSet(), fallSeconds = .45;
+  const deathTimes = new WeakMap(), seenAlive = new WeakSet(), fallSeconds = .8;
   function deathFall(a, clock) {
     if (!seenAlive.has(a)) return 1;
     if (!deathTimes.has(a)) deathTimes.set(a, clock);
@@ -2433,16 +2435,37 @@ const View = (() => {
       const hit = alive && a.stats && a.flash > 0 ? Math.min(1, a.flash / .25) : 0;
       const down = !alive && a.stats; // infected corpses keep the same sprite they fell with, so there is no pop at the end
       const knocked = alive && a.kind === "armored" && (a.downUntil ?? 0) > state.elapsed;   // shoved over, getting back up
-      if (down || knocked || hit > 0) {
-        const side = (a.face ?? 1) < 0 ? -1 : 1, ease = fallen * fallen; // topple: slow start, gravity speeds it up
+      // Attack: the infected leans back on the wind-up and throws its weight towards the survivor on the strike.
+      const lean = alive && a.stats && !knocked && hit === 0 ? (a.swing > 0 ? 1 : a.windup > 0 ? -.6 : 0) : 0;
+      if (down || knocked || hit > 0 || lean) {
+        const side = (a.face ?? 1) < 0 ? -1 : 1;
         ctx.save();
         ctx.translate(x, y);
-        if (down) { ctx.rotate(side * ease * 1.35); ctx.globalAlpha *= 1 - .18 * ease; }
+        let sink = knocked ? 3 : 0;
+        if (down) {
+          // Death in three beats: the blow staggers it back, the knees give (it sinks), then it topples and bounces once.
+          const stagger = Math.min(1, fallen / .3), topple = Math.max(0, (fallen - .3) / .7), ease = topple * topple;
+          const bounce = topple >= 1 ? 0 : topple > .8 ? Math.sin((topple - .8) / .2 * Math.PI) * .12 : 0;
+          ctx.rotate(side * (-.18 * Math.sin(stagger * Math.PI) * (1 - topple) + ease * 1.35 - bounce));
+          if (topple < 1) ctx.scale(1, 1 - .1 * stagger * (1 - topple));
+          ctx.globalAlpha *= 1 - .18 * ease;
+          sink = ease * 3 + 2 * stagger;
+        }
         else if (knocked) ctx.rotate(side * 1.2);
-        else ctx.scale(1 + .14 * hit, 1 - .12 * hit);
-        ctx.translate(-x, -y + (down ? ease * 3 : knocked ? 3 : 0));
-        microActor(down ? Object.assign(Object.create(a), {hp: 1, flash: .03, moving: false, swing: 0, windup: 0, alert: 0}) : a,
-          isPlayer, state, true, x, y, scale, clock);
+        else if (hit > 0) ctx.scale(1 + .14 * hit, 1 - .12 * hit);
+        else {
+          const toward = state.player.x - a.x - (state.player.y - a.y) < 0 ? -1 : 1;   // survivor left or right on screen
+          ctx.rotate(toward * lean * .16);
+          if (lean > 0) ctx.scale(1.05, .97);
+        }
+        ctx.translate(-x, -y + sink);
+        const body = down ? Object.assign(Object.create(a), {hp: 1, flash: .03, moving: false, swing: 0, windup: 0, alert: 0}) : a;
+        microActor(body, isPlayer, state, true, x, y, scale, clock);
+        if (a.flash > .22 && !down) {      // the first frames of a hard hit: the body flashes white (one extra additive blit)
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha *= Math.min(1, (a.flash - .22) / .06) * .7;
+          microActor(body, isPlayer, state, true, x, y, scale, clock);
+        }
         ctx.restore();
       } else microActor(a, isPlayer, state, alive, x, y, scale, clock);
       if (alive && a.origin === "cinema-winner") {
@@ -3335,6 +3358,8 @@ const View = (() => {
   }
 
   function render(state, clock, dt) {
+    if ((state.look === "dark") !== darkLook) { darkLook = state.look === "dark"; size.width = 0; }   // density depends on the look
+    if (Math.min(darkLook ? 3 : 1.7, window.devicePixelRatio || 1) !== size.dpr) size.width = 0;      // or the window changed screen
     if (!size.width) resize();
     if (!size.width || !size.height) return;
     updateCamera(state,dt);
@@ -3350,8 +3375,9 @@ const View = (() => {
     lookFrame++; lookBudget = 4;                                    // zombie looks: at most a few new recoloured sheets a frame
     ctx = mainCtx;
     darkLook = state.look === "dark";
-    // Retain individual sprite pixels on phones and ordinary desktop viewports.
-    const pixCss = darkLook ? Math.max(1, Math.floor(width / 840)) : 1;
+    // Retain individual sprite pixels on phones and ordinary desktop viewports: one world pixel is a whole number of
+    // screen pixels (about 1 CSS pixel, or more on wide screens), so the final blow-up is sharp and even.
+    const pixCss = darkLook ? Math.max(1, Math.round(dpr * Math.max(1, Math.floor(width / 840)))) / dpr : 1;
     if (darkLook) {
       const lw = Math.ceil(width / pixCss), lh = Math.ceil(height / pixCss);
       if (!lowCanvas) { lowCanvas = document.createElement("canvas"); lowCtx = lowCanvas.getContext("2d"); }
@@ -3657,7 +3683,7 @@ const View = (() => {
       ctx = mainCtx;
       ctx.setTransform(1,0,0,1,0,0);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(lowCanvas,0,0,lw * pixCss * dpr,lh * pixCss * dpr);
+      ctx.drawImage(lowCanvas,0,0,lw * Math.round(pixCss * dpr),lh * Math.round(pixCss * dpr));
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);
     if (!effects) drawDestination(state,width,height,zoom);

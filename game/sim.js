@@ -4700,13 +4700,15 @@ const Sim = (() => {
   }
 
   // A bed offers Sleep when you are tired (35), or at night from a little tiredness (20): a night in bed skips to morning.
-  const sleepReady = s => s.player.fatigue >= 35 || isNight(s) && s.player.fatigue >= 20;
+  // Slower needs (Easy, Relaxed, Training) build less tiredness by night, so the night bar drops with them (Easy: 8).
+  const nightSleepNeed = s => { const f = (s.rules?.needs ?? 100) / 100 * pressure(s); return f >= 1 ? 20 : Math.max(5, 16 * f); };
+  const sleepReady = s => s.player.fatigue >= 35 || isNight(s) && s.player.fatigue >= nightSleepNeed(s);
 
   function startSleep(s) {
     const p = s.player;
     if (s.mode !== "play" || p.vehicle) return false;
     if (threats(s).length) { notify(s, "Infected are nearby. Find a safer place to sleep.", true); return false; }
-    if (p.fatigue < 20) { notify(s, "You are not tired enough to sleep."); return false; }
+    if (p.fatigue < (isNight(s) ? Math.min(20, nightSleepNeed(s)) : 20)) { notify(s, "You are not tired enough to sleep."); return false; }
     if (p.hunger < 12 || p.hydration < 12) { notify(s, "You are too hungry or thirsty to sleep.", true); return false; }
     return true;
   }
@@ -4717,7 +4719,9 @@ const Sim = (() => {
   function beginSleep(s) {
     const p = s.player;
     p.resting = true; p.sleeping = true; s.quiet = false; s.dash = false; p.path = [];
-    s.sleepRun = {start: s.minutes, hp0: p.hp, hour: Math.floor(s.minutes / 60)};
+    // Sleep lasts up to 10 h, and a night's sleep at least until first light (06:30; a 20:00 bedtime no longer wakes at 06:00).
+    const end = isNight(s) ? Math.min(Math.max(waitTarget(s, "dawn"), s.minutes + 600), s.minutes + 720) : s.minutes + 600;
+    s.sleepRun = {start: s.minutes, end, hp0: p.hp, hour: Math.floor(s.minutes / 60)};
     if (s.liveSleep) notify(s, "You fall asleep. Time passes quickly: move or tap to wake up.");
   }
   function sleepStep(s, ticks) {                         // true while still asleep
@@ -4727,7 +4731,7 @@ const Sim = (() => {
       tick(s, .25);
       if (p.hp < r.hp0 - .05) return wake(s, "Pain woke you. ");
       if (!p.resting) return wake(s, "Something woke you. ");
-      if (p.fatigue <= 4 && !isNight(s) || s.minutes - r.start >= 600) return wake(s, "");   // a night's sleep lasts until morning
+      if (p.fatigue <= 4 && !isNight(s) || s.minutes >= (r.end ?? r.start + 600)) return wake(s, "");   // a night's sleep lasts until morning
       const hour = Math.floor(s.minutes / 60);
       if (hour !== r.hour) { r.hour = hour; if (sleepIntruder(s)) return wake(s, "A crash at the door woke you: something forced it open! Board doors before you sleep. "); }
     }

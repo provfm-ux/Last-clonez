@@ -33,10 +33,10 @@
   const storedFlicker = read(flickerKey);
   let reduceFlicker = storedFlicker === null ? Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) : storedFlicker === "1";
   // Display and controls (Options): text size, which hand holds the stick, screen shake. Kept per device.
-  const displayKeys = {text:"clonez-text-size", hand:"clonez-hand", shake:"clonez-shake"};
+  const displayKeys = {text:"clonez-text-size", hand:"clonez-hand", shake:"clonez-shake", fps:"clonez-frame-rate"};
   const displayChoices = {text:{normal:"Normal", large:"Large", larger:"Larger"}, hand:{right:"Stick left, actions right", left:"Left-handed: stick right, actions left"},
-    shake:{full:"Full", half:"Half", off:"Off"}};
-  const displayLabels = {text:"Text size", hand:"Controls", shake:"Screen shake"};
+    shake:{full:"Full", half:"Half", off:"Off"}, fps:{"60":"60 fps (smooth)", "30":"30 fps (saves battery)"}};
+  const displayLabels = {text:"Text size", hand:"Controls", shake:"Screen shake", fps:"Frame rate"};
   const display = Object.fromEntries(Object.entries(displayChoices).map(([id, choices]) => {
     const v = read(displayKeys[id]); return [id, Object.hasOwn(choices, v) ? v : Object.keys(choices)[0]]; }));
   function applyDisplay() {
@@ -3111,7 +3111,9 @@
       nextMap = now + 500;
     }
     // Menu, paused and dead screens barely change, so draw them at ~15 fps to save battery and CPU.
-    if ((active() || afterlife) && !dialog.open || now - lastRender >= 66) {
+    // Options > Frame rate 30 draws every other screen refresh in play (the simulation still runs every frame).
+    const playGap = display.fps === "30" ? 30 : 0;
+    if ((active() || afterlife) && !dialog.open && now - lastRender >= playGap || now - lastRender >= 66) {
       state.showNoise = noiseRings;
       state.fastGround = look !== "classic";
       state.look = look;

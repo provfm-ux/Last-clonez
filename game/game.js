@@ -17,6 +17,12 @@
   const startChoiceKey = "clonez-start-choice";
   const guideKey = "clonez-beginner-hints";
   const playtestKey = "clonez-playtest-milestones";
+  // Day checkpoint: a copy of the run taken at the first calm moment of each day, so a death can restart that day
+  // instead of losing hours of campaign. "Permadeath" (pause menu) turns the offer off.
+  const dayKey = storageKey + "-day", permadeathKey = "clonez-permadeath";
+  let dayCheckpointDue = false;
+  // Tester tools (Playtest report) only show with ?playtest in the address: a paid game should not look unfinished.
+  const testerTools = (() => { try { return /[?&]playtest\b/.test(location.search); } catch { return false; } })();
   const assistsKey = "clonez-new-run-assists";
   const atmosphereKey = "clonez-visual-atmosphere";
   const flickerKey = "clonez-reduce-flicker";
@@ -26,6 +32,20 @@
   let atmosphereChoice = read(atmosphereKey);
   const storedFlicker = read(flickerKey);
   let reduceFlicker = storedFlicker === null ? Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) : storedFlicker === "1";
+  // Display and controls (Options): text size, which hand holds the stick, screen shake. Kept per device.
+  const displayKeys = {text:"clonez-text-size", hand:"clonez-hand", shake:"clonez-shake"};
+  const displayChoices = {text:{normal:"Normal", large:"Large", larger:"Larger"}, hand:{right:"Stick left, actions right", left:"Left-handed: stick right, actions left"},
+    shake:{full:"Full", half:"Half", off:"Off"}};
+  const displayLabels = {text:"Text size", hand:"Controls", shake:"Screen shake"};
+  const display = Object.fromEntries(Object.entries(displayChoices).map(([id, choices]) => {
+    const v = read(displayKeys[id]); return [id, Object.hasOwn(choices, v) ? v : Object.keys(choices)[0]]; }));
+  function applyDisplay() {
+    const root = document.documentElement;
+    root.classList.toggle("text-large", display.text === "large");
+    root.classList.toggle("text-larger", display.text === "larger");
+    root.classList.toggle("left-handed", display.hand === "left");
+  }
+  applyDisplay();
   const vibrationKey = "clonez-vibration";
   let vibration = read(vibrationKey) !== "0";
   // Parent mode: pause after a few seconds with no input (seconds stored, "0" = off). Automated browsers (playtests) never auto-pause.
@@ -206,6 +226,8 @@
     dialogView = null;
     deathShown = false;
     deathOfferUntil = null;
+    const c = dayCheckpoint();
+    dayCheckpointDue = state.mode === "play" && !(c && c.day === state.daily.day);
     $("hero").hidden = true;
     canvas.setAttribute("aria-label", "Isometric view of " + Regions.definitions[state.world.region].name);
     $("start-btn").blur();
@@ -297,17 +319,41 @@
     updateHud();
   }
 
+  function dayCheckpoint() {
+    try { const c = JSON.parse(read(dayKey) || "null"); return c && c.seed === state.seed && typeof c.text === "string" ? c : null; } catch { return null; }
+  }
+  // Taken once per day when the survivor is not in a fight: alive, not badly hurt, no alerted infected close by.
+  function takeDayCheckpoint() {
+    if (!dayCheckpointDue || lesson || !active() || state.player.hp < 35) return;
+    if (state.world.enemies.some(z => z.hp > 0 && z.alert > 0 && Sim.distance(z, state.player) < 12)) return;
+    dayCheckpointDue = false;
+    try { write(dayKey, JSON.stringify({seed: state.seed, day: state.daily.day, text: JSON.stringify(Sim.snapshot(state))})); } catch {}
+  }
+  function restartDay() {
+    const c = dayCheckpoint();
+    if (!c) return deathSummary();
+    try {
+      activate(Sim.restore(JSON.parse(c.text)));
+      dayCheckpointDue = false;
+      save();
+      Sim.notify(state, "Day " + c.day + ", again. You remember how it went last time.");
+      wakeSound();
+    } catch { deathSummary(); }
+  }
+
   function deathSummary() {
     deathOfferUntil = null;
+    const checkpoint = read(permadeathKey) !== "1" && dayCheckpoint();
     show("Your story ends here", "<p>" + esc(state.player.name) + " survived until day " + day() + " at " + time(state.minutes) +
       " and killed " + state.kills + " infected.</p>" +
       "<p>Cause of death: " + esc(state.deathCause || "unknown causes") + ".</p>" +
       (afterlifeResult ? "<p>After death: " + esc(afterlifeResult) + "</p>" : "") +
       (assistsOn() ? "<p>Assists on</p>" : "") +
       (keepJournal() ? '<p class="journal-note">' + esc(state.player.name) + "'s journal survives: the next survivor starts with half of what they learned.</p>" : "") +
-      '<div class="item-actions death-actions">' + button("Back to main menu", "new", false, "primary") + button("Share your run", "share-run") +
-      button("Playtest report", "playtest") + button("Export save", "export") + "</div>", "dead");
-    body.querySelector('[data-action="new"]').focus();
+      '<div class="item-actions death-actions">' + (checkpoint ? button("Restart day " + checkpoint.day, "restart-day", false, "primary") : "") +
+      button("Back to main menu", "new", false, checkpoint ? "" : "primary") + button("Share your run", "share-run") +
+      (testerTools ? button("Playtest report", "playtest") : "") + button("Export save", "export") + "</div>", "dead");
+    body.querySelector(checkpoint ? '[data-action="restart-day"]' : '[data-action="new"]').focus();
   }
 
   function skipAfterlife() {
@@ -1512,7 +1558,7 @@
       button("Garden & kitchen" + (state.flags.gardenMeal ? " ✓" : ""), "garden-project") +
       button("Shelter utilities", "utilities") +
       button("Regional map", "regional-map") +
-      button("Playtest report", "playtest", state.mode === "menu") +
+      (testerTools ? button("Playtest report", "playtest", state.mode === "menu") : "") +
       '</div><div class="waypoint-actions">' +
       landmarks().map(([id,label]) => button("Mark " + esc(label), "mark-" + id, !active())).join("") +
       '</div>' + fieldNotes + '<div class="objectives">' + objectiveHtml() + '</div><p>These tasks are optional. Keep exploring after you repair the radio.</p>' +
@@ -2190,7 +2236,8 @@
     show(auto ? "Paused (auto)" : "Paused", intro + (auto ? '<div class="item-actions">' + resume + button("Turn off parent mode", "auto-pause-off") + "</div>" : resume) +
       '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button(parentLabel(), "auto-pause-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
       ((state.guideStep === undefined && !state.longHaul) || lesson ? "" : button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle")) +
-      button("Atmosphere: " + atmosphereLabels[visualAtmosphere()], "atmosphere-options") +
+      button("Options: sound, text, controls", "atmosphere-options") +
+      (lesson ? "" : button(read(permadeathKey) === "1" ? "Permadeath: on" : "Permadeath: off (restart the day)", "permadeath-toggle")) +
       (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + "</div>", "pause");
   }
 
@@ -2202,7 +2249,11 @@
     const selected = Object.hasOwn(atmosphereLabels, atmosphereChoice) ? atmosphereChoice : "default";
     const options = Object.entries({default:"Graphics default (" + (look === "fast" ? "Reduced" : "Full") + ")", ...atmosphereLabels})
       .map(([id,label]) => '<option value="' + id + '"' + (id === selected ? " selected" : "") + '>' + label + '</option>').join("");
-    show("Atmosphere effects", '<form id="atmosphere-form"><div class="rules-grid"><label>Effects<select name="effects">' +
+    const displayHtml = '<div class="section-label">TEXT AND CONTROLS</div><div class="rules-grid">' +
+      Object.entries(displayChoices).map(([id, choices]) => '<label>' + displayLabels[id] + '<select name="display-' + id + '">' +
+        Object.entries(choices).map(([v, label]) => '<option value="' + v + '"' + (display[id] === v ? " selected" : "") + '>' + label + '</option>').join("") +
+        '</select></label>').join("") + '</div>';
+    show("Options", '<form id="atmosphere-form">' + displayHtml + '<div class="section-label">ATMOSPHERE</div><div class="rules-grid"><label>Effects<select name="effects">' +
       options + '</select></label></div><label class="onboarding-option"><input type="checkbox" name="reduce-flicker"' +
       (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><label class="onboarding-option"><input type="checkbox" name="vibration"' +
       (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="rules-grid"><label>Parent mode (pause when idle)<select name="auto-pause">' +
@@ -2228,6 +2279,11 @@
     write(autoPauseKey, String(autoPause));
     soundVolumes = Soundscape.setVolumes(Object.fromEntries(Object.keys(volumeLabels).map(id => [id, Number(form.get("vol-" + id)) / 100])));
     write(volumeKey, JSON.stringify(soundVolumes));
+    for (const id of Object.keys(displayChoices)) {
+      const v = form.get("display-" + id);
+      if (Object.hasOwn(displayChoices[id], v)) { display[id] = v; write(displayKeys[id], v); }
+    }
+    applyDisplay();
     close();
   }
 
@@ -2385,6 +2441,8 @@
       updateHud();
     }
     else if (action === "noise-toggle") { noiseRings = !noiseRings; close(); }
+    else if (action === "permadeath-toggle") { write(permadeathKey, read(permadeathKey) === "1" ? "0" : "1"); close(); pause(); }
+    else if (action === "restart-day") restartDay();
     else if (action === "auto-pause-off" || action === "auto-pause-toggle") {
       // the Pause button steps through the delays, then off, then back to the shortest
       const choices = Data.autoPause.choices, next = choices[choices.indexOf(autoPause) + 1] ?? 0;
@@ -2847,6 +2905,7 @@
   requestAnimationFrame(() => { if (!$("hero").hidden && !dialog.open) ($("continue-btn").hidden ? $("story-btn") : $("continue-btn")).focus({preventScroll:true}); });
   $("guide-enabled").checked = read(guideKey) !== "0";
   $("playtest-enabled").checked = read(playtestKey) === "1";
+  if (!testerTools) $("playtest-enabled").closest("label").style.display = "none";
   $("guide-enabled").addEventListener("change", event => write(guideKey, event.target.checked ? "1" : "0"));
   $("playtest-enabled").addEventListener("change", event => {
     write(playtestKey, event.target.checked ? "1" : "0");
@@ -3021,6 +3080,8 @@
           }
           if (food >= 4 && water >= 3) state.flags.supplies = true;
         }
+        if (state.daily.day !== previousDay) dayCheckpointDue = true;
+        takeDayCheckpoint();
         if (!lesson && (state.daily.day !== previousDay || state.elapsed >= nextSave)) save();
         const holding = keys.size || stick.pointer !== null || pedal.gas || pedal.brake;
         if (holding || !idleSince) idleSince = now;
@@ -3056,6 +3117,7 @@
       state.look = look;
       state.visualAtmosphere = visualAtmosphere();
       state.reduceFlicker = reduceFlicker;
+      state.shakeScale = {full:1, half:.5, off:0}[display.shake];
       if (afterlife) View.renderAfterlife(afterlife);
       else View.render(state, now / 1000, Math.min(.2, (now - lastRender) / 1000));
       lastRender = now;

@@ -951,6 +951,43 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   .app .actions button, .app #craft-btn, .app .equipped .equip-label { font-size:10px; }
 }
 
+/* Pre-Android pass (December 2026): touch targets of 44-48 px, phone text of at least 10-12 px, Options > Text size
+   (Large, Larger) and Options > Controls > Left-handed (stick on the right, actions on the left). */
+@media (any-pointer:coarse) {
+  .viewport { --touch-action-height:54px; }
+  .nav .icon-button { width:48px; height:48px; }
+  .small-button { min-height:44px; }
+  .stick-guide { font-size:10px; }
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .stage { --touch-action-height:48px; }
+  .mast .nav .icon-button, .world-tools button { width:44px; height:44px; }
+  .world-tools { top:calc(max(4px,env(safe-area-inset-top)) + 50px); }
+  .vital { font-size:10px; }
+  .vital b { font-size:11px; }
+  .belt-slot span { font-size:11px; }
+  #gear-btn, #craft-btn, .actions button, .belt-slot { min-height:44px; }
+}
+/* Text size: menus, the journal and the HUD text grow; the world and the touch layout keep their size. */
+.text-large .dialog-inner { zoom:1.15; }
+.text-larger .dialog-inner { zoom:1.3; }
+.text-large :is(.stage-top, .hud-stack) { zoom:1.12; }
+.text-larger :is(.stage-top, .hud-stack) { zoom:1.25; }
+.text-large .stage-bottom { zoom:1.06; }
+.text-larger .stage-bottom { zoom:1.12; }
+/* Left-handed: mirror the stick and the action buttons (and what sits beside them). */
+.left-handed .move-stick { left:auto; right:var(--touch-inset); }
+.left-handed .touch-controls { right:auto; left:var(--touch-inset); }
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .left-handed .move-stick { left:auto; right:var(--safe-r); }
+  .left-handed .touch-controls { right:auto; left:var(--safe-l); }
+  .left-handed .stage-bottom { left:calc(var(--safe-l) + var(--touch-actions) + 10px); right:calc(var(--safe-r) + var(--touch-stick) + 10px); }
+  .left-handed .destination-tag { left:auto; right:var(--safe-r); }
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .viewport { --touch-action-height:inherit; }
+}
+
 /* First visit: Easy is offered above the campaign (it hides once a run has been saved). */
 .hero-setup.new-closed > :is(#easy-first-btn, #easy-first-detail) { display:none; }
 #easy-first-btn[hidden], #easy-first-detail[hidden] { display:none; }

@@ -46,7 +46,6 @@ async function main() {
       assert.ok(!hit(b[hud], b[control]), "left-handed: " + hud + " must not cover " + control);
     assert.ok(left.font > right.font * 1.08, "Text size Large makes the HUD text bigger: " + right.font + " -> " + left.font);
     await left.page.close();
-<<<<<<< HEAD
     // Options panel: Frame rate 30 is offered and kept (headless Chromium draws this game at ~30 fps anyway, so the
     // frame gap itself is not measurable here).
     const opt = await phone(browser, {});
@@ -57,9 +56,6 @@ async function main() {
     assert.equal(await opt.page.evaluate(() => localStorage.getItem("clonez-frame-rate")), "30");
     await opt.page.close();
     console.log("phone options: 44 px targets, left-handed mirror without overlaps, larger text, 30 fps option OK");
-=======
-    console.log("phone options: 44 px targets, left-handed mirror without overlaps, larger text OK");
->>>>>>> origin/main
   } finally { await browser.close(); }
 }
 

@@ -991,3 +991,18 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 /* First visit: Easy is offered above the campaign (it hides once a run has been saved). */
 .hero-setup.new-closed > :is(#easy-first-btn, #easy-first-detail) { display:none; }
 #easy-first-btn[hidden], #easy-first-detail[hidden] { display:none; }
+
+/* Shared arcade identity in the menu and the game header. */
+.brand-logo { display:block; width:112px; height:56px; object-fit:contain; image-rendering:pixelated; }
+.hero .logo-heading { font-size:0; line-height:0; letter-spacing:0; text-shadow:none; }
+.hero-logo { display:block; width:min(100%,340px); height:auto; image-rendering:pixelated; }
+@media (max-width:780px) {
+  .brand-logo { width:84px; height:42px; }
+  .hero-logo { width:min(100%,220px); }
+}
+@media (max-width:540px) and (orientation:portrait) {
+  .hero-logo { width:min(100%,200px); }
+}
+@media (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .hero-logo { width:min(100%,190px); }
+}

@@ -48,6 +48,9 @@
   applyDisplay();
   const vibrationKey = "clonez-vibration";
   let vibration = read(vibrationKey) !== "0";
+  // Objective on screen (Options): the current goal and its next step at the top of the HUD. On unless turned off.
+  const objectiveKey = "clonez-show-objective";
+  let showObjective = read(objectiveKey) !== "0";
   // Parent mode: pause after a few seconds with no input (seconds stored, "0" = off). Automated browsers (playtests) never auto-pause.
   const autoPauseKey = "clonez-auto-pause";
   // A delay is 0 (off) or whole seconds from min to max; older saves stored one of the old choices, which still fit.
@@ -1007,6 +1010,14 @@
     $(id).innerHTML = html;
   }
 
+  // The objective line: Easy names the job in hand and the day count, Story and others their pinned goal, Survival nothing.
+  function hudGoal() {
+    const run = state.longHaul;
+    if (!run) return Sim.pinnedGoal(state) ?? "";
+    const next = run.complete ? null : Sim.longHaulGoals(state).find(g => !g.done && g.text !== "Survive 30 days");
+    return (next ? next.text + " · " : "") + "Day " + run.days + "/30" + (run.complete ? " · complete" : "");
+  }
+
   function updateHud() {
     const mapName = $("map-card-name"), regionName = Regions.definitions[state.world.region].name.toUpperCase();
     if (mapName && mapName.textContent !== regionName) mapName.textContent = regionName;
@@ -1017,12 +1028,13 @@
     $("afterlife-tools").hidden = !afterlife;
     $("lesson").hidden = !lesson;
     const inRun = active() && !lesson;
-    const goal = inRun ? state.longHaul ? state.longHaul.days + "/30 days" + (state.longHaul.complete ? " · complete" : "") : Sim.pinnedGoal(state) ?? "" : "";
+    const onScreen = showObjective || Boolean(state.opening);   // the opening always shows its steps and Skip
+    const goal = inRun && onScreen ? hudGoal() : "";
     if (state.flags?.openingDone && !read(openingKey)) write(openingKey, "1");
     const tip = inRun ? Sim.openingHint(state) || (!state.longHaul ? Sim.campaignTip(state) : "") : "";   // campaign: always a next step, whatever the guide toggle says
     const radio = inRun ? Sim.radioChecklist(state) : "";
     const guide = inRun && $("guide-enabled").checked && Sim.assistLevel(state) !== "off";   // Survival: never
-    const hint = [tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : ""), radio].filter(Boolean).join(" · ");
+    const hint = [onScreen ? tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : "") : "", radio].filter(Boolean).join(" · ");
     $("onboarding").hidden = !goal && !hint;
     $("opening-skip").hidden = !(inRun && state.opening);
     $("hint-btn").hidden = !(inRun && !state.opening && goal && Sim.assistLevel(state) === "standard");
@@ -2368,7 +2380,7 @@
     const help = lesson ? "" : state.longHaul ? button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle") :
       state.guideStep === undefined ? button("Objective help: " + (Sim.assistLevel(state) === "off" ? "off" : "on"), "assist-toggle") : "";
     show("Settings", backToPause() +
-      pauseGroup("PLAY", help + (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + button(parentLabel(), "auto-pause-toggle") +
+      pauseGroup("PLAY", help + (lesson || Sim.assistLevel(state) === "off" ? "" : button("Objective on screen: " + (showObjective ? "on" : "off"), "objective-toggle")) + (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + button(parentLabel(), "auto-pause-toggle") +
         (lesson ? "" : button(read(permadeathKey) === "1" ? "Permadeath: on" : "Permadeath: off (restart the day)", "permadeath-toggle"))) +
       pauseGroup("SCREEN AND SOUND", button("Sound, text, controls", "atmosphere-options") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") +
         button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead")), "settings");
@@ -2596,6 +2608,7 @@
       updateHud();
       settingsMenu(action);
     }
+    else if (action === "objective-toggle") { showObjective = !showObjective; write(objectiveKey, showObjective ? "1" : "0"); close(); settingsMenu(action); }
     else if (action === "noise-toggle") { noiseRings = !noiseRings; close(); settingsMenu(action); }
     else if (action === "permadeath-toggle") { write(permadeathKey, read(permadeathKey) === "1" ? "0" : "1"); close(); settingsMenu(action); }
     else if (action === "restart-day") restartDay();

@@ -2,7 +2,7 @@
 
 // Objective help per mode in the real game (prologue already seen: see browser-prologue.js for the first game) (Playwright, no web server: requests are answered from game/).
 // Story: the opening has Skip; Skip gives Eva's lead and one objective; no arrow until Show hint asks three times;
-// Continue keeps the step. Survival: no objective, hint, Skip or marker, but a pin marked on the map gets the arrow.
+// Continue keeps the step; the objective stays on screen and Pause > Settings can hide it. Survival: no objective, hint, Skip or marker, but a pin marked on the map gets the arrow.
 // Parent mode: 10 s by default, slider in Options. Space after a mouse click on Gear attacks;
 // a button reached with Tab still takes Space. Phone upright and landscape: Skip and Show hint stay on screen.
 // Usage: node tests/browser-assist.js <Playwright module path> [Chromium executable]
@@ -65,6 +65,24 @@ async function story(browser, device) {
   await page.locator("#hero").waitFor({state: "hidden"});
   assert.equal(await text(page, "pinned-goal"), "Find and read the first torn page");
   assert.equal((await saved(page)).match(/Eva here/g)?.length, 1);
+  // The objective stays on screen; Options can turn it off (and back on)
+  assert.ok(await onScreen(page, "pinned-goal"), "objective on screen (" + (device ?? "desktop") + ")");
+  const objective = async on => {
+    await page.evaluate(() => document.getElementById("pause-btn").click());
+    await page.locator("[data-action=settings]").click();
+    const toggle = page.locator("[data-action=objective-toggle]");
+    assert.equal(await toggle.textContent(), "Objective on screen: " + (on ? "off" : "on"));
+    await toggle.click();
+    assert.equal(await toggle.textContent(), "Objective on screen: " + (on ? "on" : "off"));
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("dialog").open);
+    await page.waitForTimeout(200);
+  };
+  await objective(false);
+  assert.equal(await page.evaluate(() => localStorage.getItem("clonez-show-objective")), "0");
+  assert.equal(await visible(page, "onboarding"), false, "objective off: nothing at the top");
+  await objective(true);
+  assert.equal(await text(page, "pinned-goal"), "Find and read the first torn page", "objective back on");
   assert.deepEqual(errors, []);
   await context.close();
 }

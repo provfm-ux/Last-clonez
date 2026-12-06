@@ -84,7 +84,7 @@ async function main() {
       await page.locator("#lesson-exit").click();
       await page.waitForFunction(k => JSON.parse(localStorage.getItem(k) || "null")?.difficulty === "longhaul", saveKey);
       assert.equal(await page.locator("#lesson").isVisible(), false);
-      assert.match(await text(page, "pinned-goal"), /0\/30 days/);
+      assert.equal(await text(page, "pinned-goal"), "Clear the shelter road · Day 0/30", "Easy: the job in hand and the day count");
       assert.deepEqual(errors, []);
       await context.close();
     }

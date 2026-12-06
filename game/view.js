@@ -8,6 +8,23 @@ const View = (() => {
   const halfW = 32, halfH = 16;
   const wallWidth = .14, wallInset = (1 - wallWidth) / 2;
   const camera = {x: 0, y: 0, zoom: 1, ready: false};
+  // Hit spray (game feel): a few dark specks thrown away from the blow, arcing up and falling, fading with the effect.
+  // At most ~15 small rects per landed blow, so it stays cheap.
+  function drawBurst(effect) {
+    const t = 1 - effect.life / (effect.span || .45), along = (effect.dx - effect.dy) * halfW, down = (effect.dx + effect.dy) * halfH;
+    const len = Math.hypot(along, down) || 1, ux = along / len, uy = down / len;
+    const [ox, oy] = p(effect.x, effect.y, 18);
+    ctx.globalAlpha = Math.min(1, effect.life * 3); ctx.fillStyle = effect.color;
+    for (let i = 0; i < effect.burst; i++) {
+      const h = Math.sin((effect.seed + 1) * 12.9898 + i * 78.233) * 43758.5453, r = h - Math.floor(h);
+      const spread = (r - .5) * 1.5, speed = 16 + 26 * ((i * .37 + r) % 1);
+      const vx = ux * Math.cos(spread) - uy * Math.sin(spread), vy = ux * Math.sin(spread) + uy * Math.cos(spread);
+      const size = i % 3 ? 2 : 3;
+      ctx.fillRect(ox + vx * speed * t - size / 2, oy + vy * speed * t * .6 - 14 * t + 30 * t * t - size / 2, size, size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // Screen shake (game-feel): effects with an `impact` add trauma; the shake is trauma^2 on the final draw offset only,
   // decays in real time and never touches the simulation or the cached ground. Off with Reduce flicker.
   const feltImpacts = new WeakSet(), shakeDecay = 1.2;
@@ -25,7 +42,9 @@ const View = (() => {
 
   function resize() {
     const bounds = canvas.getBoundingClientRect();
-    const dpr = Math.min(1.7, window.devicePixelRatio || 1);
+    // The dark look draws the world at about 1 CSS pixel and blows it up by a whole number of screen pixels, so the main
+    // canvas uses the screen's full density (up to 3): no browser rescale, no blur, every sprite pixel the same size.
+    const dpr = Math.min(darkLook ? 3 : 1.7, window.devicePixelRatio || 1);
     if (size.width === bounds.width && size.height === bounds.height && dpr === size.dpr) return;
     Object.assign(size, {width: bounds.width, height: bounds.height, dpr});
     canvas.width = Math.max(1, Math.round(bounds.width * dpr));
@@ -446,7 +465,7 @@ const View = (() => {
   }
 
   const furnitureSprites = new Map();
-  const furnitureKinds = new Set(["bed", "fridge", "sink", "washstand", "cupboard", "wardrobe", "sideboard", "shelf", "table", "sofa", "armchair", "rug", "crate", "generator", "barrel", "radio", "bench", "chair", "cart"]);
+  const furnitureKinds = new Set(["bed", "fridge", "sink", "washstand", "cupboard", "wardrobe", "sideboard", "shelf", "table", "sofa", "armchair", "rug", "crate", "generator", "barrel", "radio", "bench", "chair", "cart", "tent"]);
 
   function paintFurniture(kind, variant, powered) {
     const oak = ["#947859", "#735943", "#514035"];
@@ -604,6 +623,16 @@ const View = (() => {
         mark([.312, .11, 11], "#bf9169", 2, 2);
         for (const x of [-.25, .02]) mark([x, .307, 13], "#c5baa1");
         break;
+      case "tent": {
+        const canvas = ["#8a8f5e", "#6c7448", "#525a37"];
+        box(-.44, -.46, 0, .88, .92, 2, ["#5c5a4a", "#4a4a3c", "#3c3d33"]);
+        box(-.36, -.42, 2, .72, .84, 6, canvas);
+        box(-.26, -.42, 8, .52, .84, 6, canvas);
+        box(-.15, -.42, 14, .30, .84, 5, canvas);
+        box(-.05, -.42, 19, .10, .84, 3, canvas);
+        box(-.10, .40, 2, .20, .04, 10, ["#2d3323", "#262b1e", "#20241a"]);
+        break;
+      }
       case "bed": {
         for (const side of [-.32, .26]) for (const end of [-.43, .38]) box(side, end, 0, .07, .07, 9, oak);
         box(-.37, -.51, 7, .74, 1.02, 3, oak);
@@ -761,6 +790,7 @@ const View = (() => {
     const {x, y, kind, tint: tone} = o;
     if (darkLook) {
       const furniture = kind === "locker" && !o.opened && World.tileAt(state.world, x, y)?.room === "Bedroom" ? "cupboard" : kind;
+      if (kind === "tent" && drawPropSprite("tent", x, y)) return;
       if (furnitureKinds.has(furniture)) {
         const variant = Number.isFinite(tone) ? clamp(Math.floor(tone * 3), 0, 2) : 0;
         const powered = kind === "generator" ? Boolean(o.running) :
@@ -925,6 +955,14 @@ const View = (() => {
       line(p(x-.26,y-.11,12),p(x+.28,y-.11,19),"#ab825d",2);
       return;
     }
+    if (kind === "record" && o.action === "field-note") {   // a note pinned to a standing signpost by the entrance
+      shadow(x,y,9,4);
+      f(-.04,-.04,0,.08,.08,30,wood);
+      f(-.2,-.05,22,.4,.06,13,wood);
+      f(-.15,-.06,25,.3,.02,8,["#d9c9a2","#9d8c6c","#756b57"]);
+      for (const z of [27.5,29.5,31.5]) line(p(x-.11,y-.07,z),p(x+.1,y-.07,z),"#6b5e48",1);
+      return;
+    }
     if (kind === "record") {
       shadow(x,y,11,4);
       f(-.2,-.17,1,.4,.34,2,["#d9c9a2","#9d8c6c","#756b57"]);
@@ -959,11 +997,21 @@ const View = (() => {
     }
     if (o.action === "mushroom") {
       if (o.harvested) return;
-      const cap = ["#c1a589","#8b6d55","#694d3e"];
-      f(-.17,-.12,0,.12,.12,5,cream);
-      f(-.25,-.20,5,.28,.28,4,cap);
-      f(.13,.06,0,.10,.10,3,cream);
-      f(.07,0,3,.22,.22,3,cap);
+      // A little patch of capped mushrooms: pale stem, domed cap with a dark rim, a highlight and a few spots.
+      const bitter = o.species === "bitterfold";
+      const capTop = bitter ? "#c9b46a" : "#b07a52", capRim = bitter ? "#8a7a3e" : "#6e4632", spot = bitter ? "#efe3b0" : "#e9d6b8";
+      shadow(x, y, 15, 5);
+      for (const [dx, dy, size] of [[-.22, -.08, 1], [.12, .1, .82], [.2, -.16, .62], [-.04, .2, .55]]) {
+        const [sx, sy] = p(x + dx, y + dy, 0), s = size;
+        ctx.fillStyle = "#e6dcc4"; ctx.fillRect(Math.round(sx - 1.5 * s), Math.round(sy - 7 * s), Math.max(2, Math.round(3 * s)), Math.round(7 * s));
+        ctx.fillStyle = "#bfb39a"; ctx.fillRect(Math.round(sx + .5 * s), Math.round(sy - 7 * s), Math.max(1, Math.round(1 * s)), Math.round(7 * s));
+        ctx.fillStyle = capRim; ctx.beginPath(); ctx.ellipse(sx, sy - 7 * s, 7 * s, 3 * s, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = capTop; ctx.beginPath(); ctx.ellipse(sx, sy - 8 * s, 6.5 * s, 5 * s, 0, Math.PI, Math.PI * 2); ctx.fill();
+        ctx.fillRect(Math.round(sx - 6.5 * s), Math.round(sy - 8.5 * s), Math.round(13 * s), Math.max(1, Math.round(1.5 * s)));
+        ctx.fillStyle = spot;
+        ctx.fillRect(Math.round(sx - 3 * s), Math.round(sy - 11 * s), Math.max(1, Math.round(1.6 * s)), Math.max(1, Math.round(1.4 * s)));
+        ctx.fillRect(Math.round(sx + 2 * s), Math.round(sy - 10 * s), Math.max(1, Math.round(1.2 * s)), Math.max(1, Math.round(1.2 * s)));
+      }
       if (o.colony === "active") {
         const glow = state.reduceFlicker || Math.floor(state.elapsed * 2) % 2 === 0 ? "#e8ac78" : "#a88767";
         line(p(x-.38,y-.01,1),p(x-.08,y+.18,1),glow,2);
@@ -1408,25 +1456,42 @@ const View = (() => {
     return px >= left && px <= right && py >= top && py - 31 <= bottom;
   }
 
+  // A label over an infected next to the survivor (combat: "In range", "Recovering"...) is lifted above the survivor's head,
+  // so a message never hides the player's sprite. Labels over the survivor themselves already sit at playerLabelZ.
+  const playerLabelZ = 62, survivorHeight = 50;
+  function clearOfSurvivor(m, player) {
+    const [x, y, z, text] = m;
+    if (x === player.x && y === player.y) return m;
+    const k = Math.min(1, 1.2 / (camera.zoom || 1)), half = (String(text).length * 7.2 + 15) / 2 * k + 12;
+    const [lx, ly] = p(x, y, z), [px, py] = p(player.x, player.y);
+    if (Math.abs(lx - px) > half || ly - 10 * k > py || ly + 17 * k < py - survivorHeight) return m;
+    const lifted = [...m];
+    lifted[2] = z + (ly + 17 * k) - (py - survivorHeight) + 2;      // box bottom (arrow tip) just above the head
+    return lifted;
+  }
+
   function marker(x, y, z, text, color = "#ebc278", alpha = 1) {
     const [sx, sy] = p(x, y, z);
+    // Labels keep one size on screen: zooming in enlarges the world, not the label over the survivor's head.
+    const k = Math.min(1, 1.2 / (camera.zoom || 1));
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = "#111811ee";
+    ctx.translate(sx, sy); ctx.scale(k, k);
+    ctx.fillStyle = "#111811dd";
     ctx.strokeStyle = color;
     ctx.font = "700 12px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const w = ctx.measureText(text).width + 15;
     ctx.beginPath();
-    ctx.roundRect(sx - w / 2, sy - 10, w, 20, 3);
+    ctx.roundRect(-w / 2, -10, w, 20, 3);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = color;
-    ctx.fillText(text, sx, sy + 1);
-    poly([[sx - 3, sy + 12], [sx + 3, sy + 12], [sx, sy + 17]], color);
+    ctx.fillText(text, 0, 1);
+    poly([[-3, 12], [3, 12], [0, 17]], color);
     ctx.restore();
-    return {x:sx, y:sy, width:w};
+    return {x:sx, y:sy, width:w * k};
   }
 
   // Frame cells share a native pixel grid and fixed equipment palettes.
@@ -1462,7 +1527,8 @@ const View = (() => {
       skin:colour("skinTone","#bca383"),
       hair:colour("hairColor",female ? "#624c39" : "#413e35"),
       jacket:colour("jacketColor","#748d7a"),
-      cut:player.hairStyle && player.hairStyle !== "default" ? player.hairStyle : female ? "tied" : "short"
+      cut:player.hairStyle && player.hairStyle !== "default" ? player.hairStyle : female ? "tied" : "short",
+      beard:player.beard === "full" || (player.beard !== "none" && !female)          // by appearance: men bearded
     };
   }
 
@@ -1665,10 +1731,14 @@ const View = (() => {
     wrench: [[1,0,8,2,darkSteel],[2,0,6,1,steel],[8,-2,3,5,steel],[11,-2,2,1,lightSteel],[11,2,2,1,lightSteel]],
     fryingpan: [[1,0,7,2,darkSteel],[7,-2,7,6,darkSteel],[8,-3,5,1,steel],[8,4,5,1,steel],[13,-1,2,4,steel],[9,-1,3,3,"#4c5553"]],
     broom: [[1,0,11,1,lightWood],[11,-2,2,5,woodGrip],[13,-3,3,7,"#9e7643"],[14,-2,2,1,"#d1ae6a"],[14,1,2,1,"#c79b59"]],
+    harpoon: [[1,0,15,1,lightWood],[14,-1,3,3,darkSteel],[17,-2,2,5,steel],[18,0,2,1,lightSteel],[16,-3,2,1,steel],[16,3,2,1,steel]],
+    torch: [[1,0,8,2,woodGrip],[8,-1,3,3,"#4a3a2b"],[10,-3,3,3,"#d6561f"],[11,-4,2,3,"#f2a23a"],[12,-3,1,1,"#ffe08a"]],
     rollingpin: [[1,0,13,1,lightWood],[3,-2,8,5,woodGrip],[4,-2,6,1,lightWood],[4,2,6,1,"#825132"]]
   };
   const weaponSprites = new Map();
-  const weaponAngles = [-1.15, -.45, .38, .95, 0, -.25, 1.28];
+  const weaponAngles = [-1.15, -.45, .38, .95, 0, -.25, 1.28, -1.9, -.35, 1.2];   // 7-9: overhead chop (raised, mid, down)
+  const chopWeapons = new Set(["axe", "hatchet", "foundrymaul"]);
+  const chopPhase = t => t > .17 ? 7 : t > .09 ? 8 : 9;                                // swing time left -> chop phase
   const weaponExtent = 36;
 
   function drawHeldWeapon(id, x, y, side, phase) {
@@ -1766,7 +1836,486 @@ const View = (() => {
     return true;
   }
 
+  // 8-direction character atlases (game/assets/characters, one row of 8 cells per character, order N NE E SE S SW W NW).
+  // Idle is one static pose per direction; walking uses a baked 8-frame cycle (legs and forearms rotated about their joints),
+  // and strike / recoil stay procedural (lunge, recoil). Until the atlas has loaded, or when it cannot
+  // (single.html has no asset folder), the old zombie atlas / procedural sprites are drawn instead. Debug: ?chars=off|mini|game|hd.
+  const charTiers = {mini: 1, game: .5, hd: .25};      // world-size multiplier: the mini tier is the 40 px reference
+  const charVectors = [[0, -1], [.7, -.7], [1, 0], [.7, .7], [0, 1], [-.7, .7], [-1, 0], [-.7, -.7]];
+  const charImages = new Map(), charEntries = new Map();
+  let charHand = null;                               // screen position of the weapon hand of the sprite drawn last (player only)
+  let charAnim = null;                               // baked player animation of the sprite drawn last ("strike", "run"...), or null
+  let charTier = "mini", charState = 0;              // 0 not started, 1 loading, 2 ready, -1 unavailable
+  // Sprites must survive a deploy (playtest: they vanished after an update until a reload). The index is revalidated and its
+  // fingerprint goes on every sheet URL, so a page never mixes a new index with old cached sheets; a failed index or sheet
+  // download is retried with backoff instead of leaving the game without sprites until the page is reloaded.
+  let charVersion = "", indexTries = 0, indexRetryAt = 0;
+  const sheetTries = new Map();
+  const fingerprint = text => { let h = 5381; for (let i = 0; i < text.length; i++) h = (h * 33 ^ text.charCodeAt(i)) >>> 0; return h.toString(36); };
+  try {
+    const wanted = /[?&]chars=(off|mini|game|hd)\b/.exec(location.search)?.[1];
+    if (wanted) charTier = wanted;
+  } catch {}
+  // Mix of plain infected, as [character, weight]. The two cut-off-arm variants show up "sometimes" (2 of 9 here): edit the weights.
+  const plainInfected = [["walker", 4], ["limping", 2], ["elderly_female", 1], ["missing_left_arm", 1], ["missing_right_forearm", 1]];
+  const plainTotal = plainInfected.reduce((sum, [, weight]) => sum + weight, 0);
+  function pickPlainInfected(phase) {
+    let t = phase * plainTotal;
+    for (const [id, weight] of plainInfected) { if (t < weight) return id; t -= weight; }
+    return plainInfected[0][0];
+  }
+  const infectedByOutfit = {worker: "construction", medic: "paramedic", patrol: "police", hiker: "hiker"};
+  // The big infected ("brute" kind) are obese men and women. The muscular Brute sprite is kept for mutated infected: kind "mutant"
+  // (nothing spawns it yet).
+  const bigInfected = ["obese_male", "obese_female"];
+  const bigKind = kind => kind === "brute" || kind === "bloater";
+  const bossScale = 1.14;
+  // Special infected borrow existing sprites (crawler, elderly_female, obese_*, police); lookKinds below gives them their own colours.
+
+  // Player customisation on top of the sprites: skin, hair and jacket are recoloured from region masks when the atlas loads
+  // (target colour x source brightness, so the shading survives). Masks and reference colours come from index.json (recolor).
+  const recoloured = new Map();
+  const hexRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  // returns the recoloured canvas, undefined while the mask is still loading, null if it cannot be done (use the plain atlas)
+  // colours: [skin, hair, jacket, beard?]; mask value 128 is the beard (pixelforge beard). Clean-shaven (beard = skin) keeps
+  // only a hint of the beard's shading so the jaw reads as skin, not as pale stubble.
+  const BEARD_MASK = 128;
+  function recolouredAtlas(img, maskFile, refs, colours, shaven = false) {
+    const key = maskFile + "|" + colours.join("|") + (shaven ? "|shaven" : "");
+    if (recoloured.has(key)) return recoloured.get(key);
+    const mask = charImage(maskFile);
+    if (mask.naturalWidth !== img.naturalWidth || mask.naturalHeight !== img.naturalHeight) return undefined;
+    let out = null;
+    try {
+      const w = img.naturalWidth, h = img.naturalHeight;
+      const canvas = document.createElement("canvas"), side = document.createElement("canvas");
+      canvas.width = side.width = w; canvas.height = side.height = h;
+      const c = canvas.getContext("2d"), m = side.getContext("2d");
+      c.drawImage(img, 0, 0); m.drawImage(mask, 0, 0);
+      const pix = c.getImageData(0, 0, w, h), regions = ["skin", "hair", "jacket"];
+      const md = m.getImageData(0, 0, w, h).data, d = pix.data;
+      const lum = (r, g, b) => .299 * r + .587 * g + .114 * b;
+      for (let i = 0; i < d.length; i += 4) {
+        const beard = Math.abs(md[i] - BEARD_MASK) <= 10;
+        const region = beard ? (colours[3] ? 4 : 2) : Math.round(md[i] / 85);
+        if (!region || d[i + 3] === 0) continue;
+        const target = colours[region - 1], ref = (beard && refs.beard) || refs[regions[Math.min(region, 3) - 1]];
+        const raw = lum(d[i], d[i + 1], d[i + 2]) / lum(ref[0], ref[1], ref[2]);
+        const ratio = beard && shaven ? Math.min(1.06, Math.max(.86, raw ** .3)) : Math.min(1.7, Math.max(.35, raw));
+        d[i] = Math.min(255, target[0] * ratio); d[i + 1] = Math.min(255, target[1] * ratio); d[i + 2] = Math.min(255, target[2] * ratio);
+      }
+      c.putImageData(pix, 0, 0);
+      out = canvas;
+    } catch {}
+    recoloured.set(key, out);
+    return out;
+  }
+
+  // Zombie looks (tools/pixelforge looks): no two infected look alike. Each one picks clothes, skin, hair and blood from its
+  // spawn phase (same infected, same look, also as a corpse). index.json gives every palette colour of the sprite a region,
+  // per body zone [head, torso, legs, feet] cut by lines in pixels above the feet, so walk and reach frames follow. Each atlas
+  // is recoloured once per look (target colour x the pixel's brightness relative to the region's mean: shading survives).
+  // A few new sheets per frame and a capped cache; until a sheet is made, the sprite shows its own colours.
+  const lookRegions = [null, "skin", "hair", "top", "bottom", "blood"];   // region numbers 1-5 of index.json looks
+  const lookColours = {                                     // [colour, weight]; null keeps the colour as drawn
+    skin: [["#7f9c6b", 4], ["#8e958d", 3], ["#b3b5a1", 2], ["#8f7e96", 2], [null, 2]],   // greenish, grey, pale, purplish
+    hair: [["#2a2523", 3], ["#45322a", 3], ["#6a4a34", 2], ["#7c3f2a", 1], ["#a38a5b", 1], ["#86837d", 2], ["#bdb8ad", 1], [null, 2]],
+    top: [["#34425c", 2], ["#4a6684", 2], ["#6b2f35", 2], ["#8a3b33", 1], ["#3d5a3e", 2], ["#676a3d", 2], ["#9b7f38", 1], ["#6d4f37", 2],
+      ["#8b7f60", 1], ["#707270", 2], ["#3a3c41", 2], ["#5a3f5c", 1], ["#3c6a68", 1], ["#b2aa92", 1], ["#975a2e", 1], [null, 3]],
+    bottom: [["#3e5274", 4], ["#2c3a54", 3], ["#2b2b2f", 2], ["#5d5f62", 2], ["#847657", 2], ["#5c4836", 1], ["#545a3a", 1], [null, 3]],
+    blood: [["#4b2a22", 3], [null, 4], ["#8e171b+", 3]]     // dried, as drawn, fresh ("+": the stain colours turn to blood too)
+  };
+  const lookOwn = {                                         // per sprite: other choices, or null = always as drawn (uniforms)
+    elderly_female: {hair: [["#86837d", 3], ["#a19d95", 3], ["#c4c0b6", 2], [null, 2]],
+      top: [["#9b7f38", 2], ["#6b2f35", 2], ["#5a3f5c", 2], ["#676a3d", 1], ["#b2aa92", 1], ["#4a6684", 1], [null, 3]],
+      bottom: [["#5d5f62", 2], ["#3a3c41", 2], ["#34425c", 1], ["#5c4836", 1], ["#545a3a", 1], [null, 3]]},
+    obese_female: {top: null, hair: null, bottom: [["#5a3f5c", 2], ["#3d5a3e", 1], ["#6b2f35", 2], ["#34425c", 2], ["#707270", 1], ["#9b7f38", 1], [null, 3]]},
+    hiker: {top: [["#3d5a3e", 3], ["#8a3b33", 2], ["#975a2e", 1], ["#34425c", 2], ["#3c6a68", 2], ["#9b7f38", 1], [null, 3]]},
+    police: {top: null, bottom: null}, paramedic: {top: null, bottom: null}, construction: {top: null, bottom: null},
+    obese_male: {bottom: null}
+  };
+  const lookKinds = {                                       // special infected (by kind): their own scheme on the sprite they borrow
+    screamer: {skin: [["#cfcab9", 1]], hair: [["#e6e2d8", 2], ["#bdb8ad", 1]], top: [["#b2aa92", 1], ["#8b7f60", 1], ["#707270", 1]],
+      bottom: [["#5d5f62", 1], ["#3a3c41", 1]], blood: [["#8e171b+", 1]]},                     // pale, white hair, fresh blood
+    bloater: {skin: [["#9aae4f", 2], ["#a9b45c", 1], ["#86a04a", 1]], top: [["#676a3d", 1], ["#8b7f60", 1], ["#545a3a", 1]],
+      bottom: [["#3a3c41", 1], ["#545a3a", 1]], blood: [["#4b2a22", 1], ["#8e171b+", 1]]},     // sickly yellow-green, stained
+    armored: {top: [["#4b5563", 1]], bottom: [["#2f343c", 1]]}                                // riot gear: slate steel over the uniform
+  };
+  // Infected types by recolour: a job you tell at a glance, on the sprites that fit it. About a quarter of the infected of the listed
+  // outfits wear one (picked from the spawn phase); an outfit with the job's name always does.
+  const lookJobs = {
+    prisoner: {from: ["plain", "watch"], sprites: ["walker", "limping", "missing_left_arm", "missing_right_forearm"],
+      top: [["#bd5f2a", 1]], bottom: [["#b35a29", 1]]},                                         // orange jumpsuit
+    soldier: {from: ["plain", "watch", "hiker"], sprites: ["walker", "hiker", "missing_right_forearm", "limping"],
+      top: [["#566139", 1]], bottom: [["#4c5434", 1]], hair: [["#2a2523", 2], ["#45322a", 1]]},  // olive drab
+    doctor: {from: ["plain", "medic"], sprites: ["walker", "paramedic", "elderly_female", "limping"],
+      top: [["#d0d1c9", 1]], bottom: [["#4f7f7a", 2], ["#3e5274", 1], [null, 1]]},             // white coat over scrubs
+    firefighter: {from: ["plain", "watch"], sprites: ["walker", "limping", "missing_left_arm", "missing_right_forearm"],
+      top: [["#a8873a", 1]], bottom: [["#9a7c36", 1]]},                                         // turnout gear
+    cook: {from: ["plain", "watch"], sprites: ["walker", "missing_left_arm", "missing_right_forearm", "limping"],
+      top: [["#dad7cc", 1]], hair: [["#e2dfd6", 1]], bottom: [["#3a3c41", 1]]}                  // whites and a cap
+  };
+  const lookJobShare = .25;
+  const lookTables = new Map(), lookBases = new Map(), lookSheets = new Map(), lookPicks = new Map();
+  let lookBudget = 0, lookFrame = 0;
+  const lookLimit = () => charTier === "mini" ? 64 : 24;   // recoloured sheets kept (a mini walk sheet is ~0.3 MB)
+  const lookLum = c => .299 * c[0] + .587 * c[1] + .114 * c[2];
+
+  function lookTable(entry) {                               // index.json looks of this tier -> colour map, zone lines, region means
+    if (lookTables.has(entry.id)) return lookTables.get(entry.id);
+    const looks = entry.looks?.[charTier];
+    let table = null;
+    if (looks) {
+      const colours = new Map(), refLum = lookRegions.map(name => name && looks.refs[name] ? Math.max(1, lookLum(looks.refs[name])) : 0);
+      const present = new Set();
+      for (const [hex, region] of Object.entries(looks.colors)) {
+        colours.set(parseInt(hex, 16), region);
+        for (const r of String(region)) if (+r && refLum[+r]) present.add(+r);
+      }
+      table = {colours, lines: looks.lines, refLum, present, stains: new Set((looks.stains ?? []).map(hex => parseInt(hex, 16)))};
+    }
+    lookTables.set(entry.id, table);
+    return table;
+  }
+
+  function lookRandom(phase, salt) {                        // 0..1, stable per infected and per choice
+    let h = Math.imul(((phase * 1e6) | 0) ^ Math.imul(salt, 0x9e3779b1), 0x85ebca6b);
+    h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+
+  function lookJob(id, outfit = "plain", phase = 0) {      // the job look of this infected (prisoner, soldier...), or null
+    if (lookJobs[outfit]) return outfit;
+    if (lookRandom(phase, 11) >= lookJobShare) return null;
+    const fits = Object.keys(lookJobs).filter(job => lookJobs[job].from.includes(outfit) && lookJobs[job].sprites.includes(id));
+    return fits.length ? fits[Math.floor(lookRandom(phase, 12) * fits.length)] : null;
+  }
+
+  function infectedLook(id, kind, outfit, phase, table) {
+    const key = id + ":" + kind + ":" + outfit + ":" + phase;
+    let look = lookPicks.get(key);
+    if (look) return look;
+    const job = lookKinds[kind] ? null : lookJob(id, outfit, phase);   // special infected keep their own scheme
+    const own = lookOwn[id] ?? {}, special = lookKinds[kind] ?? lookJobs[job] ?? {}, colours = [null], names = [];
+    let bloody = false;
+    for (let r = 1; r < lookRegions.length; r++) {
+      const name = lookRegions[r], list = name in special ? special[name] : name in own ? own[name] : lookColours[name];
+      let pick = null;
+      if (list && (table.present.has(r) || r === 5 && table.stains.size)) {
+        let total = 0;
+        for (const [, w] of list) total += w;
+        let t = lookRandom(phase, r) * total;
+        pick = list.find(([, w]) => (t -= w) < 0)?.[0] ?? null;
+      }
+      if (pick?.endsWith("+")) { bloody = true; pick = pick.slice(0, -1); }
+      else if (r === 5 && !table.present.has(5)) pick = null;   // no blood drawn on this sprite: only the stains can show it
+      colours.push(pick ? hexRgb(pick) : null);
+      names.push(pick ? pick + (bloody && r === 5 ? "+" : "") : "-");
+    }
+    look = {colours, bloody, job, key: names.join("")};
+    if (lookPicks.size > 1024) lookPicks.clear();
+    lookPicks.set(key, look);
+    return look;
+  }
+
+  // Once per atlas: its pixels, and the region (+8: a stain colour) and brightness (x64, relative to the region's mean)
+  // of every pixel.
+  function lookBase(img, src, table) {
+    let base = null;
+    try {
+      const w = img.naturalWidth, h = img.naturalHeight, canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      const c = canvas.getContext("2d");
+      c.drawImage(img, 0, 0);
+      const data = c.getImageData(0, 0, w, h).data, region = new Uint8Array(w * h), bright = new Uint8Array(w * h);
+      const ch = src.cell[1], feet = src.anchor[1], [neck, hip, ankle] = table.lines;
+      for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+        if (!data[i + 3]) continue;
+        const rgb = data[i] << 16 | data[i + 1] << 8 | data[i + 2];
+        let r = table.colours.get(rgb);
+        if (typeof r === "string") {                     // one region per zone: "2044" = hair on the head, legs and feet trousers
+          const up = feet - Math.floor(p / w) % ch;
+          r = +r[up >= neck ? 0 : up >= hip ? 1 : up >= ankle ? 2 : 3];
+        }
+        if (!r || !table.refLum[r]) continue;
+        region[p] = r | ((r === 3 || r === 4) && table.stains.has(rgb) ? 8 : 0);
+        bright[p] = Math.min(255, Math.round(64 * lookLum([data[i], data[i + 1], data[i + 2]]) / table.refLum[r]));
+      }
+      base = {w, h, data, region, bright};
+    } catch {}
+    return base;
+  }
+
+  function paintLook(base, look) {
+    const {w, h, data, region, bright} = base, colours = look.colours;
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const c = canvas.getContext("2d"), out = c.createImageData(w, h), d = out.data;
+    d.set(data);
+    const paint = (p, t) => {
+      const k = bright[p] / 64, i = p * 4;
+      d[i] = t[0] * k; d[i + 1] = t[1] * k; d[i + 2] = t[2] * k;
+    };
+    const splash = look.bloody ? colours[5] : null;         // a bloody look: the stain colours of the clothes turn to blood
+    for (let p = 0; p < w * h; p++) {
+      const r = region[p], t = r & 8 && splash ? splash : colours[r & 7];
+      if (t) paint(p, t);
+    }
+    c.putImageData(out, 0, 0);
+    return canvas;
+  }
+
+  // The atlas to draw for this infected: its own look, or the plain atlas while that is not ready (or for the bosses).
+  function infectedSheet(img, src, entry, a) {
+    const table = lookTable(entry);
+    if (!table) return img;
+    const look = infectedLook(entry.id, a.kind, a.outfit, Number.isFinite(a.phase) ? a.phase : 0, table);
+    const key = src.file + "|" + look.key, hit = lookSheets.get(key);
+    if (hit) { hit.used = lookFrame; return hit.canvas; }
+    if (lookBudget <= 0) return img;
+    let base = lookBases.get(src.file);
+    if (base === undefined) { lookBudget--; base = lookBase(img, src, table); lookBases.set(src.file, base); }
+    if (!base || lookBudget <= 0) return img;
+    if (lookSheets.size >= lookLimit()) {                   // full: drop the sheet unused for longest, if not used lately
+      let old = null;
+      for (const [k, v] of lookSheets) if (lookFrame - v.used > 90 && (!old || v.used < lookSheets.get(old).used)) old = k;
+      if (!old) return img;
+      lookSheets.delete(old);
+    }
+    lookBudget--;
+    const canvas = paintLook(base, look);
+    canvas.look = key;                                      // "<atlas file>|<skin hair top bottom blood>": for tests and debugging
+    lookSheets.set(key, {canvas, used: lookFrame});
+    return canvas;
+  }
+
+  function characterFor(a, isPlayer) {
+    if (isPlayer) return a.appearance === "female" ? "survivor_female" : "protagonist";
+    if (a.kind === "pierwoman") return "woman";      // the story bosses of FatHill
+    if (a.kind === "david") return "david";
+    if (a.kind === "vic") return "friend";
+    if (a.kind === "pip") return "pip";
+    if (a.stats) {                                    // infected: kind, then outfit, then a stable pick from the spawn phase
+      if (a.kind === "runner") return "runner";
+      if (a.kind === "mutant") return "brute";
+      if (a.kind === "crawler") return "crawler";
+      if (a.kind === "screamer") return "elderly_female";
+      if (a.kind === "armored") return "police";
+      if (bigKind(a.kind)) return bigInfected[Math.floor((Number.isFinite(a.phase) ? a.phase : 0) * 997) % bigInfected.length];
+      const phase = Number.isFinite(a.phase) ? a.phase : 0;
+      return infectedByOutfit[a.outfit] ?? pickPlainInfected(phase % 1);
+    }
+    return a.id === "eva" ? "eva" : null;
+  }
+
+  // Story bosses (tools/pixelforge bosses): the coat or vest is off once the guard is broken; Vic's helmet locked while guarded.
+  // The variant atlas has the cells of the original; until it is loaded the original stands in.
+  function bossVariant(a, entry) {
+    const v = entry.variants;
+    if (!v || !a.stats?.boss) return null;
+    return a.kind === "vic" ? (a.guard ? v.locked : null) : a.guard === false ? v.bare : null;
+  }
+
+  // Bosses stand a little taller than the infected around them, so they read at a glance on a phone.
+  // Share of a boss's guard still standing (1 = untouched); Vic's locked helmet takes no damage, so it stays full.
+  function bossGuardLeft(a) {
+    if (a.kind === "vic") return 1;
+    const max = a.kind === "pip" ? Data.pipFight?.guardDamage : Data.fatHill?.guardDamage;
+    return max ? Math.max(0, 1 - (a.guardDmg ?? 0) / max) : 1;
+  }
+  const actorScale = a => bigKind(a.kind) ? 1.28 : a.kind === "runner" ? .94 : a.stats?.boss ? bossScale : 1;
+
+  function charImage(file) {
+    let img = charImages.get(file);
+    if (!img) {
+      img = new Image();
+      const tries = sheetTries.get(file) ?? 0;
+      // A failed sheet (dropped connection, or a deploy in progress) is asked for again after 2, 4, 8... s, up to 6 times.
+      img.onerror = () => { if (tries < 6) { sheetTries.set(file, tries + 1); setTimeout(() => { if (charImages.get(file) === img) charImages.delete(file); }, 2000 * 2 ** tries); } };
+      img.src = "assets/characters/" + file + (charVersion ? "?v=" + charVersion + (tries ? "-" + tries : "") : "");
+      charImages.set(file, img);
+    }
+    return img;
+  }
+
+  // Rest poses (Pixel Lab sheet, tools/pixelforge poses): sitting on a seat, lying on a bed, head out of a sleeping bag.
+  let restPoses = null, deferredPose = null;
+  const seatKinds = new Set(["sofa", "armchair", "chair"]);
+  function restPoseFor(state, a) {
+    const near = kinds => state.world.objects.filter(o => o.active && kinds(o) && Math.hypot(o.x - a.x, o.y - a.y) < 1.6)
+      .sort((m, n) => Math.hypot(m.x - a.x, m.y - a.y) - Math.hypot(n.x - a.x, n.y - a.y))[0];
+    const wake = state.wakePose && state.elapsed < state.wakePose.until && !a.moving ? state.wakePose : null;
+    if (!a.resting && !wake) return null;
+    const gear = wake?.gear;
+    if (gear === "bag") return {pose: "bag", x: wake.x, y: wake.y, lift: 0};
+    const bed = near(o => o.action === "bed");
+    if (bed?.kind === "tent") return {pose: "bag", x: bed.x + .35, y: bed.y + .55, lift: 0};
+    if (bed && (a.resting || gear)) return {pose: "lie", x: bed.x, y: bed.y + .04, lift: 13, fit: .9};   // beds run along world y, pillow at the far end
+    const seat = a.resting && near(o => seatKinds.has(o.kind));
+    if (seat) return {pose: "sit", x: seat.x, y: seat.y, lift: 9};
+    return null;
+  }
+
+  // Something drawn after the player hides them: a wall tile or tall solid furniture just in front (screen-below) of them.
+  const tallFurniture = new Set(["wardrobe", "fridge", "shelf", "cupboard", "locker", "bookcase", "sideboard", "generator", "tent", "car"]);
+  function occluded(world, a) {
+    const tx = Math.floor(a.x), ty = Math.floor(a.y);
+    for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) {
+      const t = World.tileAt(world, tx + dx, ty + dy);
+      if (t && t.solid && (t.kind === "wall" || t.surface === "rock")) return true;
+    }
+    return world.objects.some(o => o.active && o.solid && tallFurniture.has(o.kind) && o.x + o.y > a.x + a.y && Math.abs(o.x - a.x) < 1.4 && Math.abs(o.y - a.y) < 1.4);
+  }
+
+  function drawPropSprite(name, x, y) {
+    const set = restPoses?.props, sprite = set?.sprites[name];
+    if (!sprite) return false;
+    const img = charImage(set.file);
+    if (!img.naturalWidth) return false;
+    const size = {tent: 1.7}[name] ?? 1;            // the sheet drew the tent at figure scale; a two-person tent is bigger
+    const z = charTiers.hd * restPoses.scale * size, [sx, sy] = p(x, y), [rx, ry, w, h] = sprite.rect;
+    ctx.drawImage(img, rx, ry, w, h, Math.round(sx - sprite.anchor[0] * z), Math.round(sy - sprite.anchor[1] * z), Math.round(w * z), Math.round(h * z));
+    return true;
+  }
+
+  function drawRestPose(a, rest, scale) {
+    const set = restPoses?.[a.appearance === "female" ? "f" : "m"], sprite = set?.sprites[rest.pose];
+    if (!sprite) return false;
+    const img = charImage(set.file);
+    if (!img.naturalWidth) return false;
+    let sheet = img;
+    const pal = survivorPalette(a);
+    const hair = pal.cut === "shaved" ? mixRgb(hexRgb(pal.skin), [40, 30, 28], .45) : hexRgb(pal.hair);
+    const jacket = hexRgb(a.gear?.body === "raincoat" ? "#9b8652" : pal.jacket);
+    const tinted = recolouredAtlas(img, set.mask, set.refs, [hexRgb(pal.skin), hair, jacket, pal.beard ? hexRgb(pal.hair) : hexRgb(pal.skin)], !pal.beard);
+    if (tinted === undefined) return false;
+    sheet = tinted || img;
+    const z = scale * charTiers.hd * restPoses.scale * (rest.fit ?? 1), [sx, sy] = p(rest.x, rest.y, rest.lift);
+    const [rx, ry, w, h] = sprite.rect;
+    if (rest.pose === "sit") {
+      ctx.drawImage(sheet, rx, ry, w, h, Math.round(sx - sprite.anchor[0] * z), Math.round(sy - sprite.anchor[1] * z), Math.round(w * z), Math.round(h * z));
+      return true;
+    }
+    ctx.save();                                       // lying figures follow the bed: the world y axis on screen, head on the pillow
+    ctx.translate(Math.round(sx), Math.round(sy));
+    ctx.scale(-1, 1);
+    ctx.rotate(Math.atan2(halfH, halfW));
+    ctx.drawImage(sheet, rx, ry, w, h, -Math.round(sprite.anchor[0] * z), -Math.round(sprite.anchor[1] * z), Math.round(w * z), Math.round(h * z));
+    ctx.restore();
+    return true;
+  }
+
+  function charactersReady() {
+    if (charState < 0 || charTier === "off" || typeof Image !== "function" || typeof fetch !== "function") return false;
+    if (charState === 0 && Date.now() >= indexRetryAt) {
+      charState = 1;
+      // No index (offline, or a deploy in progress): try again after 2, 4, 8... s; only after 8 failures fall back for good.
+      const failed = () => { indexTries++; charState = indexTries >= 8 ? -1 : 0; indexRetryAt = Date.now() + 1000 * 2 ** Math.min(indexTries, 5); };
+      try {
+        fetch("assets/characters/index.json", {cache: "no-cache"}).then(r => { if (r.ok === false) throw new Error("index " + r.status); return r.json(); }).then(index => {
+          if (!Array.isArray(index?.characters)) throw new Error("bad index");
+          charVersion = fingerprint(JSON.stringify(index));
+          for (const c of index.characters) charEntries.set(c.id, c);
+          restPoses = index.poses ?? null;
+          charState = 2;
+          preloadCharacters();
+        }).catch(failed);
+      } catch { failed(); }
+      return false;
+    }
+    return charState === 2;
+  }
+
+  // Start decoding every atlas (and the player's recolour masks) of the tier now, so a sprite never drops to the procedural
+  // figure, or to another pose, the first time an animation plays (seconds on a slow connection).
+  function preloadCharacters() {
+    for (const c of charEntries.values()) {
+      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "hurt", "reach"]) if (c[anim]?.[charTier]) charImage(c[anim][charTier].file);
+      for (const file of Object.values(c.recolor?.[charTier] ?? {})) if (typeof file === "string" && file.endsWith(".png")) charImage(file);
+    }
+  }
+  const decoded = (img, cell, frames = 1) => Boolean(img && img.naturalWidth === cell[0] * 8 && img.naturalHeight === cell[1] * frames);
+
+  // anim (player only): [name, frame] of a baked animation (tools/pixelforge anim): "strike" 0 guard 1 raised 2 swing 3 follow-through,
+  // "hurt" 0 snap back 1 recover, "run" / "sneak" cycles (frame left out: follows the stride). Falls back to walk / idle until loaded.
+  function drawCharacter(a, isPlayer, x, y, scale, direction, stride, clock, reachSide = 0, anim = null) {
+    charHand = null; charAnim = null;
+    if (!charactersReady()) return false;
+    const entry = charEntries.get(characterFor(a, isPlayer)), t = entry?.tiers[charTier];
+    if (!t) return false;
+    // Reaching (infected winding up, swinging or holding the player): arms out. Straight on (S, N) the diagonal towards the victim.
+    const reachSrc = reachSide && entry.reach?.[charTier], reachImg = reachSrc && charImage(reachSrc.file);
+    const reaching = Boolean(reachImg && decoded(reachImg, reachSrc.cell));
+    // The player's sheets are recoloured with a mask: an animation counts as ready only once its mask is decoded too,
+    // until then the walk or idle sheet stands in (never the procedural figure).
+    const rcs = isPlayer && entry.recolor?.[charTier];
+    const maskReady = (key, img) => !rcs?.[key] || decoded(charImage(rcs[key]), [img.naturalWidth / 8, 1], img.naturalHeight);
+    const named = !reaching && anim && entry[anim[0]]?.[charTier], namedImg = named && charImage(named.file);
+    const posed = Boolean(namedImg && decoded(namedImg, named.cell, named.frames) && maskReady(anim[0] + "Mask", namedImg));
+    const walk = a.moving && !reaching && !posed ? entry.walk?.[charTier] : null;   // baked walk cycle: rows = 8 frames, columns = 8 directions
+    const walkImg = walk && charImage(walk.file);
+    const baked = Boolean(walkImg && decoded(walkImg, walk.cell, walk.frames) && maskReady("walkMask", walkImg));
+    const src = reaching ? reachSrc : posed ? named : baked ? walk : t;
+    let img = reaching ? reachImg : posed ? namedImg : baked ? walkImg : charImage(t.file);
+    const variantFile = !isPlayer && bossVariant(a, entry)?.[src.file];   // a boss with its coat or vest off (or Vic locked)
+    if (variantFile) { const v = charImage(variantFile); if (decoded(v, src.cell, baked ? walk.frames : 1)) img = v; }
+    if (img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (posed ? named.frames : baked ? walk.frames : 1)) return false;   // not decoded yet
+    let index = direction & 4 ? (direction & 2 ? 0 : 4) : direction & 8 ? (direction & 1 ? 6 : 2) :
+      direction & 2 ? (direction & 1 ? 7 : 1) : (direction & 1 ? 5 : 3);
+    if (reaching && index === 4) index = reachSide > 0 ? 3 : 5;
+    if (reaching && index === 0) index = reachSide > 0 ? 1 : 7;
+    const kindScale = bigKind(a.kind) ? 1.28 : a.kind === "runner" ? .94 : 1;   // already baked into those atlases
+    const z = scale / kindScale * charTiers[charTier], vec = charVectors[index];
+    let sheet = img;                                   // the player's skin, hair and jacket follow the character settings
+    const rc = isPlayer && entry.recolor?.[charTier], maskFile = rc && (posed ? rc[anim[0] + "Mask"] : baked ? rc.walkMask : rc.mask);
+    if (maskFile) {
+      const pal = survivorPalette(a);
+      const hair = pal.cut === "shaved" ? mixRgb(hexRgb(pal.skin), [40, 30, 28], .45) : hexRgb(pal.hair);
+      const jacket = hexRgb(a.gear?.body === "raincoat" ? "#9b8652" : pal.jacket);
+      sheet = recolouredAtlas(img, maskFile, rc.refs, [hexRgb(pal.skin), hair, jacket, pal.beard ? hexRgb(pal.hair) : hexRgb(pal.skin)], !pal.beard);
+      sheet ||= img;                                   // mask still loading (undefined) or no recolour (null): the plain atlas
+    } else if (!isPlayer && a.stats && entry.looks) sheet = infectedSheet(img, src, entry, a);   // every infected its own look
+    // Every infected limps (a sprinting runner excepted): the bad leg drags, so half the cycle is slow and the body dips on it.
+    const limp = !isPlayer && a.stats && a.moving && !posed && !reaching && !(a.kind === "runner" && a.alert > 0) && a.kind !== "crawler";
+    let dx = 0, dy = 0;
+    if (limp) {
+      const side = (a.phase ?? 0) * 7 % 1 < .5 ? 1 : -1;            // which leg is bad, stable per infected
+      const drag = stride % 1 >= .5, u = drag ? (stride % 1 - .5) * 2 : 0;
+      stride = drag ? .5 + u * u * .5 : stride % 1;                  // the dragging step lingers, then catches up
+      dy += Math.sin(u * Math.PI) * 1.8 * scale; dx += side * Math.sin(u * Math.PI) * .9 * scale;
+    }
+    const frame = posed ? anim[1] ?? Math.floor(stride * named.frames) % named.frames : baked ? Math.floor(stride * walk.frames) % walk.frames : 0;
+    if (a.moving && !baked && !posed) {                // no baked cycle for this size: step bob + sway on the stride phase
+      const wave = Math.sin(stride * Math.PI * 2);
+      dy = -Math.abs(wave) * 1.5 * scale; dx = wave * .6 * scale;
+    }
+    const lunge = a.swing > 0 ? 2.5 : a.windup > 0 ? -1.2 : a.flash > 0 ? -1.5 : 0;   // strike, wind-up, recoil
+    dx += vec[0] * lunge * scale; dy += vec[1] * lunge * scale * .5;
+    // The crawler has no walk cycle: pressed flat to the ground, it hauls itself forward in jerks (reach, pull, rest).
+    let squash = 1;
+    if (!isPlayer && a.kind === "crawler" && a.hp > 0) {
+      squash = .8;
+      if (a.moving) {
+        const c = stride % 1, pull = c < .35 ? -c / .35 : c < .6 ? -1 + (c - .35) / .25 * 1.6 : .6 - (c - .6) / .4 * .6;
+        dx += vec[0] * pull * 2.2 * scale; dy += vec[1] * pull * 1.1 * scale;
+        squash = .8 - Math.max(0, -pull) * .07;                       // flattens as it reaches, rises a little on the pull
+      }
+    }
+    const left = Math.round(x - src.anchor[0] * z + dx), top = Math.round(y - src.anchor[1] * z * squash + dy);
+    ctx.drawImage(sheet, index * src.cell[0], frame * src.cell[1], src.cell[0], src.cell[1],
+      left, top, Math.round(src.cell[0] * z), Math.round(src.cell[1] * z * squash));
+    const hand = posed ? named.hands?.[frame]?.[index] : baked ? walk.hands?.[frame]?.[index] : t.hands?.[index];   // the weapon hand on this pose
+    if (hand) charHand = [left + hand[0] * z, top + hand[1] * z];
+    if (posed) charAnim = anim[0];
+    return true;
+  }
+
   function microActor(a, isPlayer, state, alive, x, y, scale, clock = 0) {
+    if (isPlayer && alive && charState === 2 && state.world) {
+      const rest = restPoseFor(state, a);
+      if (rest && drawRestPose(a, rest, scale)) return;
+    }
     const moving = alive && a.moving;
     const running = moving && (isPlayer ? state.running : a.kind === "runner" && a.alert > 0);
     const stride = strides.get(a) ?? {x:a.x, y:a.y, phase:(a.phase || 0) % 1};
@@ -1785,8 +2334,13 @@ const View = (() => {
       running ? "run" : moving ? a.stats && a.alert > 0 ? "chase" : "walk" : ready ? "ready" : "idle";
     const gesture = pose === "strike" ? a.swing > .125 ? 0 : a.swing > .06 ? 2 : 1 :
       pose === "idle" && isPlayer ? Math.floor(clock * 2) % 2 : 0;
-    const dx = ready ? state.target.x - a.x : swing?.dx ?? a.headingX ?? (a.face < 0 ? -1 : 1);
-    const dy = ready ? state.target.y - a.y : swing?.dy ?? a.headingY ?? 0;
+    // An infected winding up, striking or holding on turns to its victim: its heading is the last step it took, which after a
+    // shove, a stagger or the survivor circling round can point away, and from behind the reaching arms are hidden by the body.
+    const lunging = !isPlayer && alive && a.stats && (a.windup > 0 || a.swing > 0 || state.grab?.id === a.id);
+    const victim = lunging && a.windupTarget === "eva" && state.world?.npc ? state.world.npc : state.player;
+    const toVictim = lunging && victim && Math.hypot(victim.x - a.x, victim.y - a.y) > .05;
+    const dx = ready ? state.target.x - a.x : toVictim ? victim.x - a.x : swing?.dx ?? a.headingX ?? (a.face < 0 ? -1 : 1);
+    const dy = ready ? state.target.y - a.y : toVictim ? victim.y - a.y : swing?.dy ?? a.headingY ?? 0;
     const across = dx - dy, depth = dx + dy;
     // Convert to screen-space before selecting the eight directional poses.
     const screenX = Math.abs(across) * halfW, screenY = Math.abs(depth) * halfH;
@@ -1794,8 +2348,17 @@ const View = (() => {
     const profile = !axial && screenY <= screenX * .414;
     const direction = Number(across < 0) + 2 * Number(depth < 0 && !profile) +
       4 * Number(axial) + 8 * Number(profile);
-    const imported = alive && a.stats && !isPlayer && drawZombieSprite(a, x, y, scale, direction, stride.phase, clock);
-    if (!imported) {
+    const reachSide = lunging && victim ?
+      (Math.sign((victim.x - a.x) - (victim.y - a.y)) || 1) : 0;
+    // Held weapon angle, and the baked player animation that goes with it (raised, swing, follow-through; guard or aim when ready).
+    const weaponPhase = swing ? (heldId === "pistol" ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
+      chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (heldId === "pistol" ? 4 : 0) : 6;
+    const anim = !isPlayer || !alive ? null : swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
+      pose === "ready" ? ["strike", heldId === "pistol" ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
+      pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
+    const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide, anim);
+    const imported = chars || alive && a.stats && !isPlayer && drawZombieSprite(a, x, y, scale, direction, stride.phase, clock);
+    if (!imported || chars && isPlayer) {
       const palette = isPlayer ? survivorPalette(a) : null;
       const shirt = isPlayer ? (a.gear.body === "raincoat" ? "#9b8652" : palette.jacket) :
         Data.outfits[a.outfit]?.shirt || a.stats?.color || "#73705f";
@@ -1804,12 +2367,14 @@ const View = (() => {
         palette?.hair ?? "#413e35", direction, pose, step, lift,
         a.outfit === "hiker" || Boolean(isPlayer && a.backpack), gesture, palette?.cut);
       const left = Math.round(x - spriteWidth * scale / 2), top = Math.round(y - spriteGround * scale);
-      ctx.drawImage(frame.canvas, frame.left, frame.top, spriteWidth, spriteHeight, left, top,
+      if (!chars) ctx.drawImage(frame.canvas, frame.left, frame.top, spriteWidth, spriteHeight, left, top,
         Math.round(spriteWidth * scale), Math.round(spriteHeight * scale));
-      if (isPlayer && frame.grip) {
-        const phase = swing ? (heldId === "pistol" ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
-          a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (heldId === "pistol" ? 4 : 0) : 6;
-        drawHeldWeapon(heldId, left + Math.round(frame.grip[0] * scale), top + Math.round(frame.grip[1] * scale), dx < dy ? -1 : 1, phase);
+      const grip = chars && charHand ? charHand : frame.grip && [left + Math.round(frame.grip[0] * scale), top + Math.round(frame.grip[1] * scale)];
+      if (isPlayer && grip) {                  // the weapon goes in the sprite's hand, or on the procedural pose's grip point
+        const phase = weaponPhase, side = dx < dy ? -1 : 1;
+        // The chop: the hand goes up, then down (the baked strike frames already raise the arm).
+        const lift = chars && charAnim === "strike" ? null : {7: [-3, -19], 8: [2, -10], 9: [3, 1]}[phase];
+        drawHeldWeapon(heldId, Math.round(grip[0] + (lift ? lift[0] * side * scale : 0)), Math.round(grip[1] + (lift ? lift[1] * scale : 0)), side, phase);
       }
     }
     if (alive && (a.windup > 0 || a.stats && a.alert > 0)) {
@@ -1834,17 +2399,29 @@ const View = (() => {
 
   // Seconds-long fall after death, tracked per infected in the view only (0 = just died, 1 = on the ground).
   // Only infected seen alive fall: corpses that were already down when the area loaded stay down.
-  const deathTimes = new WeakMap(), seenAlive = new WeakSet(), fallSeconds = .45;
+  const deathTimes = new WeakMap(), seenAlive = new WeakSet(), fallSeconds = .8;
   function deathFall(a, clock) {
     if (!seenAlive.has(a)) return 1;
     if (!deathTimes.has(a)) deathTimes.set(a, clock);
     return Math.min(1, Math.max(0, (clock - deathTimes.get(a)) / fallSeconds));
   }
 
+  // A crawler that has not noticed anyone lies low in the debris: drawn faint until the survivor is close.
   function actor(a, isPlayer, state, clock, inReach) {
+    const lurking = !isPlayer && a.kind === "crawler" && a.hp > 0 && !(a.alert > 0) &&
+      Math.hypot(a.x - state.player.x, a.y - state.player.y) > Data.specialInfected.hideRange;
+    if (!lurking) return actorBody(a, isPlayer, state, clock, inReach);
+    ctx.save(); ctx.globalAlpha *= .3;
+    actorBody(a, isPlayer, state, clock, inReach);
+    ctx.restore();
+  }
+
+  function actorBody(a, isPlayer, state, clock, inReach) {
     const alive = isPlayer || a.hp > 0;
     const [x, y] = p(a.x, a.y);
-    const scale = a.kind === "brute" ? 1.28 : a.kind === "runner" ? .94 : 1;
+    const scale = actorScale(a);
+    const posed = isPlayer && darkLook && charState === 2 && restPoses && restPoseFor(state, a);
+    if (posed) { deferredPose = {a, state, clock}; return; }   // drawn after the furniture, so the sofa never hides it
     shadow(a.x, a.y, alive ? 11 * scale : 15, alive ? 5 : 7, "#080e09aa");
     if (alive && (inReach || a.windup > 0)) {
       ctx.save();
@@ -1861,15 +2438,38 @@ const View = (() => {
       const fallen = !alive && a.stats ? deathFall(a, clock) : 1;
       const hit = alive && a.stats && a.flash > 0 ? Math.min(1, a.flash / .25) : 0;
       const down = !alive && a.stats; // infected corpses keep the same sprite they fell with, so there is no pop at the end
-      if (down || hit > 0) {
-        const side = (a.face ?? 1) < 0 ? -1 : 1, ease = fallen * fallen; // topple: slow start, gravity speeds it up
+      const knocked = alive && a.kind === "armored" && (a.downUntil ?? 0) > state.elapsed;   // shoved over, getting back up
+      // Attack: the infected leans back on the wind-up and throws its weight towards the survivor on the strike.
+      const lean = alive && a.stats && !knocked && hit === 0 ? (a.swing > 0 ? 1 : a.windup > 0 ? -.6 : 0) : 0;
+      if (down || knocked || hit > 0 || lean) {
+        const side = (a.face ?? 1) < 0 ? -1 : 1;
         ctx.save();
         ctx.translate(x, y);
-        if (down) { ctx.rotate(side * ease * 1.35); ctx.globalAlpha *= 1 - .18 * ease; }
-        else ctx.scale(1 + .14 * hit, 1 - .12 * hit);
-        ctx.translate(-x, -y + (down ? ease * 3 : 0));
-        microActor(down ? Object.assign(Object.create(a), {hp: 1, flash: .03, moving: false, swing: 0, windup: 0, alert: 0}) : a,
-          isPlayer, state, true, x, y, scale, clock);
+        let sink = knocked ? 3 : 0;
+        if (down) {
+          // Death in three beats: the blow staggers it back, the knees give (it sinks), then it topples and bounces once.
+          const stagger = Math.min(1, fallen / .3), topple = Math.max(0, (fallen - .3) / .7), ease = topple * topple;
+          const bounce = topple >= 1 ? 0 : topple > .8 ? Math.sin((topple - .8) / .2 * Math.PI) * .12 : 0;
+          ctx.rotate(side * (-.18 * Math.sin(stagger * Math.PI) * (1 - topple) + ease * 1.35 - bounce));
+          if (topple < 1) ctx.scale(1, 1 - .1 * stagger * (1 - topple));
+          ctx.globalAlpha *= 1 - .18 * ease;
+          sink = ease * 3 + 2 * stagger;
+        }
+        else if (knocked) ctx.rotate(side * 1.2);
+        else if (hit > 0) ctx.scale(1 + .14 * hit, 1 - .12 * hit);
+        else {
+          const toward = state.player.x - a.x - (state.player.y - a.y) < 0 ? -1 : 1;   // survivor left or right on screen
+          ctx.rotate(toward * lean * .16);
+          if (lean > 0) ctx.scale(1.05, .97);
+        }
+        ctx.translate(-x, -y + sink);
+        const body = down ? Object.assign(Object.create(a), {hp: 1, flash: .03, moving: false, swing: 0, windup: 0, alert: 0}) : a;
+        microActor(body, isPlayer, state, true, x, y, scale, clock);
+        if (a.flash > .22 && !down) {      // the first frames of a hard hit: the body flashes white (one extra additive blit)
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha *= Math.min(1, (a.flash - .22) / .06) * .7;
+          microActor(body, isPlayer, state, true, x, y, scale, clock);
+        }
         ctx.restore();
       } else microActor(a, isPlayer, state, alive, x, y, scale, clock);
       if (alive && a.origin === "cinema-winner") {
@@ -1879,11 +2479,19 @@ const View = (() => {
         ctx.fillRect(hand,y-18+bob,1,4);
         ctx.fillRect(hand-2,y-14+bob,5,1);
       }
-      if (alive && a.stats && (state.target === a || a.hp < a.stats.hp && a.alert > 0)) {
+      if (alive && a.stats && (state.target === a || a.hp < a.stats.hp && a.alert > 0 || a.stats.boss && a.alert > 0)) {
+        const w = a.stats.boss ? 28 : 16, top = y - 42 * scale;
         ctx.fillStyle = "#1d261d";
-        ctx.fillRect(x - 8, y - 42 * scale, 16, 2);
+        ctx.fillRect(x - w / 2, top, w, 2);
         ctx.fillStyle = "#e27a5c";
-        ctx.fillRect(x - 8, y - 42 * scale, 16 * a.hp / a.stats.hp, 2);
+        ctx.fillRect(x - w / 2, top, w * a.hp / a.stats.hp, 2);
+        const guard = a.stats.boss && a.guard && bossGuardLeft(a);   // the coat, vest or helmet takes the blows first: steel bar on top
+        if (guard) {
+          ctx.fillStyle = "#1d261d";
+          ctx.fillRect(x - w / 2, top - 3, w, 2);
+          ctx.fillStyle = a.guardBroken ? "#d9b25a" : "#a9b4bd";
+          ctx.fillRect(x - w / 2, top - 3, Math.max(1, w * guard), 2);
+        }
       }
       return;
     }
@@ -1948,7 +2556,7 @@ const View = (() => {
     }
     if (isPlayer && alive) {
       const id = a.swing > 0 && state.swingVisual ? state.swingVisual.weapon : Sim.weapon(state).id;
-      const phase = a.swing > 0 ? id === "pistol" ? 5 : a.swing > .12 ? 0 : a.swing > .06 ? 1 : 2 : 4;
+      const phase = a.swing > 0 ? id === "pistol" ? 5 : chopWeapons.has(id) ? chopPhase(a.swing) : a.swing > .12 ? 0 : a.swing > .06 ? 1 : 2 : 4;
       drawHeldWeapon(id,handX,handY,1,phase);
     }
     if (a.origin === "cinema-winner") {
@@ -2312,8 +2920,149 @@ const View = (() => {
     return sprite;
   }
 
+  // Death games reuse the real character atlases (game tier): the corpse you play, the horde, the victim.
+  // index: 0..7 = N NE E SE S SW W NW on screen. lying rotates the figure onto the floor (a fallen victim).
+  const afterlifeFacing = new Map();
+  let afterlifeSession = null;
+  // Character atlases re-shaded for the death games: darker, desaturated and pulled towards the scene colour,
+  // while blood (strongly red pixels) keeps more of its colour. One cached canvas per atlas and scene tone.
+  const darkAtlases = new Map();
+  function darkAtlas(img, tone, mode = "dark") {
+    // A sheet still downloading can report its size before its pixels: a copy made now would stay blank all game.
+    if (!img.complete || !img.naturalWidth) return img;
+    const key = img.src + "|" + tone + "|" + mode;
+    if (darkAtlases.has(key)) return darkAtlases.get(key);
+    let out = img;
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+      const g = canvas.getContext("2d");
+      g.drawImage(img, 0, 0);
+      const pix = g.getImageData(0, 0, canvas.width, canvas.height), d = pix.data, [tr, tg, tb] = hexRgb(tone);
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue;
+        const r = d[i], gr = d[i + 1], b = d[i + 2], lum = (.299 * r + .587 * gr + .114 * b) / 255;
+        if (mode === "edge") { d[i] = 236; d[i + 1] = 226; d[i + 2] = 206; continue; }   // pale rim for the outline
+        const blood = r > gr * 1.6 && r > b * 1.6 && r > 70, light = mode === "light";
+        const keep = blood ? .7 : light ? .65 : .35, dark = blood ? .72 : light ? .95 : .58;
+        d[i] = ((r * keep + lum * tr * (1 - keep)) * dark);
+        d[i + 1] = ((gr * keep + lum * tg * (1 - keep)) * dark);
+        d[i + 2] = ((b * keep + lum * tb * (1 - keep)) * dark);
+      }
+      g.putImageData(pix, 0, 0);
+      canvas.dataset.atlas = img.src;
+      out = canvas;
+    } catch { /* A tainted or missing atlas keeps its own colours. */ }
+    darkAtlases.set(key, out);
+    return out;
+  }
+
+  function afterlifeSprite(c, id, x, y, height, index, moving, clock, lying = 0, seed = 0, grab = false, tone = "", hero = false) {
+    if (!charactersReady()) return false;
+    const entry = charEntries.get(id), t = entry?.tiers.game;
+    if (!t) return false;
+    // Standing still, the dead keep reaching: arms come up every few seconds. A bite or grab raises them at once, walking too.
+    // The reach and walk sheets are asked for on the first frame (the death games use the game tier, not preloaded), so the
+    // first grab already has its arms instead of waiting for the download.
+    if (entry.reach?.game) charImage(entry.reach.game.file);
+    const lift = !lying && (grab || !moving && (clock * .22 + seed) % 1 < .3);   // arms come up now and then, and stay up a while
+    const reach = lift ? entry.reach?.game : null, reachImg = reach && charImage(reach.file);
+    const reaching = Boolean(reachImg && reachImg.complete && reachImg.naturalWidth === reach.cell[0] * 8 && reachImg.naturalHeight === reach.cell[1]);
+    const walk = moving && !lying && !reaching ? entry.walk?.game : null, walkImg = walk && charImage(walk.file);
+    const baked = Boolean(walkImg && walkImg.complete && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
+    const src = baked ? walk : reaching ? reach : t;
+    let img = baked ? walkImg : reaching ? reachImg : charImage(t.file);
+    if (!img.complete || img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (baked ? walk.frames : 1)) return false;
+    const z = height / 82, frame = baked ? Math.floor(clock * 7) % walk.frames : 0;
+    const [cw,ch] = src.cell, [ax,ay] = src.anchor;
+    const plain = img;
+    if (tone) img = darkAtlas(plain, tone, hero ? "light" : "dark");
+    // Your own corpse gets a thin pale rim so it never sinks into the dark floor.
+    const edge = hero && tone ? darkAtlas(plain, tone, "edge") : null;
+    // Straight on, the reach pose hides the arms: turn to a diagonal, as the main game does.
+    if (reaching && (index === 4 || index === 0)) index += seed % .5 < .25 ? -1 : 1, index = (index + 8) % 8;
+    c.imageSmoothingEnabled = false;
+    if (!lying) {
+      // The body bends instead of breaking: thin rows follow one smooth offset curve from the feet (planted)
+      // to the head, so the rocking torso, swaying arms and lolling head never open a seam between parts.
+      const left = x - ax * z, top = y - ay * z + (moving && !baked ? -Math.abs(Math.sin(clock * 9)) * 2 : 0);
+      const drag = moving && !baked ? Math.sin(clock * 9) * 2.4 * z : 0;          // crawler / no walk cycle: arms and legs pull apart
+      // Small, slow motions: alive enough to read as undead, calm enough that the sprite stays stable.
+      const sway = moving ? 0 : Math.sin(clock * .7 + seed * 7) * 1.1 * z;          // the whole body rocks from the ankles
+      const arms = Math.sin(clock * 1.6 + seed * 9) * .9 * z;                        // shoulders and arms swing
+      const head = Math.sin(clock * 1.1 + seed * 6) * 1.4 * z;                       // slow loll
+      const nod = Math.abs(Math.sin(clock * .8 + seed * 4)) * .8 * z;
+      const shuffle = moving ? 0 : Math.sin(clock * 1 + seed * 3) * .5 * z;
+      const smooth = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+      const bend = t => sway * (1 - t) + arms * smooth(.62, .4, t) * smooth(.12, .3, t) + head * smooth(.3, .08, t)
+        + shuffle * smooth(.6, .85, t) * smooth(1, .9, t) + drag * (.5 - t) * 2;
+      const step = 3, dw = Math.round(cw * z), rows = [];
+      for (let sy = 0; sy < ch; sy += step) {
+        const sh = Math.min(step, ch - sy), t = (sy + sh / 2) / ch;
+        rows.push([sy, sh, Math.round(left + bend(t)), Math.round(top + sy * z + nod * smooth(.32, .1, t))]);
+      }
+      const pass = (sheet, ox, oy) => {
+        for (const [sy, sh, dx, dy] of rows)
+          c.drawImage(sheet, index * cw, frame * ch + sy, cw, sh, dx + ox, dy + oy, dw, Math.ceil(sh * z) + 1);
+      };
+      if (edge && edge !== plain) {                    // whole outline first, so no rim row paints over the body
+        c.globalAlpha = .55;
+        for (const [ox, oy] of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) pass(edge, ox, oy);
+        c.globalAlpha = 1;
+      }
+      pass(img, 0, 0);
+      return true;
+    }
+    c.save();
+    c.translate(Math.round(x), Math.round(y));
+    c.rotate(-Math.PI / 2 * lying);
+    c.drawImage(img, index * cw, 0, cw, ch, -Math.round(ax * z), -Math.round(ay * z), Math.round(cw * z), Math.round(ch * z));
+    c.restore();
+    return true;
+  }
+  function afterlifeDirection(key, vx, vy) {
+    if (Math.hypot(vx, vy) > .12) {
+      const sx = vx - vy, sy = (vx + vy) / 2, angle = Math.atan2(sx, -sy) / (Math.PI / 4);
+      const now = afterlifeFacing.get(key);
+      // Turn only when the heading is well past the edge of the current direction, so it never flickers between two.
+      const off = now === undefined ? 9 : Math.abs(((angle - now) % 8 + 12) % 8 - 4);
+      if (off > .75) afterlifeFacing.set(key, ((Math.round(angle) % 8) + 8) % 8);
+    }
+    return afterlifeFacing.get(key) ?? 4;
+  }
+  // Walking or standing, with a gap between the two speeds so the walk cycle does not flicker on and off.
+  const afterlifeWalking = new Map();
+  function afterlifeStride(key, speed) {
+    const was = afterlifeWalking.get(key) ?? false, now = was ? speed > .08 : speed > .25;
+    afterlifeWalking.set(key, now);
+    return now;
+  }
+  // Tiny pixel props for the body parts left on the floor.
+  const afterlifeParts = {
+    finger:["..11..",".1221.","..22..","..22..","..33.."], ear:[".111..","1221..","12.21.",".1221.","..11.."],
+    jaw:["1....1","12..21","122221",".3333."], eye:[".11.",".1221","12321",".122.",".11."], tooth:["111","1.1","1.1"],
+    hand:["1.1.1.","1.1.1.","11111.","122211",".1221."], nail:["11","13"]
+  };
+
+  // What the page lays over the canvas, in canvas CSS pixels: the bottom of the objective panel, and the top of
+  // whatever touch control (stick, Bite, Grab, Groan) sits in the centre column where your body is drawn.
+  function afterlifeCover(width) {
+    const cover = {panel: 0, controls: Infinity};
+    try {
+      const box = mainCtx.canvas.getBoundingClientRect(), mid = box.left + width / 2;
+      const panel = document.getElementById("afterlife-tools")?.getBoundingClientRect();
+      if (panel?.height) cover.panel = Math.max(0, panel.bottom - box.top);
+      for (const id of ["move-stick", "touch-attack", "touch-use", "touch-shove"]) {
+        const el = document.getElementById(id), r = el && !el.hidden && el.offsetParent ? el.getBoundingClientRect() : null;
+        if (r?.height && r.left < mid + 46 && r.right > mid - 46) cover.controls = Math.min(cover.controls, r.top - box.top);
+      }
+    } catch {}
+    return cover;
+  }
+
   function renderAfterlife(session) {
     if (!size.width) resize();
+    if (afterlifeSession !== session) { afterlifeFacing.clear(); afterlifeWalking.clear(); afterlifeSession = session; }
     const {width,height,dpr} = size, {player,world,target,decoy,id} = session;
     const c = mainCtx, art = afterlifeArt[id];
     const [ground,fringe,grain,rim] = art.ground;
@@ -2321,10 +3070,21 @@ const View = (() => {
     c.fillStyle = "#080808";
     c.fillRect(0,0,width,height);
     const radius = Afterlife.range(session);
-    const scale = Math.min(1.1,width/440);
+    const compact = width < 560, cover = afterlifeCover(width), panelBottom = cover.panel;
+    // Free band for your body: under the panel (and the phone decay bar), above the bottom bar or the touch controls.
+    const freeTop = panelBottom + (compact ? 44 : 8);
+    const floor = Math.min(height - (compact ? 16 : 58), cover.controls - 10);
+    // Short or crowded screens zoom out until the whole body fits that band, instead of hiding it.
+    const base = (compact ? 48 : 66)*1.22/1.1, fit = (floor - freeTop - 16)/base;
+    const scale = Math.max(.42, Math.min(1.3, width/380, height/300, fit));
+    const unitHeight = Math.round((compact ? 48 : 66)*scale/1.1), heroHeight = Math.round(unitHeight*1.22);   // desktop/landscape: clear of the decay bar at the bottom
+    const feetY = Math.round(Math.min(floor, Math.max(height*.55, freeTop + heroHeight + 14)));
+    const shaking = session.clock < session.shakeUntil ? session.shake*(session.shakeUntil-session.clock)/.25 : 0;
+    const jx = shaking ? Math.round(Math.sin(session.clock*91)*Math.min(6,shaking)) : 0;
+    const jy = shaking ? Math.round(Math.cos(session.clock*77)*Math.min(4,shaking*.7)) : 0;
     const project = (x,y) => {
       const [px,py] = p(x-player.x,y-player.y);
-      return [Math.round(width*.5+px*scale),Math.round(height*.51+py*scale)];
+      return [Math.round(width*.5+px*scale)+jx,Math.round(feetY+py*scale)+jy];
     };
     const props = [];
     const reach = Math.ceil(radius);
@@ -2371,18 +3131,53 @@ const View = (() => {
       afterlifePixels(c,detail,x-detail[0].length,y-detail.length*2,["#101010",ground,grain,rim],2);
     }
     const visible = a => a && Math.hypot(a.x-player.x,a.y-player.y) < radius && World.sees(world,player.x,player.y,a.x,a.y);
-    const figure = (a,color,lean = 0,role = "zombie",moving = false) => {
+    const figure = (a,color,lean = 0,role = "zombie",moving = false,squash = 1) => {
       const [x,y] = project(a.x,a.y);
       const step = moving ? Math.floor(session.clock*7)%3 : 1;
       const unit = width < 560 ? 2 : 3;
       const sprite = afterlifePortrait(role,["#101010",grain,color,rim,"#f4ede1"],step);
+      const tall = Math.max(unit*3,Math.round(sprite.height*unit*squash));
       c.fillStyle = "#050505";
       c.fillRect(x-8,y-2,16,4);
       c.fillRect(x-5,y+2,11,2);
       c.imageSmoothingEnabled = false;
-      c.drawImage(sprite,x-Math.floor(sprite.width*unit/2)+lean,y-sprite.height*unit,sprite.width*unit,sprite.height*unit);
+      c.drawImage(sprite,x-Math.floor(sprite.width*unit/2)+lean,y-tall,sprite.width*unit,tall);
     };
-    for (const z of world.enemies) if (z.hp > 0 && visible(z)) figure(z,"#595959",1);
+    // Pulsing floor ring under whatever can be bitten or grabbed right now.
+    const ready = Afterlife.ready(session);
+    if (ready) {
+      const goal = session.locked ? session.latch : target;
+      const [rx,ry] = project(goal.x,goal.y), grow = 1+Math.sin(session.clock*9)*.12;
+      c.strokeStyle = ready === "bite" ? "#c23a32" : "#f1f1f1";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(rx-halfW*.62*scale*grow,ry); c.lineTo(rx,ry-halfH*.62*scale*grow);
+      c.lineTo(rx+halfW*.62*scale*grow,ry); c.lineTo(rx,ry+halfH*.62*scale*grow); c.closePath(); c.stroke();
+    }
+    const bodyHeight = unitHeight, near = a => Math.hypot(a.x-player.x,a.y-player.y) < radius;
+    for (const drip of session.trail ?? []) {
+      if (!near(drip)) continue;
+      const [tx,ty] = project(drip.x,drip.y), age = session.clock-drip.at;
+      c.fillStyle = age < 4 ? "#7d1712" : "#4a0f0c";
+      c.fillRect(tx-2+(Math.round(drip.x*7)%3),ty-1,3,2);
+    }
+    for (const drop of session.drops ?? []) {
+      if (!near(drop)) continue;
+      const [dx,dy] = project(drop.x,drop.y);
+      c.fillStyle = "#4a0f0c";
+      c.fillRect(dx-5,dy-1,10,3);
+      afterlifePixels(c,afterlifeParts[drop.part] ?? afterlifeParts.nail,dx-4,dy-8,["#2c0c0a","#b58a76","#d9d2c2"],2);
+    }
+    const real = (a,who,moving,lying = 0,key = a) => {
+      const [sx,sy] = project(a.x,a.y), facing = afterlifeDirection(key,a.vx ?? 0,a.vy ?? 0);
+      const seed = typeof key === "string" ? key.length*.137 : ((a.x*12.9898+a.y*78.233)%1+1)%1;
+      const grab = key === "player" && session.gesture?.until > session.clock && session.gesture.kind !== "groan";
+      const hero = key === "player";
+      return afterlifeSprite(c,who,sx,sy,hero ? Math.round(bodyHeight*1.22) : bodyHeight,facing,moving,session.clock,lying,seed,grab,rim,hero);
+    };
+    for (const z of world.enemies) if (z.hp > 0 && visible(z)) {
+      if (!real(z,characterFor(z,false),Boolean(z.moving))) figure(z,"#595959",1);
+    }
     if (visible(decoy)) {
       const [x,y] = project(decoy.x,decoy.y);
       if (id === "brains" && session.fakeLabel.startsWith("A mannequin.")) figure(decoy,"#666666",0,"mannequin");
@@ -2405,17 +3200,58 @@ const View = (() => {
         c.fillStyle = "#ababab";
         c.fillRect(x-6,y-5,10,4); c.fillRect(x+3,y-7,4,4); c.fillRect(x-10,y-3,5,1);
       } else {
-        figure(target,id === "horde" ? "#999999" : "#cdcdcd",0,id === "horde" ? "zombie" : "human",true);
+        const fed = session.result === "success" && (id === "brains" || id === "rot");
+        if (fed) {
+          // The meal goes down and stays down: a pool spreads under it while the card shows.
+          const [vx,vy] = project(target.x,target.y), pool = Math.min(1,(session.clock-session.endedAt)/1.8);
+          c.fillStyle = "#4f0d0a";
+          c.beginPath();
+          c.ellipse(vx+6,vy,6+pool*22,3+pool*10,0,0,Math.PI*2);
+          c.fill();
+        }
+        const fall = fed ? Math.min(1,(session.clock-session.endedAt)*2.5) : 0;
+        const victim = id === "horde" ? "walker" : id === "crow" ? "limping" : id === "trapped" ? "construction" :
+          session.variation < .5 ? "survivor_female" : "survivor_male";
+        const step = {vx:Math.sin(session.clock*1.6),vy:-Math.sin(session.clock*1.6)};
+        if (!real({...target,...step},victim,!fed,fall,"target"))
+          figure(target,id === "horde" ? "#999999" : "#cdcdcd",0,id === "horde" ? "zombie" : "human",true);
         if (id === "horde") {
-          for (const [dx,dy] of [[.45,0],[-.35,.55]]) {
-            const shadow = {x:target.x+dx,y:target.y+dy};
-            if (visible(shadow)) figure(shadow,"#727272",-1);
+          for (const [dx,dy,who] of [[.45,0,"obese_male"],[-.35,.55,"elderly_female"],[.6,.7,"police"],[-.6,-.2,"missing_right_forearm"]]) {
+            const shadow = {x:target.x+dx,y:target.y+dy,vx:.3,vy:.3};
+            if (visible(shadow) && !real(shadow,who,true,0,who)) figure(shadow,"#727272",-1);
           }
         }
       }
     }
     const [x,y] = project(player.x,player.y);
-    figure(player,"#ddd",0,"zombie",Math.hypot(session.vx,session.vy) > .15);
+    const fallen = session.result === "failure" ? Math.max(.25,1-(session.clock-session.endedAt)*.6) : 1;
+    const walking = afterlifeStride("player",fallen === 1 ? Math.hypot(session.vx,session.vy) : 0);
+    {
+      const pulse = 1+Math.sin(session.clock*3)*.08;
+      c.strokeStyle = "#b3322a";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.ellipse(x,y,halfW*.55*scale*pulse,halfH*.55*scale*pulse,0,0,Math.PI*2);
+      c.stroke();
+    }
+    if (!real({...player,vx:session.vx,vy:session.vy},session.body ?? "walker",walking,1-fallen,"player"))
+      figure(player,"#ddd",0,"zombie",walking,fallen);
+    // Flies: four specks orbiting the head, more of them as the body runs out of time.
+    const flies = 2+Math.round(2*(1-Afterlife.remaining(session)/Afterlife.games[id].limit));
+    c.fillStyle = "#151515";
+    for (let i=0;i<flies;i++) {
+      const a = session.clock*(5+i)+i*1.7;
+      c.fillRect(Math.round(x+Math.cos(a)*(10+i*3)),Math.round(y-bodyHeight*.85+Math.sin(a*1.3)*6),2,2);
+    }
+    for (const b of session.bursts) {
+      const t = session.clock-b.at;
+      if (t < 0 || t > 1.6) continue;
+      const [bx,by] = project(b.x+b.vx*t*.55,b.y+b.vy*t*.55);
+      const rise = Math.round((b.lift*t-1.6*t*t)*28);
+      c.fillStyle = b.kind === "blood" ? t < .5 ? "#a3241f" : "#5e1713" : b.kind === "glass" ? "#e6e6d8" : rim;
+      const size = b.kind === "blood" ? 3 : 2;
+      c.fillRect(bx,by-14-Math.max(-10,rise),size,size);
+    }
     if (id === "crow" && !session.crowGone) {
       const flutter = Math.sin(session.clock*13)*5;
       const up = Math.sin(session.clock*13) > 0;
@@ -2440,27 +3276,97 @@ const View = (() => {
       c.fillStyle = "#ededed";
       c.fillRect(lx-3,ly-10,6,3);
     }
-    if (session.pathHint && !session.result && !Afterlife.ready(session)) {
-      const [sx,sy] = project(session.pathHint.x,session.pathHint.y);
-      const length = Math.hypot(sx-x,sy-y);
-      if (length > 2) {
-        const angle = Math.atan2(sy-y,sx-x);
-        c.save();
-        c.translate(x+Math.cos(angle)*43,y+Math.sin(angle)*43);
-        c.rotate(angle);
-        c.strokeStyle = "#0a0a0a";
-        c.lineWidth = 6;
-        c.beginPath();
-        c.moveTo(-5,-6); c.lineTo(3,0); c.lineTo(-5,6); c.stroke();
-        c.strokeStyle = session.clock-session.pulseAt < .55 ? "#fff" : "#b5b5b5";
-        c.lineWidth = 2.5;
-        c.stroke();
-        c.restore();
+    // Scent trail: like a line of pellets, dots scattered across the way ahead that drift towards the prey and fade with
+    // distance. Warmer (redder, denser) as the prey gets closer. No arrow: the dots are the direction.
+    if (session.guidePath?.length && !session.result && !session.blind && !Afterlife.ready(session)) {
+      const pts = [{x:player.x,y:player.y}, ...session.guidePath], warmth = Afterlife.heat(session), gap = .42;
+      const flow = (session.clock*.9)%gap, reach = radius*.95, dot = Math.max(3,Math.round(4*scale));
+      let walked = 0, n = 0;
+      for (let i = 1; i < pts.length && walked < reach; i++) {
+        const a = pts[i-1], b = pts[i], len = Math.hypot(b.x-a.x,b.y-a.y);
+        if (len < 1e-3) continue;
+        const ux = (b.x-a.x)/len, uy = (b.y-a.y)/len;
+        for (let m = Math.max(0,Math.ceil((walked-flow)/gap)); ; m++) {   // dot m sits at m*gap+flow along the path
+          const along = m*gap+flow, d = along-walked;
+          if (d >= len || along >= reach) break;
+          if (along < .45) continue;
+          n++;
+          const fade = 1-along/reach, seed = Math.imul(m+1,2654435761)>>>0;
+          for (const k of [0,1,2]) {                                       // three dots per step, spread across the way
+            const h = ((seed>>(k*8))&255)/255, side = (k-1)*.16+(h-.5)*.18;
+            const [fx,fy] = project(a.x+ux*d-uy*side, a.y+uy*d+ux*side);
+            c.globalAlpha = Math.max(.25,fade)*(.7+.3*warmth);
+            c.fillStyle = "#0a0a0a"; c.fillRect(Math.round(fx-dot/2)-1,Math.round(fy-dot/2)-1,dot+2,dot+2);
+            c.fillStyle = warmth > .7 ? "#ff7a66" : warmth > .4 ? "#f2c48e" : "#f4efe0";
+            c.fillRect(Math.round(fx-dot/2),Math.round(fy-dot/2),dot,dot);
+          }
+        }
+        walked += len;
       }
+      c.globalAlpha = 1;
     }
+    afterlifeOverlay(session,width,height,{panelBottom,bodyTop:feetY-heroHeight-12,bodyBottom:feetY+14,compact});
+  }
+
+  // Cheap canvas HUD for the death games: decay bar, opening title card and closing result card.
+  function afterlifeOverlay(session, width, height, layout) {
+    const c = mainCtx, game = Afterlife.games[session.id], left = Afterlife.remaining(session);
+    // Phones: the stick and the Bite/Grab/Groan buttons cover the bottom, so the bar and cards sit under the objective panel.
+    const {compact,panelBottom,bodyTop,bodyBottom} = layout;
+    const below = panelBottom ? panelBottom + 22 : height*.2;
+    const barW = Math.min(260,width-48), bx = Math.round((width-barW)/2), by = Math.round(compact ? below : height-28);
+    const share = Math.max(0,Math.min(1,left/game.limit)), urgent = !session.result && left <= 10;
+    if (urgent) {
+      const edge = Math.round(10+(10-left)*2);
+      c.fillStyle = Math.floor(session.clock*2)%2 ? "#5a0d0a66" : "#5a0d0a40";
+      c.fillRect(0,0,width,edge); c.fillRect(0,height-edge,width,edge);
+      c.fillRect(0,edge,edge,height-edge*2); c.fillRect(width-edge,edge,edge,height-edge*2);
+    }
+    c.fillStyle = "#000000b0";
+    c.fillRect(bx-4,by-15,barW+8,26);
+    c.fillStyle = "#262626";
+    c.fillRect(bx,by,barW,6);
+    c.fillStyle = urgent ? (Math.floor(session.clock*4)%2 ? "#d0372e" : "#7c1a15") : session.id === "rot" ? "#8e9a64" : "#bdbdbd";
+    c.fillRect(bx,by,Math.round(barW*share),6);
+    c.font = "700 10px monospace";
+    c.textAlign = "left";
+    c.fillStyle = urgent ? "#ff8a7a" : "#9c9c9c";
+    c.fillText(session.id === "rot" ? "BODY" : "DECAY",bx,by-4);
+    c.textAlign = "right";
+    c.fillText(Math.ceil(left) + "s",bx+barW,by-4);
+    const card = (title, line, alpha, tone) => {
+      if (alpha <= 0) return;
+      c.globalAlpha = Math.min(1,alpha);
+      // The card goes in the larger gap above or below your body, never across it.
+      const top = compact ? by + 12 : panelBottom + 8, bottom = compact ? height - 8 : by - 18;
+      const above = bodyTop - top, under = bottom - bodyBottom;
+      const cy = Math.round(under >= 62 || under >= above ? bodyBottom + 30 + Math.max(0, (under - 62) * .3) : bodyTop - 32);
+      c.fillStyle = "#050505e0";
+      c.fillRect(0,cy-30,width,line ? 58 : 44);
+      c.fillStyle = tone;
+      c.fillRect(0,cy-30,width,2);
+      c.textAlign = "center";
+      c.font = "800 " + (width < 560 ? 18 : 24) + "px monospace";
+      c.fillStyle = "#f2f2f2";
+      c.fillText(title,width/2,cy);
+      if (line) {
+        c.font = "600 11px monospace";
+        c.fillStyle = "#a9a9a9";
+        c.fillText(line,width/2,cy+18);
+      }
+      c.globalAlpha = 1;
+    };
+    if (session.result) {
+      const won = session.result === "success";
+      card(won ? "YOU ROSE AGAIN" : "YOU ROT IN PLACE", Afterlife.summary(session), (session.clock-session.endedAt-.6)*2,
+        won ? "#c23a32" : "#555");
+    } else if (session.clock < 2.6) card(game.title.toUpperCase(),"Infected · " + game.limit + " seconds of movement left",(2.6-session.clock)*1.5,"#c23a32");
+    c.textAlign = "left";
   }
 
   function render(state, clock, dt) {
+    if ((state.look === "dark") !== darkLook) { darkLook = state.look === "dark"; size.width = 0; }   // density depends on the look
+    if (Math.min(darkLook ? 3 : 1.7, window.devicePixelRatio || 1) !== size.dpr) size.width = 0;      // or the window changed screen
     if (!size.width) resize();
     if (!size.width || !size.height) return;
     updateCamera(state,dt);
@@ -2473,10 +3379,12 @@ const View = (() => {
     const night = Sim.isNight(state);
     wetGround.length = 0;
     nearbyFires.length = 0;
+    lookFrame++; lookBudget = 4;                                    // zombie looks: at most a few new recoloured sheets a frame
     ctx = mainCtx;
     darkLook = state.look === "dark";
-    // Retain individual sprite pixels on phones and ordinary desktop viewports.
-    const pixCss = darkLook ? Math.max(1, Math.floor(width / 840)) : 1;
+    // Retain individual sprite pixels on phones and ordinary desktop viewports: one world pixel is a whole number of
+    // screen pixels (about 1 CSS pixel, or more on wide screens), so the final blow-up is sharp and even.
+    const pixCss = darkLook ? Math.max(1, Math.round(dpr * Math.max(1, Math.floor(width / 840)))) / dpr : 1;
     if (darkLook) {
       const lw = Math.ceil(width / pixCss), lh = Math.ceil(height / pixCss);
       if (!lowCanvas) { lowCanvas = document.createElement("canvas"); lowCtx = lowCanvas.getContext("2d"); }
@@ -2490,7 +3398,7 @@ const View = (() => {
     if (darkLook) ctx.setTransform(1 / pixCss,0,0,1 / pixCss,0,0);
     for (const effect of state.effects) if (effect.impact && !feltImpacts.has(effect)) { feltImpacts.add(effect); trauma = Math.min(1, trauma + effect.impact); }
     trauma = Math.max(0, trauma - (dt || 0) * shakeDecay); shakeClock += (dt || 0) * 30;
-    const shake = motion ? trauma * trauma : 0;
+    const shake = motion ? trauma * trauma * (state.shakeScale ?? 1) : 0;   // Options > Screen shake: full, half or off
     ctx.translate(camera.x + 12 * shake * Math.sin(shakeClock * 1.7), camera.y + 8 * shake * Math.sin(shakeClock * 2.3));ctx.scale(zoom,zoom);
     const optics = Sim.sight(state);
     labelledWorld = world;
@@ -2615,9 +3523,19 @@ const View = (() => {
     const npc=world.npc;
     if(!npc.ridingVehicle&&onScreen(npc.x,npc.y)&&(menu&&!cave||visible(state,npc.x,npc.y,optics)))stack.push({kind:"npc",obj:npc,depth:npc.x+npc.y});
     if(!player.vehicle)stack.push({kind:"player",obj:player,depth:player.x+player.y});
+    if (!menu) for (const b of world.splats ?? []) {        // blood where blows landed: a few rects each, under everything
+      if (!onScreen(b.x, b.y) || !shown(b.x, b.y)) continue;
+      const [bx, by] = p(b.x, b.y), k = b.size * 1.7, q = b.seed;
+      dot(bx - 5 * k, by - 1 * k, Math.ceil(10 * k), Math.ceil(3 * k), BLOOD[0]);
+      dot(bx - 3 * k + (q % 3), by - 2 * k, Math.ceil(5 * k), Math.ceil(2 * k), BLOOD[1]);
+      dot(bx - 1 * k + (q % 2), by - 1.5 * k, Math.ceil(2 * k), Math.ceil(1 * k), BLOOD[2]);
+      dot(bx + 4 * k + (q % 5), by + (q % 3 - 1) * k, Math.ceil(2 * k), Math.ceil(2 * k), BLOOD[1]);
+      if (b.size > 1) dot(bx - 8 * k + (q % 4), by + 1 * k, Math.ceil(3 * k), Math.ceil(1 * k), BLOOD[1]);
+    }
     stack.sort((a,b)=>a.depth-b.depth);
     const reachable = state.mode === "play" ? Sim.attackTarget(state) : null;
     const combatFocus = reachable || state.target;
+    const lateMarkers = [];                                 // combat labels go on top of everything, roofs included
     for(const entry of stack) {
       if(entry.kind==="wall")wall(entry.obj,player,menu);
       else if(entry.kind==="prop") {
@@ -2640,10 +3558,32 @@ const View = (() => {
           const firearm = Sim.weaponData(state).firearm;
           const label = entity !== reachable ? "Closing in" : Sim.weaponProblem(state) ||
             (player.cooldown > 0 ? "Recovering" : firearm ? Math.round(Sim.aimChance(state, entity) * 100) + "% hit chance" : "In range");
-          marker(entity.x, entity.y, entity.kind === "brute" ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : label);
+          lateMarkers.push([entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" :
+            (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label]);
+        }
+        // Status over the survivor goes above the head (it used to sit at chest height and hide the sprite, worst when seated).
+        if (entry.kind === "player" && state.sleepRun && player.sleeping) lateMarkers.push([player.x, player.y, playerLabelZ, "Sleeping · move to wake", "#b8c7e0", .85]);
+        if (entry.kind === "player" && state.waitRun) lateMarkers.push([player.x, player.y, playerLabelZ, "Waiting · move to stop", "#b8c7e0", .85]);
+        if (entry.kind === "player" && state.grab && player.grabbed > 0) {   // the grab: how long before it bites
+          lateMarkers.push([player.x, player.y, 88, "Break free! " + Math.max(0, Data.grab.biteAt - state.grab.t).toFixed(1) + " s", "#e3a289"]);
         }
       }
     }
+    if (deferredPose) {                                    // the survivor sitting, lying or in a bag: over the seat, bed or bag
+      const {a, state: st, clock: ck} = deferredPose; deferredPose = null;
+      const [px, py] = p(a.x, a.y);
+      microActor(a, true, st, true, px, py, 1, ck);
+    }
+    else if (!menu && darkLook && occluded(world, player)) {   // x-ray: a wall or tall furniture in front, so draw a faint copy on top
+      const grabber = player.grabbed > 0 ? world.enemies.find(z => z.hp > 0 && z.id === state.grab?.id) : null;   // the one holding on (it reaches)
+      ctx.save();
+      ctx.globalAlpha = .42;
+      if (grabber) { const [gx, gy] = p(grabber.x, grabber.y); microActor(grabber, false, state, true, gx, gy, actorScale(grabber), clock); }
+      const [px, py] = p(player.x, player.y);
+      microActor(player, true, state, true, px, py, 1, clock);
+      ctx.restore();
+    }
+    for (const m of lateMarkers) marker(...(menu || player.vehicle ? m : clearOfSurvivor(m, player)));
     if(!menu) {
       const track = Sim.nearbyTrack(state);
       if (track) marker(track.x,track.y,4,"Tracks","#c4ad87");
@@ -2653,8 +3593,10 @@ const View = (() => {
         const hasNote = o => Boolean(Sim.unreadClueAt(state, o));
         const hasCache = o => Sim.isSupplyCache(state, o);
         const hasHarvest = o => o.kind === "garden" && Boolean(Sim.gardenYield(state, o));
-        const actions = Sim.nearby(state).filter(o => (o.action || Sim.isFurniture(o)) && (!player.vehicle || o.action === "travel") &&
-          !(o.action==="loot"&&o.searched&&!o.loot.length&&!Sim.canStore(o)&&!hasNote(o)&&!hasCache(o)));
+        // grabbed, resting or an infected in reach: no object labels over the survivor or over the combat label
+        const held = Boolean(state.grab && player.grabbed > 0) || player.resting || Boolean(reachable);
+        const actions = held ? [] : Sim.nearby(state).filter(o => (o.action || Sim.isFurniture(o)) && (!player.vehicle || o.action === "travel") &&
+          !(o.action==="loot"&&o.searched&&!o.loot.length&&!Sim.isStash(o)&&!hasNote(o)&&!hasCache(o)));
         const priority = o => {
           if (o.action === "travel") return 4;
           if ((o.action === "campfire" && Sim.fireBatch(state, o)?.remaining === 0) || hasHarvest(o)) return 3;
@@ -2679,9 +3621,17 @@ const View = (() => {
             }
             else if (hasHarvest(o)) label = "Harvest " + Data.crops[o.garden.crop].name.toLowerCase();
             else if (o.kind === "garden" && o.garden.crop && o.garden.moisture < Data.garden.minMoisture) label = "Garden · Needs water";
+            else if (o.action === "campaign-page" && !o.read) label += " · Story";
+            else if (["eva-diary", "vic-diary", "grotto-plate", "westfields-ledger", "ai-terminal"].includes(o.action) && !o.read) label += " · Story";
+            else if (o.id?.startsWith("find-") && !o.searched) label += " · Find";
             else if (hasCache(o)) label += " · Cache";
             else if (hasNote(o)) label += " · Note";
-            objectLabels.push({...marker(o.x,o.y,["locker","fridge","exit"].includes(o.kind)?47:34,label), object:o});
+            if (Sim.isSeat(o)) label += " · Sit";
+            const lz = ["locker","fridge","exit"].includes(o.kind)||o.action==="field-note"?47:34, [lx, ly] = p(o.x,o.y,lz), [px, py] = p(player.x,player.y,22);
+            // a label over the survivor (or an infected) fades so the sprite under it stays readable
+            const covers = (x, y) => Math.abs(x - lx) < label.length * 4 + 14 && Math.abs(y - ly) < 30;
+            const over = covers(px, py) || world.enemies.some(z => z.hp > 0 && Math.abs(z.x - o.x) < 2 && Math.abs(z.y - o.y) < 2 && covers(...p(z.x, z.y, 22)));
+            objectLabels.push({...marker(o.x,o.y,lz,label,"#ebc278",over ? .45 : 1), object:o});
           }
           else {
             const [x,y]=p(o.x,o.y,30);
@@ -2701,7 +3651,28 @@ const View = (() => {
           ctx.stroke();ctx.restore();
         }
       }
+      for(const fire of state.fires ?? []){
+        if(fire.until<=state.elapsed)continue;
+        const left=Math.min(1,(fire.until-state.elapsed)/2);
+        for(let k=0;k<7;k++){
+          const a=k/7*Math.PI*2+state.elapsed*.7,r=(k%3)*.55,[fx,fy]=p(fire.x+Math.cos(a)*r,fire.y+Math.sin(a)*r,4);
+          const flick=Math.sin(state.elapsed*13+k*2.1)*.5+.5;
+          ctx.globalAlpha=.55*left+.25*flick;ctx.fillStyle=flick>.5?"#f2a23a":"#d6561f";
+          ctx.beginPath();ctx.ellipse(fx,fy,7+flick*4,4+flick*3,0,0,Math.PI*2);ctx.fill();
+        }
+        ctx.globalAlpha=1;
+      }
+      for (const cloud of state.gasClouds ?? []) {        // bloater gas: three soft green blobs, fading as it clears
+        const left = Math.max(0, Math.min(1, (cloud.until - state.elapsed) / 2));
+        ctx.fillStyle = "#9fb85a";
+        for (let k = 0; k < 3; k++) {
+          const a = state.elapsed * .6 + k * 2.1, [gx, gy] = p(cloud.x + Math.cos(a) * .35, cloud.y + Math.sin(a) * .35, 8 + k * 4);
+          ctx.globalAlpha = .16 * left; ctx.beginPath(); ctx.ellipse(gx, gy, 30 - k * 4, 15 - k * 2, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
       for(const effect of state.effects){
+        if (effect.burst) { drawBurst(effect); if (!effect.text) continue; }
         const [x,y]=p(effect.x,effect.y,25+(1-effect.life)*23);
         ctx.globalAlpha=Math.min(1,effect.life*2);ctx.fillStyle=effect.color;ctx.font="800 15px monospace";ctx.textAlign="center";ctx.fillText(effect.text,x,y);ctx.globalAlpha=1;
       }
@@ -2719,7 +3690,7 @@ const View = (() => {
       ctx = mainCtx;
       ctx.setTransform(1,0,0,1,0,0);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(lowCanvas,0,0,lw * pixCss * dpr,lh * pixCss * dpr);
+      ctx.drawImage(lowCanvas,0,0,lw * Math.round(pixCss * dpr),lh * Math.round(pixCss * dpr));
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);
     if (!effects) drawDestination(state,width,height,zoom);

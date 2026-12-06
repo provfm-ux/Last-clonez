@@ -1,0 +1,68 @@
+import json, os, sys, tempfile
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import numpy as np
+from PIL import Image
+from pixelforge import anim
+
+
+def check(c, m):
+    if not c:
+        print("FAIL", m); sys.exit(1)
+
+
+tmp = tempfile.mkdtemp()
+json.dump({"characters": [{"id": "protagonist", "tiers": {}, "recolor": {"mini": {}, "game": {}}}]}, open(f"{tmp}/index.json", "w"))
+anim.build(tmp)
+ch = json.load(open(f"{tmp}/index.json"))["characters"][0]
+for name, frames in (("strike", 4), ("run", 8), ("sneak", 8), ("hurt", 2)):
+    for tier in ("mini", "game"):
+        e = ch[name][tier]
+        img = Image.open(f"{tmp}/{e['file']}")
+        mask = Image.open(f"{tmp}/{ch['recolor'][tier][name + 'Mask']}")
+        check(e["frames"] == frames and img.size == (e["cell"][0] * 8, e["cell"][1] * frames), f"{name} {tier}: atlas size")
+        check(mask.size == img.size, f"{name} {tier}: mask has the atlas size")
+        check(len(e["hands"]) == frames and all(len(r) == 8 for r in e["hands"]), f"{name} {tier}: a weapon hand per frame and direction")
+        check(0 <= e["anchor"][0] < e["cell"][0] and 0 < e["anchor"][1] <= e["cell"][1], f"{name} {tier}: anchor inside the cell")
+
+s = ch["strike"]["mini"]
+S = anim.DIRS.index("S")
+check(s["hands"][1][S][1] < s["hands"][0][S][1] - 4, "strike: the raised hand is well above the guard hand")
+check(s["hands"][3][S][1] > s["hands"][1][S][1], "strike: the follow-through brings the hand down again")
+m = np.array(Image.open(f"{tmp}/{ch['recolor']['mini']['strikeMask']}"))
+cw, chh = s["cell"]
+raised = m[chh:2 * chh, S * cw:(S + 1) * cw]                 # frame 1, S column
+hx, hy = s["hands"][1][S]
+near = raised[max(0, int(hy) - 2):int(hy) + 8, max(0, int(hx) - 6):int(hx) + 3]
+check((near == 255).any() or (near == 85).any(), "strike: the raised sleeve and hand keep their recolour regions")
+r = ch["run"]["mini"]
+check(r["cell"][1] >= ch["strike"]["mini"]["cell"][1] * .5, "run: cell height sane")
+# Drawn walk (Pixel Lab frames in sources/ai): replaces the rig walk, one cell for all 8 views, feet on the anchor row.
+check(anim.ai_available("protagonist", "walk"), "walk: Pixel Lab frames present for N NE E SE S")
+for tier in ("mini", "game"):
+    e = ch["walk"][tier]
+    img = np.array(Image.open(f"{tmp}/{e['file']}"))
+    cw, chh = e["cell"]
+    check(e["frames"] == 8 and img.shape[:2] == (chh * 8, cw * 8), f"walk {tier}: 8 x 8 atlas")
+    check(len(e["hands"]) == 8 and all(len(r) == 8 for r in e["hands"]), f"walk {tier}: a hand per frame and view")
+    for f in range(8):
+        for d in range(8):
+            cell = img[f * chh:(f + 1) * chh, d * cw:(d + 1) * cw, 3]
+            rows = np.nonzero(cell.any(axis=1))[0]
+            check(len(rows) and abs(rows.max() - e["anchor"][1]) <= max(2, chh // 12), f"walk {tier} f{f} {anim.DIRS[d]}: feet near the anchor")
+    w, east = img[:chh, anim.DIRS.index("W") * cw:(anim.DIRS.index("W") + 1) * cw], img[:chh, anim.DIRS.index("E") * cw:(anim.DIRS.index("E") + 1) * cw]
+    a, b = (w[..., 3] > 0).sum(), (east[..., 3] > 0).sum()
+    check(abs(int(a) - int(b)) <= .08 * b, f"walk {tier}: west is the mirrored east ({a} vs {b} px)")
+# Drawn infected walks (zwalk): the real atlases use only the idle palette, so the zombie look tables cover every frame.
+real = os.path.join(os.path.dirname(__file__), "..", "..", "..", "game", "assets", "characters")
+idx = {c["id"]: c for c in json.load(open(os.path.join(real, "index.json")))["characters"]}
+for cid in ("walker", "runner"):
+    check(anim.ai_available(cid, "walk"), f"{cid}: Pixel Lab walk frames present")
+    for tier in ("mini", "game"):
+        w, t = idx[cid]["walk"][tier], idx[cid]["tiers"][tier]
+        wa = np.array(Image.open(os.path.join(real, w["file"])).convert("RGBA"))
+        ia = np.array(Image.open(os.path.join(real, t["file"])).convert("RGBA"))
+        walk_cols = {tuple(c) for c in wa[..., :3][wa[..., 3] > 0]}
+        idle_cols = {tuple(c) for c in ia[..., :3][ia[..., 3] > 0]}
+        check(walk_cols <= idle_cols, f"{cid} {tier}: walk colours all in the idle palette ({len(walk_cols - idle_cols)} extra)")
+        check(w["frames"] == 8 and w.get("outline") and wa.shape[:2] == (w["cell"][1] * 8, w["cell"][0] * 8), f"{cid} {tier}: 8-frame outlined atlas")
+print("Tudo OK")

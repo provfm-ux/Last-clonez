@@ -41,8 +41,12 @@ Jogo de sobrevivência isométrica para teclado, rato e toque. Escolhe uma apar�
 ## Skills, estados e sono (0.21)
 
 - **Skills até ao nível 10.** Há sete: Combat, Strength, Fitness, Sneaking, Building, First aid e Gardening. Fitness cresce a correr, Strength a lutar corpo a corpo e Sneaking a andar furtivamente. Vê o progresso em **Health → Skills**.
+- **Diário do sobrevivente.** Quando morres, o diário guarda metade do XP de cada skill. O próximo jogo novo começa com esse XP (marcado **Inherited** nas Skills). Morrer outra vez não acumula: vale sempre a metade da última corrida.
 - **Estados graduados.** Fome, sede, cansaço, dor, frio, carga e outros passam por vários níveis (ex.: Peckish, Hungry, Very hungry, Starving). Os quatro mais graves aparecem no ecrã.
-- **Dormir.** Numa cama, com cansaço de 35 ou mais, o botão passa a **Sleep**: o tempo avança até ao fim da noite (máx. 10 h). Dormir recupera fadiga e saúde, gasta menos fome e sede, e perigo ou dor acordam-te.
+- **Esperar.** Sentado numa cadeira ou sofá, ou deitado numa cama, escolhe **Wait 1 h**, **Wait 3 h** ou **Wait until dusk/dawn**: o tempo corre depressa como a dormir, sem precisar de cansaço. Perigo, dor, mexer, fome ou sede param a espera.
+- **Dormir.** Numa cama, com cansaço de 35 ou mais (ou 20 à noite), o botão passa a **Sleep**: vês o sobrevivente deitado e o tempo a correr depressa (uma noite de 8 h em cerca de 5 s). À noite dormes até de manhã (06:30), de dia até descansares (máx. 10 h); mexer ou tocar acorda-te. Dormir recupera fadiga e saúde, gasta menos fome e sede, e perigo ou dor acordam-te. Uma porta para a rua aberta ou sem tábuas pode deixar entrar um infetado durante a noite.
+- **Vírus e cura.** Uma mordida pode transmitir o vírus. O **Antiviral serum** (cache da clínica de Cold Vale, ou Craft: 2 bitterfold, 1 desinfetante, 1 analgésico) cura uma infeção abaixo de 75 %; mais tarde só a faz recuar 40 %.
+- **Guardar.** Além dos caixotes do abrigo, frigoríficos e bagageiras, podes guardar objetos em qualquer caixote, prateleira, cacifo ou armário já revistado (Inventory → Carried → Store in).
 
 ## Novidades da 0.22
 
@@ -81,7 +85,7 @@ Jogo de sobrevivência isométrica para teclado, rato e toque. Escolhe uma apar�
 ## Novidades da 0.26
 
 - **Chaves com dono.** Cada segunda casa de porta fechada está **trancada**. A chave dessa casa está escondida noutra casa da mesma zona (armário ou despensa) e vem **etiquetada com o nome da casa** ("Key tag: Spencer Row no. 6"). A chave só abre a casa certa, e a etiqueta aparece no inventário. A porta trancada diz-te o nome da casa a que falta a chave.
-- **Casas com nome.** Todas as casas têm nome ou número, com piscadelas aos filmes de zombies (Cemetery Road farmhouse, The Winchester cottage, Raccoon Rise, Spencer Row, Willard Close, Uneeda Row, Monroe Court, Greene Acres, Knowby Woods cabin, Busan Line cottages...).
+- **Casas com nome.** Todas as casas têm nome ou número, com piscadelas aos filmes de zombies (Cemetery Road farmhouse, The Pinchester cottage, Raccoon Rise, Spencer Row, Willard Close, Uneeda Row, Monroe Court, Greene Acres, Knowby Woods cabin, Busan Line cottages...).
 - **Portas abertas deixam os infetados entrar.** Infetados parados perto de uma porta aberta podem entrar na casa e, se estás lá dentro com a porta aberta, os que estão perto reparam em ti e vêm. Fecha a porta atrás de ti.
 
 ## Novidades da 0.25

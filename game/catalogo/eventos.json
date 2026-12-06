@@ -16,14 +16,16 @@
         "assets/audio/zombies/lcz_zombie_09.ogg",
         "assets/audio/zombies/lcz_zombie_19.ogg",
         "assets/audio/zombies/lcz_zombie_20.ogg",
-        "assets/audio/zombies/lcz_zombie_23.ogg"
+        "assets/audio/zombies/lcz_zombie_23.ogg",
+        "assets/audio/zombies/lcz_zombie_25.ogg"
       ],
       "files_mp3": [
         "assets/audio/zombies/lcz_zombie_01.mp3",
         "assets/audio/zombies/lcz_zombie_09.mp3",
         "assets/audio/zombies/lcz_zombie_19.mp3",
         "assets/audio/zombies/lcz_zombie_20.mp3",
-        "assets/audio/zombies/lcz_zombie_23.mp3"
+        "assets/audio/zombies/lcz_zombie_23.mp3",
+        "assets/audio/zombies/lcz_zombie_25.mp3"
       ],
       "status": "provisional"
     },
@@ -37,12 +39,14 @@
       "files_ogg": [
         "assets/audio/zombies/lcz_zombie_02.ogg",
         "assets/audio/zombies/lcz_zombie_10.ogg",
-        "assets/audio/zombies/lcz_zombie_12.ogg"
+        "assets/audio/zombies/lcz_zombie_12.ogg",
+        "assets/audio/zombies/lcz_zombie_26.ogg"
       ],
       "files_mp3": [
         "assets/audio/zombies/lcz_zombie_02.mp3",
         "assets/audio/zombies/lcz_zombie_10.mp3",
-        "assets/audio/zombies/lcz_zombie_12.mp3"
+        "assets/audio/zombies/lcz_zombie_12.mp3",
+        "assets/audio/zombies/lcz_zombie_26.mp3"
       ],
       "status": "provisional"
     },
@@ -58,13 +62,15 @@
         "assets/audio/zombies/lcz_zombie_08.ogg",
         "assets/audio/zombies/lcz_zombie_14.ogg",
         "assets/audio/zombies/lcz_zombie_15.ogg",
-        "assets/audio/zombies/lcz_zombie_21.ogg"
+        "assets/audio/zombies/lcz_zombie_21.ogg",
+        "assets/audio/zombies/lcz_zombie_27.ogg"
       ],
       "files_mp3": [
         "assets/audio/zombies/lcz_zombie_08.mp3",
         "assets/audio/zombies/lcz_zombie_14.mp3",
         "assets/audio/zombies/lcz_zombie_15.mp3",
-        "assets/audio/zombies/lcz_zombie_21.mp3"
+        "assets/audio/zombies/lcz_zombie_21.mp3",
+        "assets/audio/zombies/lcz_zombie_27.mp3"
       ],
       "status": "provisional"
     },
@@ -82,14 +88,16 @@
         "assets/audio/zombies/lcz_zombie_04.ogg",
         "assets/audio/zombies/lcz_zombie_06.ogg",
         "assets/audio/zombies/lcz_zombie_07.ogg",
-        "assets/audio/zombies/lcz_zombie_13.ogg"
+        "assets/audio/zombies/lcz_zombie_13.ogg",
+        "assets/audio/zombies/lcz_zombie_28.ogg"
       ],
       "files_mp3": [
         "assets/audio/zombies/lcz_zombie_03.mp3",
         "assets/audio/zombies/lcz_zombie_04.mp3",
         "assets/audio/zombies/lcz_zombie_06.mp3",
         "assets/audio/zombies/lcz_zombie_07.mp3",
-        "assets/audio/zombies/lcz_zombie_13.mp3"
+        "assets/audio/zombies/lcz_zombie_13.mp3",
+        "assets/audio/zombies/lcz_zombie_28.mp3"
       ],
       "status": "provisional"
     },
@@ -105,13 +113,15 @@
         "assets/audio/zombies/lcz_zombie_05.ogg",
         "assets/audio/zombies/lcz_zombie_11.ogg",
         "assets/audio/zombies/lcz_zombie_22.ogg",
-        "assets/audio/zombies/lcz_zombie_24.ogg"
+        "assets/audio/zombies/lcz_zombie_24.ogg",
+        "assets/audio/zombies/lcz_zombie_29.ogg"
       ],
       "files_mp3": [
         "assets/audio/zombies/lcz_zombie_05.mp3",
         "assets/audio/zombies/lcz_zombie_11.mp3",
         "assets/audio/zombies/lcz_zombie_22.mp3",
-        "assets/audio/zombies/lcz_zombie_24.mp3"
+        "assets/audio/zombies/lcz_zombie_24.mp3",
+        "assets/audio/zombies/lcz_zombie_29.mp3"
       ],
       "status": "provisional"
     },
@@ -125,12 +135,14 @@
       "files_ogg": [
         "assets/audio/zombies/lcz_zombie_16.ogg",
         "assets/audio/zombies/lcz_zombie_17.ogg",
-        "assets/audio/zombies/lcz_zombie_18.ogg"
+        "assets/audio/zombies/lcz_zombie_18.ogg",
+        "assets/audio/zombies/lcz_zombie_30.ogg"
       ],
       "files_mp3": [
         "assets/audio/zombies/lcz_zombie_16.mp3",
         "assets/audio/zombies/lcz_zombie_17.mp3",
-        "assets/audio/zombies/lcz_zombie_18.mp3"
+        "assets/audio/zombies/lcz_zombie_18.mp3",
+        "assets/audio/zombies/lcz_zombie_30.mp3"
       ],
       "status": "provisional"
     }

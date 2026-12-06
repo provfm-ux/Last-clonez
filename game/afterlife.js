@@ -2,27 +2,35 @@
 
 const Afterlife = (() => {
   const games = {
-    crow:{title:"The Crow", objective:"Move away from the crow, then follow the scraping sound.", opening:"Flapping. Apparently you are on the breakfast menu.", limit:58, reach:22, end:"The crow leaves a poor review. Too much running."},
-    rot:{title:"Rotting Away", objective:"Find the heartbeat and Bite before your body gives out.", opening:"Something nearby is breathing. Show-off.", limit:58, reach:17, end:"You found a pulse. Yours is still on back order."},
-    horde:{title:"Find the Horde", objective:"Follow the moans and move with the horde when you reach it.", opening:"A moan carries through the dark. Finally, a networking event.", limit:72, reach:20, end:"You’ve found your people. Nobody remembered your name."},
-    brains:{title:"Braaaains!", objective:"Follow the footsteps to a person. Get close and Bite.", opening:"You miss taking a packed lunch.", limit:62, reach:22, end:"Brunch. The service was just as bad as you remembered."},
-    trapped:{title:"Trapped", objective:"Follow the rattle. Grab the handle, then follow the sound outside.", opening:"You remember doors. This one remembers you.", limit:58, reach:21, end:"Out at last. The building still says Push."},
-    chardonnay:{title:"Echoes of Life — Chardonnay", objective:"Follow the clink of glass. Get close and Grab the bottle.", opening:"Chardonnay. The only word that survived.", limit:64, reach:20, end:"The bottle slips. Glass scatters. You stare."}
+    crow:{title:"The Crow", objective:"Move away from the crow, then follow the scraping sound.", opening:"Flapping. Apparently you are on the breakfast menu.", limit:120, reach:48, end:"The crow leaves a poor review. Too much running."},
+    rot:{title:"Rotting Away", objective:"Find the heartbeat and Bite before your body gives out.", opening:"Something nearby is breathing. Show-off.", limit:120, reach:37, end:"You found a pulse. Yours is still on back order."},
+    horde:{title:"Find the Horde", objective:"Follow the moans and move with the horde when you reach it.", opening:"A moan carries through the dark. Finally, a networking event.", limit:120, reach:44, end:"You’ve found your people. Nobody remembered your name."},
+    brains:{title:"Braaaains!", objective:"Follow the footsteps to a person. Get close and Bite.", opening:"You miss taking a packed lunch.", limit:120, reach:48, end:"Brunch. The service was just as bad as you remembered."},
+    trapped:{title:"Trapped", objective:"Follow the rattle. Grab the handle, then follow the sound outside.", opening:"You remember doors. This one remembers you.", limit:120, reach:46, end:"Out at last. The building still says Push."},
+    chardonnay:{title:"Echoes of Life — Chardonnay", objective:"Follow the clink of glass. Get close and Grab the bottle.", opening:"Chardonnay. The only word that survived.", limit:120, reach:44, end:"The bottle slips. Glass scatters. You stare."}
   };
   const jokes = {
-    crow:{walk:["Mind the bird. It has seniority.","You can still hear it judging your footwork."],
+    crow:{walk:["Mind the bird. It has seniority.","Nevermore, it says. It means more. Of you.","You can still hear it judging your footwork.","Hitchcock warned everyone about birds. Nobody warned the birds about you.","Something wet hits the floor. It used to be part of your face."],
       miss:"You bite the air. Somewhere above you, a bird takes notes.", late:"The crow wins on points. It disputes the score anyway."},
-    rot:{walk:["A knee makes a noise knees aren’t supposed to make.","The rest of you files a complaint against the knee."],
+    rot:{walk:["A knee makes a noise knees aren’t supposed to make.","Thriller lied. Nobody here can dance. Nobody here has two knees.","The rest of you files a complaint against the knee.","You are the walking dead now. Less walking every minute.","A finger drops off. You leave it. It was never your favourite."],
       miss:"You bite nothing. Finally, something you can digest.", late:"You’ve expired again. The date on the packet was optimistic."},
-    horde:{walk:["You hear a crowd. Nobody has volunteered to lead.","The moaning sounds rehearsed. Probably a team-building exercise."],
+    horde:{walk:["You hear a crowd. Nobody has volunteered to lead.","Night of the Living Dead was a documentary. You were just late to the premiere.","The moaning sounds rehearsed. Probably a team-building exercise.","Old instinct says the shopping centre. Romero would be proud.","World War Z had better climbing. This lot can’t manage a kerb."],
       miss:"You reach out. The group chat stays silent.", late:"You missed the horde. They said they’d wait. They didn’t."},
-    brains:{walk:["You’d settle for leftovers. It’s been a long morning.","The footsteps get louder. The service may be picking up."],
+    brains:{walk:["You’d settle for leftovers. It’s been a long morning.","BRAAAINS. The classics never go out of style.","The footsteps get louder. The service may be picking up.","Somewhere a man with a cricket bat wants you in a shed. Keep moving.","You smell coffee, sweat and fear. Brunch has notes."],
       miss:"You bite the air. There’s a small charge for cutlery.", late:"The kitchen is closed. Apparently so are you."},
-    trapped:{walk:["Freedom smells like damp carpet.","The emergency exit leads to another emergency."],
+    trapped:{walk:["Freedom smells like damp carpet.","Resident: you. Evil: also you. The sequel is just this room.","The emergency exit leads to another emergency.","Twenty-eight days later and you still can’t work a door.","Your fingernails are in the frame. Some of them stayed."],
       miss:"You wave at the handle. The handle doesn’t wave back.", late:"Please leave the property as you found it. They mean the latch."},
-    chardonnay:{walk:["You remember it pairs well with fish. You don’t remember what fish is.","The bouquet has notes of dust and a locked cellar."],
+    chardonnay:{walk:["You remember it pairs well with fish. You don’t remember what fish is.","Go to the pub, wait for all this to blow over. Good plan. Still a good plan.","The bouquet has notes of dust and a locked cellar.","You were in a wine club. Now the wine club is in you.","Red wine stains. So do you."],
       miss:"You reach for a glass. Nobody here knows what a measure is.", late:"Last orders. Nobody remembered to ring the bell."}
   };
+  // The infected sprite that plays your corpse in each game (the most worn-out ones on purpose).
+  const bodies = {crow:"crawler",rot:"limping",horde:"missing_left_arm",brains:"runner",trapped:"missing_right_forearm",chardonnay:"elderly_female"};
+  // Rot sheds parts on a schedule; the other bodies lose one thing along the way.
+  const shedding = {rot:[[8,"finger","A finger stays behind. It waves goodbye on its own."],[25,"ear","Your left ear leaves without a word. Van Gogh would understand."],
+    [45,"jaw","Your jaw hangs by a thread. You can still moan. Priorities."]],
+    crow:[[12,"eye","The crow took an eye. It left you the other as a tip."]],brains:[[14,"tooth","A tooth comes loose. You have spares. Most of them are in other people."]],
+    horde:[[16,"hand","Your hand stays behind at a doorway. It waves to the horde for you."]],trapped:[[12,"nail","A fingernail stays in the latch. Proof you were here."]],
+    chardonnay:[[15,"tooth","A tooth falls into a glass. Bouquet: iron."]]};
   const normal = ["crow","rot","horde","brains","trapped"];
   const steps = [[0,1],[1,0],[0,-1],[-1,0]];
   const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -57,15 +65,21 @@ const Afterlife = (() => {
     const death = centre(state.player);
     const {reach} = games[id];
     let cells = open(world,death) ? search(world,death,reach) : [];
-    // If death left the body boxed in by furniture, find a usable patch of the same map.
-    if (!cells.some(p => p.depth >= 10)) {
+    // If death left the body boxed in (furniture, a small shelter), find a patch of the same map with room
+    // for a long walk: the games last up to two minutes. Candidates are open outdoor tiles spread over the map.
+    const enough = Math.round(reach*.7), deepest = list => list.at(-1)?.depth ?? 0;
+    if (deepest(cells) < enough) {
       const start = search(world,world.start,reach);
-      if ((start.at(-1)?.depth ?? 0) > (cells.at(-1)?.depth ?? 0)) cells = start;
+      if (deepest(start) > deepest(cells)) cells = start;
     }
-    if (!cells.some(p => p.depth >= 10)) {
-      const spare = world.tiles.find(t => !t.building && !t.solid && steps.every(([dx,dy]) =>
+    if (deepest(cells) < enough) {
+      const spare = world.tiles.filter(t => !t.building && !t.solid && steps.every(([dx,dy]) =>
         open(world,{x:t.x+.5+dx,y:t.y+.5+dy})));
-      if (spare) cells = search(world,{x:spare.x,y:spare.y},reach);
+      for (let i=0;i<8 && spare.length && deepest(cells) < enough;i++) {
+        const t = spare[Math.floor(((variation+i*.618)%1)*spare.length)];
+        const tried = search(world,{x:t.x,y:t.y},reach);
+        if (deepest(tried) > deepest(cells)) cells = tried;
+      }
     }
     const goal = cells.filter(p => p.depth === cells.at(-1).depth);
     let target = goal[Math.floor(variation*goal.length)];
@@ -100,18 +114,43 @@ const Afterlife = (() => {
     const trap = room?.toLowerCase().includes("bath") || cabin && variation < .35 ? "bathroom" :
       !cabin && variation < .5 ? "car" : "storage room";
     return {id,world,clock:0,player:{...route[0]},origin:route[0],target:{...target},latch,trap,route,decoy,
-      opposite:variation < .5 ? -1 : 1, drift:variation < .5 ? .10 : .16, vx:0,vy:0,
+      opposite:variation < .5 ? -1 : 1, drift:variation < .5 ? .07 : .11, vx:0,vy:0,
       blind:false,crowGone:false,animal:id === "rot" && variation < .5,locked:id === "trapped",loose:variation < .3,attempts:0,
       fakeLabel:id === "horde" ? "An abandoned radio. Finally, a programme for the dead." : id === "rot" ? "A plastic bag. It has better circulation than you." :
         ["A mannequin. At least someone has a proper outfit.","A cabbage. You weren’t this healthy when you were alive.","A plastic head. The lights are on in there, too."][Math.floor(variation*6)%3],
       message:id === "trapped" ? "A " + trap + ". You remember doors. This one remembers you." : games[id].opening,
-      messageUntil:4,nextCue:0,nextGuide:0,ambientAt:1.1,cues:[],pathHint:null,walked:0,jokeIndex:0,nextMiss:0};
+      messageUntil:4,nextCue:0,nextGuide:0,ambientAt:1.1,cues:[],pathHint:null,walked:0,jokeIndex:0,nextMiss:0,
+      span:Math.max(1,distance(route[0],target)),warned:false,shakeUntil:0,shake:0,bursts:[],lunge:null,
+      body:bodies[id],variation,trail:[],drops:[],shed:0,dripAt:0};
   }
 
   function range(session) {
-    if (session.blind) return 1.2;
-    if (session.id === "rot") return Math.max(1.55,4.25-session.clock*.053);
-    return 4;
+    const base = session.blind ? 1.5 : session.id === "rot" ? Math.max(1.9,5.3-session.clock*.032) : 5;   // rot: the light shrinks over the 2 minutes
+    // A failed run closes the dark in on the body instead of cutting straight to the summary.
+    if (session.result === "failure") return Math.max(.7,base*(1-(session.clock-session.endedAt)/2.6));
+    return base;
+  }
+
+  // Seconds left before the body gives out, and how near the goal is (0 far, 1 on top of it).
+  const remaining = s => Math.max(0,games[s.id].limit-(s.result ? s.endedAt : s.clock));
+  function heat(s) {
+    const goal = s.locked ? s.latch : s.target;
+    return Math.max(0,Math.min(1,1-(distance(s.player,goal)-1)/Math.max(2,s.span)));
+  }
+  function jolt(s, power, time = .25) {
+    s.shake = Math.max(s.clock < s.shakeUntil ? s.shake : 0,power);
+    s.shakeUntil = s.clock+time;
+  }
+  function burst(s, at, kind, count) {
+    for (let i=0;i<count;i++) {
+      const a = i/count*Math.PI*2+(i%3)*.4, v = .9+i%4*.35;
+      s.bursts.push({x:at.x,y:at.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,lift:1.2+i%5*.3,at:s.clock,kind});
+    }
+  }
+  function summary(s) {
+    if (!s?.result) return "";
+    const time = Math.round(s.endedAt) + " s";
+    return games[s.id].title + (s.result === "success" ? ": finished in " + time + "." : ": the body gave out after " + time + ".");
   }
 
   function finish(session, success, message) {
@@ -119,6 +158,12 @@ const Afterlife = (() => {
     session.message = message ?? (success ? games[session.id].end : "The last sound fades.");
     session.messageUntil = Infinity;
     session.finishAt = Math.min(games[session.id].limit+4,Math.max(30,session.clock+4));
+    session.endedAt = session.clock;
+    const feast = session.id === "brains" || session.id === "rot";
+    if (success) {
+      burst(session,session.target,feast ? "blood" : session.id === "chardonnay" ? "glass" : "dust",feast ? 14 : 10);
+      jolt(session,feast ? 5 : 3,.35);
+    } else jolt(session,2,.5);
   }
 
   function objective(s) {
@@ -145,40 +190,61 @@ const Afterlife = (() => {
     if (s.result) return;
     s.gesture = {kind,until:s.clock+.45};
     const {id,player,target} = s;
+    // Your own voice comes from the real infected recordings (a different take each time): groan, bite snap, grab grunt.
+    s.cues.push({...player,kind:"zombie.common."+({groan:["idle","notice","chase"],bite:["attack"],grab:["attack","hit"]}[kind] ?? ["idle"])[Math.floor(Math.random()*({groan:3,grab:2}[kind] ?? 1))],entity:"afterlife-self"});
     const close = distance(player,target) < 1.25;
+    if (kind === "bite") {
+      // The body throws itself forward a little: a bite reads as an attack, not a button press.
+      const aim = close || !s.pathHint ? target : s.pathHint, d = distance(player,aim) || 1;
+      s.lunge = {dx:(aim.x-player.x)/d,dy:(aim.y-player.y)/d,until:s.clock+.3};
+    }
     if (s.locked && distance(player,s.latch) < 1.2 && kind !== "groan") {
       s.attempts++;
       if (kind === "grab" || s.attempts >= 2) {
         s.locked = false;
         s.message = s.loose ? "It was never locked. In your defence, you are dead." : "The latch gives. A devastating blow to the lock industry.";
         s.messageUntil = s.clock+3;
+        burst(s,s.latch,"dust",8);
+        jolt(s,4);
       } else {
         s.message = "Teeth slide off the handle. The handbook did say Grab.";
         s.messageUntil = s.clock+3;
+        jolt(s,2);
       }
     } else if (close && ((id === "brains" || id === "rot") && kind === "bite" || id === "chardonnay" && kind !== "groan")) {
       finish(s,true);
     } else if (s.decoy && distance(player,s.decoy) < 1.3 && kind !== "groan") {
       s.message = s.fakeLabel;
       s.messageUntil = s.clock+3;
+      burst(s,s.decoy,"dust",6);
+      jolt(s,2);
       s.decoy = null;
     } else if (kind === "groan") {
-      s.cues.push({...player,kind:"near"});
       s.nextCue = 0;
-    } else if (s.clock >= s.nextMiss) {
-      s.message = ready(s) === "bite" ? "Bite now." : jokes[id].miss;
-      s.messageUntil = s.clock+2.5;
-      s.nextMiss = s.clock+5;
+    } else {
+      if (kind === "bite") jolt(s,1.5,.15);
+      if (s.clock >= s.nextMiss) {
+        s.message = ready(s) === "bite" ? "Bite now." : jokes[id].miss;
+        s.messageUntil = s.clock+2.5;
+        s.nextMiss = s.clock+5;
+      }
     }
   }
 
   function tick(s, dt, input) {
     s.clock += dt;
+    if (s.bursts.length && s.clock-s.bursts[0].at > 1.6) s.bursts = s.bursts.filter(b => s.clock-b.at <= 1.6);
     if (s.result) return s.clock >= s.finishAt;
     const {id,player,world,origin} = s;
     if (s.clock >= games[id].limit) { finish(s,false,jokes[id].late); return false; }
+    if (!s.warned && games[id].limit-s.clock <= 10) {
+      s.warned = true;
+      s.message = id === "rot" ? "Something important just fell off. Ten seconds." : "The body is giving out. Ten seconds.";
+      s.messageUntil = s.clock+3;
+      s.cues.push({...player,kind:"heartbeat",muffled:true});
+    }
     const length = Math.hypot(input.x,input.y);
-    const slow = id === "rot" ? Math.max(.55,1-s.clock*.007) : 1;
+    const slow = id === "rot" ? Math.max(.55,1-s.clock*.0035) : 1;
     const speed = (1.12 + .22*Math.sin(s.clock*8))*slow;
     const ease = Math.min(1,dt*6);
     // A consistent drag and turn bias makes the body awkward without dropping inputs.
@@ -187,10 +253,23 @@ const Afterlife = (() => {
     s.vx += (x-s.vx)*ease;
     s.vy += (y-s.vy)*ease;
     const previous = {x:player.x,y:player.y};
-    const next = {x:player.x+s.vx*dt,y:player.y+s.vy*dt};
-    const clear = p => (!s.locked || distance(p,origin) <= 2.12) && open(world,p);
+    const lunge = s.lunge && s.clock < s.lunge.until ? 2.6 : 0;
+    const next = {x:player.x+(s.vx+(lunge && s.lunge.dx*lunge))*dt,y:player.y+(s.vy+(lunge && s.lunge.dy*lunge))*dt};
+    // The body is a little slimmer than the route checks (.13 vs .18), so it squeezes past furniture corners.
+    const clear = p => (!s.locked || distance(p,origin) <= 2.12) && World.clear(world,p.x,p.y,.13);
     if (clear({x:next.x,y:player.y})) player.x = next.x;
     if (clear({x:player.x,y:next.y})) player.y = next.y;
+    const step = Math.hypot(next.x-previous.x,next.y-previous.y), went = distance(player,previous);
+    if (length && step > 1e-4 && went < step*.6 && s.pathHint) {
+      // Blocked by scenery: slide round it along the guide path instead of grinding against it,
+      // as long as the push is not pointing away from the path.
+      const gx = s.pathHint.x-player.x, gy = s.pathHint.y-player.y, g = Math.hypot(gx,gy) || 1;
+      if (((next.x-previous.x)*gx+(next.y-previous.y)*gy)/(step*g) > -.25) {
+        const left = step-went, slide = {x:player.x+gx/g*left,y:player.y+gy/g*left};
+        if (clear({x:slide.x,y:player.y})) player.x = slide.x;
+        if (clear({x:player.x,y:slide.y})) player.y = slide.y;
+      }
+    }
 
     if (id === "crow" && !s.crowGone) {
       if (distance(player,origin) >= 1.6) {
@@ -224,7 +303,21 @@ const Afterlife = (() => {
     }
 
     s.walked += distance(player,previous);
-    if (!s.result && s.jokeIndex < 2 && s.walked >= 5+6*s.jokeIndex &&
+    if (s.walked >= s.dripAt) {
+      // The body leaks as it walks: a short blood trail the view draws on the floor.
+      s.trail.push({x:player.x,y:player.y,at:s.clock});
+      if (s.trail.length > 48) s.trail.shift();
+      s.dripAt = s.walked+(id === "rot" ? .3 : .55);
+    }
+    const parts = shedding[id] ?? [];
+    if (s.shed < parts.length && s.clock >= parts[s.shed][0]) {
+      const [,part,line] = parts[s.shed++];
+      s.drops.push({x:player.x+.2,y:player.y+.15,part,at:s.clock});
+      s.message = line;
+      s.messageUntil = s.clock+3.5;
+      burst(s,player,"blood",6);
+    }
+    if (!s.result && s.jokeIndex < jokes[id].walk.length && s.walked >= 4+7*s.jokeIndex &&
         s.clock >= s.messageUntil && !ready(s) && !s.locked) {
       s.message = jokes[id].walk[s.jokeIndex++];
       s.messageUntil = s.clock+3;
@@ -233,10 +326,11 @@ const Afterlife = (() => {
     if (s.clock >= s.nextGuide) {
       const from = s.locked ? s.latch : s.target;
       const destination = from;
-      const local = search(world,player,34);
+      const local = search(world,player,80);
       const reachable = local.find(p => key(world,p) === key(world,destination));
       const path = reachable ? pathTo(reachable) : [];
       s.pathHint = path[1] ?? destination;
+      s.guidePath = path.slice(1,14).map(p => ({x:p.x,y:p.y}));  // the way ahead round the scenery, drawn as a scent trail of dots
       s.nextGuide = s.clock+.55;
     }
     if (s.clock >= s.nextCue || !s.soundLabel) {
@@ -249,7 +343,8 @@ const Afterlife = (() => {
       const vertical = point.x-player.x+point.y-player.y;
       const direction = Math.abs(horizontal) > Math.abs(vertical)*.55 ? horizontal < 0 ? "left" : "right" :
         vertical < 0 ? "above" : "below";
-      s.soundLabel = kind === "wings" ? "Wings overhead" : ready(s) ? label+" nearby" : label+" "+direction;
+      const near = heat(s), strength = near > .75 ? " · very close" : near > .45 ? " · closer" : " · faint";
+      s.soundLabel = kind === "wings" ? "Wings overhead" : ready(s) ? label+" nearby" : label+" "+direction+strength;
       s.cues.push({...point,kind});
       s.pulseAt = s.clock;
       s.nextCue = s.clock+(s.blind ? 1.1 : 1.85);
@@ -263,5 +358,5 @@ const Afterlife = (() => {
     return false;
   }
 
-  return {games,eligible,choose,start,range,objective,ready,screenInput,action,tick};
+  return {games,bodies,eligible,choose,start,range,remaining,heat,summary,objective,ready,screenInput,action,tick};
 })();

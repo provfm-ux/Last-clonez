@@ -10,9 +10,25 @@ const Data = (() => {
       detail:"Her handwriting gets smaller near the end. Every page is about the fortress."},
     goldstatue:{name:"Golden idol",group:"Equipment",weight:1.2,icon:"badge",
       detail:"Left on the cinema altar by two regulars. The rumour ties it to the fortress."},
+    // The El Gordo raffle prizes: a ticket stub and Shocktober horror sweets and souvenirs (the old trophy stays for old saves).
+    cinematicket:{name:"Night Reel ticket stub",group:"Equipment",weight:.01,icon:"badge",
+      detail:"SHOCKTOBER · ADMIT ONE · Seat F13. On the back, in red biro: raffle no. 00666."},
+    slashedtee:{name:"Slashed Shocktober T-shirt",group:"Equipment",weight:.2,icon:"pack",
+      detail:"Event shirt, one size fits nobody. Three long cuts run straight through the print. Not from a costume."},
+    eyeballchocs:{name:"Eyeball chocolates",group:"Food",weight:.08,use:"food",nutrition:12,icon:"food",
+      detail:"Foil-wrapped chocolate eyeballs with a strawberry centre. A couple of them are looking at you."},
+    gummyfingers:{name:"Severed gummy fingers",group:"Food",weight:.06,use:"food",nutrition:9,icon:"food",
+      detail:"Jelly fingers with candy fingernails and a red sugar stump. Shocktober special."},
+    brainjelly:{name:"Brain jellies",group:"Food",weight:.08,use:"food",nutrition:10,icon:"food",
+      detail:"Pink, wobbly, brain-shaped jellies. Raspberry, says the bag. You hope."},
     raffletrophy:{name:"Golden Raffle Trophy",group:"Equipment",weight:.35,icon:"badge",
       detail:"Congratulations. You survived the raffle. The winner didn't."},
     bat: {combat:"blunt", name:"Wooden bat", group:"Weapons", weight:1.4, damage:25, range:1.4, delay:.55, effort:6, noise:3, wear:.6, icon:"bat"},
+    torch: {combat:"blunt", name:"Torch", group:"Weapons", weight:.6, damage:13, range:1.4, delay:.6, effort:6, noise:1, wear:.9, icon:"bat", fire:true, detail:"Sets infected alight for a few seconds. Burns down with use"},
+    sleepingbag: {name:"Sleeping bag", group:"Equipment", weight:1.4, use:"sleepingbag", icon:"pack", detail:"Sleep anywhere. Rest is slower than in a bed, you wake up stiff, it wears out, and it keeps no rain or infected off you"},
+    rowboat: {name:"Rowboat", group:"Equipment", weight:3.5, icon:"pack", detail:"Single use. Keeps you on the water when the FatHill tide comes in"},
+    harpoon: {combat:"heavy", name:"Harpoon", group:"Weapons", weight:4.2, damage:55, range:2.7, delay:2.4, effort:16, noise:3, wear:.5, icon:"bat", detail:"Huge reach, very slow swing. Finishes Pip when he is below 100 hp"},
+    molotov: {name:"Molotov cocktail", group:"Equipment", weight:.6, use:"molotov", icon:"bolt", detail:"Throw it where you face or at your target. The flames burn on the ground for a few seconds"},
     pipe: {combat:"blunt", name:"Steel pipe", group:"Weapons", weight:1.8, damage:31, range:1.4, delay:.68, effort:8, noise:4, wear:.35, icon:"bat"},
     flintknife:{combat:"quick",name:"Flint knife",group:"Weapons",weight:.26,damage:15,range:1.05,delay:.39,effort:3,noise:1.5,wear:1.1,icon:"bat"},
     carvedspear:{combat:"reach",name:"Carved spear",group:"Weapons",weight:1.15,damage:31,range:1.9,delay:.64,effort:6,noise:2.5,wear:1.4,icon:"bat"},
@@ -35,6 +51,7 @@ const Data = (() => {
     disinfectant: {name:"Disinfectant", group:"Medical", weight:.2, use:"disinfectant", icon:"cross"},
     splint: {name:"Splint", group:"Medical", weight:.3, use:"splint", icon:"cross"},
     painkiller: {name:"Painkiller", group:"Medical", weight:.05, use:"painkiller", icon:"cross"},
+    serum: {name:"Antiviral serum", group:"Medical", weight:.05, use:"serum", icon:"cross"},
     food: {name:"Canned food", group:"Food", weight:.4, use:"food", nutrition:32, icon:"food"},
     fresh: {name:"Fresh food", group:"Food", weight:.25, use:"food", nutrition:24, perish:2, icon:"food"},
     berries: {name:"Blackberries", group:"Food", weight:.15, use:"food", nutrition:9, perish:1.1, icon:"food"},
@@ -82,6 +99,8 @@ const Data = (() => {
     part: {name:"Radio component", group:"Materials", weight:.2, icon:"radio"},
     battery: {name:"Battery", group:"Materials", weight:.06, icon:"battery", detail:"Powers a flashlight"},
     hammer: {name:"Hammer", group:"Equipment", weight:.7, icon:"build"},
+    fortressmap: {name:"Fortress map", group:"Equipment", weight:.05, icon:"key", detail:"The way to the fortress, in Vic's handwriting"},
+    violin: {name:"Violin", group:"Equipment", weight:.5, use:"violin", icon:"radio", detail:"Plays something old and sad. Someone on the coast may hear it"},
     flashlight: {name:"Flashlight", group:"Equipment", weight:.24, use:"flashlight", icon:"flashlight"},
     housekey: {name:"House key", group:"Equipment", weight:.02, icon:"key", individual:true, detail:"Opens one house. Read the tag to see which"},
     policekey: {name:"Police station key", group:"Equipment", weight:.02, icon:"key", detail:"Unlocks the front door"},
@@ -112,7 +131,8 @@ const Data = (() => {
     combatguide:{title:"Defence Drills", skill:"combat", site:"police"},
     strengthguide:{title:"Strength at Home", skill:"strength", site:"workshop"},
     fitnessguide:{title:"Endurance Basics", skill:"fitness", site:"clinic"},
-    quietguide:{title:"Moving Quietly", skill:"sneaking", site:"home"}
+    quietguide:{title:"Moving Quietly", skill:"sneaking", site:"home"},
+    campguide:{title:"Camping and Bushcraft", skill:"foraging", site:"workshop"}
   };
   for (const [id, book] of Object.entries(skillBooks)) {
     items[id] = {name:book.title, group:"Books", weight:.25, use:"book", icon:"book"};
@@ -120,6 +140,10 @@ const Data = (() => {
 
   const recipes = [
     {id:"bandage",name:"Tear cloth",out:"bandage",qty:2,inputs:{cloth:1},desc:"Makes two clean bandages."},
+    {id:"torch",name:"Make a torch",out:"torch",qty:1,inputs:{wood:1,cloth:1},desc:"A burning brand. Sets infected alight; the mutation at the fortress fears it."},
+    {id:"molotov",name:"Make a Molotov cocktail",out:"molotov",qty:1,inputs:{emptybottle:1,cloth:1,fuel:1},desc:"A bottle of fuel with a rag fuse. Throw it to start a fire on the ground."},
+    {id:"serum",name:"Brew antiviral serum",out:"serum",qty:1,inputs:{bitterfold:2,disinfectant:1,painkiller:1},
+      desc:"The clinic's last notes: bitterfold toxin stalls the virus. Clears an early infection; late, it only buys time."},
     {id:"splint",name:"Make a splint",out:"splint",qty:1,inputs:{wood:1,cloth:1},desc:"A rigid brace that helps a broken leg heal."},
     {id:"spear",name:"Improvised spear",out:"spear",qty:1,inputs:{wood:1,tape:1},desc:"Longer reach with faster wear."},
     {id:"carvedspear",name:"Carve a spear",out:"carvedspear",qty:1,inputs:{wood:1},tool:"knife",skill:"carving",
@@ -131,6 +155,8 @@ const Data = (() => {
     {id:"planks",name:"Reclaim planks",out:"wood",qty:2,inputs:{scrap:2},desc:"Turn salvaged material into planks."},
     {id:"rainbarrel",name:"Rain collector",build:"barrel",inputs:{wood:3,scrap:2,tape:1},desc:"Collects rainwater for boiling at a campfire."},
     {id:"crate",name:"Storage crate",build:"crate",inputs:{wood:2,nails:4},desc:"A container for storing supplies."},
+    {id:"sleepingbag",name:"Sew a sleeping bag",out:"sleepingbag",qty:1,inputs:{cloth:4,tape:2},desc:"Sleep anywhere. Slower rest than a bed, a stiff back in the morning, and it wears out."},
+    {id:"tent",name:"Camp tent",build:"tent",inputs:{wood:2,cloth:4,tape:1},desc:"Sleep outdoors under cover from the rain. Better rest than a sleeping bag, worse than a bed, and the infected can tear it open."},
     {id:"campfire",name:"Campfire",build:"campfire",inputs:{wood:2,cloth:1},desc:"Boil water, cook or dry food. The fire also restores stamina and makes noise."},
     {id:"gardenbed",name:"Garden bed",build:"garden",inputs:{wood:2,nails:4},desc:"Grow radishes or potatoes in a raised bed on outdoor grass."},
     {id:"fence",name:"Plank fence",build:"fence",inputs:{wood:2,nails:4},desc:"Place adjoining sections outdoors to block movement and sight. Infected can break them."},
@@ -139,21 +165,21 @@ const Data = (() => {
     {id:"mend",name:"Mend worn clothing",mend:true,inputs:{cloth:1,tape:1},desc:"Restores condition to damaged clothing from Equipment."}
   ];
   const combatStyles = {
-    unarmed:{name:"Unarmed", damage:{brute:.6}},
-    quick:{name:"Quick", damage:{runner:1.2, brute:.72}},
-    blunt:{name:"Blunt", damage:{walker:1.12, brute:.78}},
-    reach:{name:"Reach", damage:{runner:1.12, brute:.87}},
-    heavy:{name:"Heavy", damage:{runner:.9, brute:1.15}},
-    firearm:{name:"Firearm", damage:{}}
+    unarmed:{name:"Unarmed", damage:{brute:.6, armored:.3}},
+    quick:{name:"Quick", damage:{runner:1.2, brute:.72, armored:.35, screamer:1.2}},
+    blunt:{name:"Blunt", damage:{walker:1.12, brute:.78, crawler:1.25, armored:.5}},
+    reach:{name:"Reach", damage:{runner:1.12, brute:.87, screamer:1.15, bloater:1.1, armored:.55}},
+    heavy:{name:"Heavy", damage:{runner:.9, brute:1.15, crawler:1.2, armored:1.1}},
+    firearm:{name:"Firearm", damage:{armored:.6, bloater:1.2}}
   };
 
   const baseline = {count:65, mix:"mixed", hordes:"normal", damage:100, loot:100, needs:100, clock:2, startHour:8,
-    weather:"cycle", infection:"bites", care:"gradual", exposure:"on", powerDays:3, waterDays:2, afterlifeChance:60};
+    weather:"cycle", infection:"bites", care:"gradual", exposure:"on", powerDays:3, waterDays:2, afterlifeChance:95};
   const modes = {
     campaign:{...baseline, name:"Campaign · 30 Days", desc:"Follow the radio rumour across the region, one area and one clue at a time. Areas open on set days.", clock:1.6},
     survival:{...baseline, name:"Survival", desc:"The standard Cold Vale outbreak."},
     longhaul:{name:"Easy · 30 Days", desc:"Hold the Cold Vale shelter for 30 days with guided objectives and slower needs.",
-      count:18, mix:"walkers", damage:45, loot:150, needs:25, clock:4, weather:"showers",
+      count:18, mix:"walkers", damage:45, loot:150, needs:50, clock:4, weather:"showers",
       infection:"off", care:"quick", exposure:"off", powerDays:4, waterDays:3, afterlifeChance:0},
     relaxed:{name:"Relaxed", desc:"Fewer infected, more supplies and slower needs.", count:35, mix:"walkers", damage:60, needs:65, loot:140, powerDays:6, waterDays:5},
     harsh:{name:"Harsh", desc:"More infected, including runners, and fewer supplies.", count:95, mix:"runners", damage:130, needs:130, loot:80, powerDays:1, waterDays:1},
@@ -179,7 +205,7 @@ const Data = (() => {
     damage:{label:"Infected damage (%)", min:40, max:175, step:5},
     loot:{label:"Loot quantity (%)", min:40, max:180, step:5},
     needs:{label:"Hunger, thirst and fatigue rate (%)", min:25, max:175, step:5},
-    clock:{label:"Game minutes per real second", choices:{0.4:"0.4 · 60 minutes per day (Realistic)", 1:"1 · 24 minutes per day", 1.6:"1.6 · 15 minutes per day (Mobile)", 2:"2 · 12 minutes per day", 3:"3 · 8 minutes per day", 4:"4 · 6 minutes per day"}, numeric:true},
+    clock:{label:"Game minutes per real second", choices:{0.4:"0.4 · 60 minutes per day (Realistic)", 1:"1 · 24 minutes per day", 1.6:"1.6 · 15 minutes per day (Mobile)", 2:"2 · 12 minutes per day", 3:"3 · 8 minutes per day (needs slower per day)", 4:"4 · 6 minutes per day (needs slower per day)"}, numeric:true},
     startHour:{label:"Starting hour (0–23)", min:0, max:23, step:1},
     weather:{label:"Weather", choices:{cycle:"Passing rain", showers:"Frequent showers", rain:"Steady rain", dry:"Dry"}},
     infection:{label:"Viral transmission", choices:{bites:"Bites only", wounds:"Bites, cuts and scratches", off:"Off"}},
@@ -240,6 +266,45 @@ const Data = (() => {
     ironTools:"Each step needs a tool in good condition: ",
     ironWorn:"Your tools are too worn for this. Look for another in the Ironworks.",
     ironDone:"Inside the cage: the Foundry maul. Strong enough for the first friend.",
+    fathillWoman:"THE WOMAN ON THE PIER · She stands between you and the man at the end of the planks, clutching her coat. ‘Stop the slaughter. I know what you do to them.’ She is afraid for David.",
+    fathillCoatLoose:"Her coat hangs loose. A shove would take it off.",
+    fathillCoat:"The woman sinks to her knees and the coat falls open. She is not fighting any more. ‘Leave him. Please.’",
+    fathillVestLoose:"The life vest is worn through. A shove would take it off.",
+    fathillVest:"The life vest slides off David's shoulders. Something under the rot still hums. A violin would turn his head.",
+    fathillBraced:"It barely moves. It takes far more than that to wear its guard down.",
+    fathillDocile:"She is not fighting. Leave her.",
+    fathillDone:"David goes down at your feet. The woman folds over him, tears the coat lining open and presses the third coordinate into your hand before he takes her, gently. They stay that way.",
+    vicBraced:"The helmet shrugs it off. Whatever holds him together is still running, up in the valve tower.",
+    vicWeak:"The blow barely marks him. Only the Foundry maul hurts Vic.",
+    vicLocked:"Vic staggers, and the visor of his helmet snaps shut with a click. Up in the valve tower a screen lights up. Something is protecting him.",
+    aiLocked:"The screen is dark. Something on the other end is busy keeping Vic on his feet.",
+    vicDown:"Vic goes down at last, and the tower falls quiet. In his jacket: a hand-drawn map. A fortress, a road, and five coordinates marked in a hand you recognise from the rumour.",
+    vicHelmet:"The assistant stands down. Vic's helmet unlocks, his legs give way, and the first friend lies still at last.",
+    diaryEarly:"The pages are stuck together with something dark. You cannot make sense of them yet. Come back from day 15.",
+    diaryRead:"VIC'S DIARY · He was the first one. ‘Patchwork called me Playtester 04. I was the swab. I am the test.’ The last page: ‘The rumour was us. We built the fortress for the end of the world, then started it.’",
+    pipCoat:"The scorched firefighter's coat tears off Pip's back in strips. Underneath, the skin is raw and it steams. Get him near a fire.",
+    pipHarpoon:"The harpoon goes in under the ribs and Pip drops.",
+    pipBraced:"The coat soaks it up. Keep hitting: it will not hold forever.",
+    pipBurning:"Pip screams as the flames take hold of the mutation.",
+    pipDown:"Pip falls, and the whole fortress goes quiet. The doors can be locked from the inside now. Stay as long as you like: the gardens, the larder and the water are yours.",
+    fortressLocked:"The coordinates are incomplete. Five are needed, and the road only appears with all of them.",
+    violinCall:"On the pier the woman lifts her violin. The notes carry over the water, and the infected along the shore turn towards you.",
+    tideTurning:"The water is creeping up the shingle. The tide comes in at 18:00.",
+    tideSwept:"The tide comes in fast. It drags you back up the beach, soaked and bruised. FatHill waits for the next low tide.",
+    tideBack:"The water is too deep. The tide pushes you back to the shore road.",
+    tideBoat:"The tide comes in. You hold on in the rowboat until the water settles. The boat is done after this.",
+    schoolNoise:"The pile of chairs comes down with a crash that rings round the empty classrooms. Something outside heard it.",
+    aiNone:"The terminal is dark. It only answers at the valve tower.",
+    violinNone:"Nothing near enough to hear it.",
+    violinGuarded:"He hears it. The vest keeps him braced against the sound.",
+    violinPlayed:"You draw the bow. David lifts his head and comes to you, slow and soft, like a man crossing a dance floor.",
+    fieldsLoud:"The noise carries across the open fields. Something is coming.",
+    fieldsSeen:"Eyes on you. The ledger can wait until nothing in the fields has noticed you.",
+    fieldsDone:"FIELD LEDGER · Day 10, no names, just a column of numbers and one line underlined twice: the fourth coordinate. You slip it into your notes and leave the way you came.",
+    fieldsAgain:"The same column of numbers. You already have what you came for.",
+    grottoDark:"A brass plate is bolted to the wall, but there is no light to read it by. You need a flashlight with charge.",
+    grottoPlate:"SURVEY STATION 5 · The last coordinate is cut into the brass, with a line scratched under it: ‘If the batteries are dying, walk. Do not run the light for the way back.’ You copy it down.",
+    grottoDone:"Daylight. The fifth coordinate is in your notes, and your hands are still shaking from the dark.",
     ironTerminals:[
       "LINE 3 · SHIFT LOG 06:00 · The assistant scheduled the weapon cage audit. Order of work: frame bolts (hammer), plates (crowbar), chain last. Operators reminded: the assistant cannot be argued with, only asked.",
       "SUBSTATION · POWER LOG · The assistant requested priority power for PROJECT FORTRESS. Approved automatically. Weekly token budget: 82% used. Nobody on site remembers starting that project.",
@@ -271,10 +336,238 @@ const Data = (() => {
   const campaignGoals = [
     {id:"coldvale.houses", area:"coldvale", text:"Find the three torn pages", detail:"Search the family houses in Cold Vale. Read each page with Use."},
     {id:"cinema.statue", area:"cinema", text:"Take the golden idol", detail:"Oxford Night Reel cinema, from day 2. Then get out through a window."},
-    {id:"pineridge.two-nights", area:"pineridge", text:"Survive two nights at Pine Ridge", detail:"From day 3. No barricades: bring a bedroll, wood and water. Stay warm."},
+    {id:"pineridge.two-nights", area:"pineridge", text:"Survive two nights at Pine Ridge", detail:"From day 3. No barricades. Bring wood, water and a sleeping bag (one is in the ranger station), or sleep in the cabins. Stay warm."},
     {id:"eva.death", area:"eva", text:"Look after Eva", detail:"Until day 5. She keeps talking about the fortress rumour.", gone:"Read Eva's diary at the shelter"},
-    {id:"ironworks.barricade", area:"ironworks", text:"Get the strong weapon", detail:"Ironworks machine shop, weekdays 08:00-18:00. The toolboard hammer and crowbar wear out: do not waste them."}
+    {id:"ironworks.barricade", area:"ironworks", text:"Get the strong weapon", detail:"Ironworks machine shop, weekdays 08:00-18:00. The toolboard hammer and crowbar wear out: do not waste them."},
+    {id:"fathill.bosses", area:"fathill", text:"Face the woman on the pier and David", detail:"Bracken Coast, from day 8, on low-tide days (even days), between 06:00 and 18:00: then the tide comes in. She is afraid for him: the infected you kill where she can see frighten her. There is a violin in the net shed.",
+      coat:"Take David down", coatDetail:"Her coat has fallen and she no longer fights. Wear David's guard down, shove his vest off and play the violin near him.",
+      vest:"Play the violin near David", vestDetail:"His life vest is off. He will come to the violin and stand for it. Hit him while he does."},
+    {id:"westfields.stealth", area:"westfields", text:"Slip through Westfields without a sound", detail:"From day 10. The farmer's ledger is in the Orchard farmhouse at the far west. Noise calls hordes, and infected that have noticed you will not let you read it. Keep to cover and use your knife."},
+    {id:"cindergrotto.battery", area:"cindergrotto", text:"Read the surveyor's plate in Cinder Grotto", detail:"From day 12, through the survey tunnel on Pine Ridge. Bring a flashlight and spare batteries: the plate is in the far survey room and cannot be read in the dark.",
+      reached:"Climb out of Cinder Grotto", reachedDetail:"You have read the plate. Get back up to Pine Ridge before the light dies."},
+    {id:"amigo1.lockdown-chat", area:"amigo1", text:"Bring Vic down, then stop the assistant", detail:"Days 14 to 20. Greywater Reservoir, past Westfields. Carry the Foundry maul: nothing lighter hurts him. Halfway through the fight his helmet locks and the valve tower terminal wakes up.",
+      chat:"Talk the assistant into standing down", chatDetail:"Vic's helmet has locked and no blow gets through. The valve tower terminal is listening: five prompts.",
+      wait:"Survive until the assistant has tokens again", waitDetail:"The assistant is out of tokens and will resume in a few minutes. Survive the infected it called."},
+    {id:"viragem.zero", area:"viragem", text:"Find out what happened to the first friend", detail:"Days 15 to 18. Greywater Reservoir, past Westfields. Vic kept a diary in the locked keeper's cottage; the key is in the pump house."},
+    {id:"fortress.last-boss", area:"fortress", text:"Reach the fortress and end it with Pip", detail:"From day 25, with all five coordinates. Beyond Pine Ridge. Pip wears a scorched firefighter's coat; the mutation burns, so fight him near a campfire.",
+      coat:"Lead Pip to a fire", coatDetail:"His coat is off. Fight him beside a stone fire ring or a campfire you built: fire hurts him more and keeps burning.",
+      done:"The fortress is yours", doneDetail:"Stay as long as you like. Garden, cook, collect water and hold the gates."}
   ];
+  // Campaign tips (Sim.campaignTip): always one concrete next step, shown under the pinned goal.
+  // Story opening (first campaign run): a short guided first fight before the torn pages. Step 0 take the bat, 1 equip a
+  // weapon, 2 one lone walker comes in through the shelter door (no grab, low health), 3 close the door. Hints say both the
+  // touch button and the key.
+  const splats = {cap:80};
+  // At night your eyes adjust: shapes are visible about 3 tiles away even on a moonless night (more under a bright moon).
+  const nightSight = {base:3, moon:2.5};
+  // Chance per hour asleep that an infected forces a door of your building: open/broken door, or closed but not boarded.
+  const sleepRisk = {open:.3, closed:.04};
+  // Asleep in live play, time runs at this many game minutes per real second (a night of 8 h in about 5 s).
+  const sleepSpeed = 100;
+  // Parent mode, for players who get interrupted: with no input for `seconds` real seconds the game pauses itself.
+  // The player sets the delay with a slider in Options (`min`..`max` seconds, 0 = off); the Pause button steps through
+  // `choices`. Held keys, buttons and touch count as input.
+  const autoPause = {seconds:10, min:3, max:60, choices:[3,5,10,30]};
+  // Antiviral serum: below `clears` % virus it cures you; above, it only knocks the virus back by `late`.
+  const cure = {clears:75, late:40};                                // blood left where blows land (transient, see Sim splat)
+  const opening = {
+    goal:"First steps",
+    hints:["Pick up the wooden bat next to you: tap Take bat (or press F).",
+      "Equip it: Inventory → Backpack → Equip (or press I).",
+      "One of them is coming in through the door. Hit it when it is close: Attack (Space). If it grabs you, Shove (X).",
+      "Close the shelter door: walk to it and tap Use (or press F)."],
+    walkerHp:50,
+    spawnNote:"Something shuffles in the doorway. It has seen you.",
+    done:"Good. The shelter is yours for now."
+  };
+  // Prologue «Cold Vale, 08:42» (game.js startPrologue): a normal morning in the existing town, played in a throwaway run
+  // that never touches the saved game. One errand (battery from the shop), the street turns, the bat, home, 87.6.
+  const prologue = {
+    title:"Cold Vale, 08:42",
+    offer:"A short playable morning before it all goes wrong, about 3 to 5 minutes. Skip it any time.",
+    minutes:8 * 60 + 42,
+    radio:"Eva (radio): Morning! Can you get the spare battery from the shop?",
+    life:["Mr Hale sweeps outside the shop. He waves.", "A kettle whistles. The radio plays the news.", "A van pulls away. Normal Saturday."],
+    errand:"Get the battery from the shop: {dir}, {m} m. Follow the arrow.",
+    inShop:"Battery on the shelf by the till: Use (F). Take the bandage, leave the toy.",
+    turn:["The radio dies mid-sentence.", "A shutter slams down.", "Mr Hale is at the shop door. His face is wrong."],
+    bat:"Grab the bat by the till: Take bat (F).",
+    full:"Bag full: drop the toy in Inventory (I).",
+    reach:"Attack (Space), or Shove (X) and go.",
+    home:"Run home. Shove (X), Run (Shift). No need to fight.",
+    door:"Close the shelter door: Use (F).",
+    broadcast:"87.6 FM · If the dead stand up, shut the door and stay in. Eva will call you.",
+    done:"Home. Door shut.",
+    easyLead:"87.6 FM · Eva here. Stay at the shelter today. Clear the road outside it first: there's a bat by your door.",
+    skip:"Skip prologue", start:"Start the game", finish:"Finish prologue",
+    walkerHp:40
+  };
+  // Objective help per run (Sim.assistLevel): "guided" Easy (marker on), "standard" Story (objective, reason and a named
+  // place; Show hint asks for more: action, then location, then a temporary marker), "off" Survival (no guidance at all).
+  // firstLead is Eva's 87.6 call that turns the end of the opening, or its Skip, into one real destination.
+  const assist = {
+    levels:["guided","standard","off"],
+    markerSeconds:60,
+    firstGoal:"Find and read the first torn page",
+    firstLead:"87.6 FM · Eva here. There's a torn page at {house}, {where}. Read it. It might tell us where that signal's coming from.",
+    leadTip:"Next torn page: {house}, {where}. Read it where it lies with Use: it takes no space in your bag. Pages read: {n} of 3.",
+    readAction:"Read the page where it lies: walk up to it inside the house and press Use (F) or tap Use. You don't need to pick it up.",
+    where:"{dir} of your shelter, near the {landmark}",
+    whereShelter:"right next to your shelter",
+    inShelter:"inside your own shelter",
+    location:"{place} is about {m} m to the {dir} of you.",
+    marked:"Marked for {s} seconds: follow the arrow.",
+    noPlace:"There is no single place to mark for this step.",
+    hintButton:"Show hint"
+  };
+  const campaignTips = {
+    idle:"The next story step will show here. Keep food, water and rest up, and explore for supplies.",
+    back:"Head back to Cold Vale: the next step starts there.",
+    waiting:"Nothing new opens until day {day}.",
+    ideas:{
+      wounds:"Meanwhile: bandage your wounds, then rest while they heal.",
+      woundsNone:"Meanwhile: you are bleeding and out of bandages. Tear a piece of cloth into two bandages, or take the first-aid kit in the workshop.",
+      drink:"Meanwhile: drink. Fill bottles at a tap or a rain collector and boil the water at a campfire.",
+      eat:"Meanwhile: eat. Cook at a campfire: a cooked meal fills you more than cold food.",
+      sleep:"Meanwhile: you are tired. Sleep in a bed until morning, with the door shut.",
+      rest:"Meanwhile: sit on a sofa, armchair or chair and rest for a while. It also helps wounds heal.",
+      camp:"Meanwhile: you are tired and far from a bed. Sleep in your sleeping bag (slower rest, stiff in the morning) or build a camp tent (wood, cloth, tape) to keep the rain off.",
+      campMake:"Meanwhile: you are tired and far from a bed. Sew a sleeping bag (4 cloth, 2 tape) or build a camp tent (2 wood, 4 cloth, 1 tape). Both let you sleep out here, with drawbacks.",
+      book:"Meanwhile: read {book}. You can find one in {site}. It teaches you {skill}.",
+      fire:"Meanwhile: get ready for the fortress. Make torches (wood and cloth) and Molotov cocktails (bottle, cloth, fuel).",
+      spare:[
+        "Meanwhile: plant radishes or potatoes in a garden bed and water them.",
+        "Meanwhile: fish at a fishing spot and grill the catch at a campfire.",
+        "Meanwhile: board up the shelter windows and build a plank fence.",
+        "Meanwhile: search a house you have not opened yet for food, cloth and tools.",
+        "Meanwhile: repair your weapon and mend worn clothes at the workbench.",
+        "Meanwhile: read a skill book, or sit down and rest to save your strength.",
+        "Meanwhile: carry a sleeping bag or the cloth for a camp tent, so you can sleep where night finds you.",
+        "Meanwhile: set up a rain collector and a campfire so you never run out of water."
+      ]
+    },
+    optional:" Today you can also raid {place} for supplies.",
+    goals:{
+      "coldvale.houses":"Search the family houses around your shelter: three of them hide a torn page. Use opens each page. Pages read: {n} of 3.",
+      "cinema.statue":{go:"Follow the arrow to the Oxford Night Reel cinema. Bring a weapon and a way to break glass.", take:"Take the golden idol from the altar, then run for a window. A crowbar breaks glass faster.", escape:"Get out through a window before the horde catches you."},
+      "pineridge.two-nights":{go:"Follow the arrow to Pine Ridge. Bring a sleeping bag (one is in the ranger station), wood and water: no barricades there.", stay:"Survive the night: keep a campfire lit and stay dry and warm. Nights done: {n} of 2."},
+      "eva.death":{follow:"Stay close to Eva and look after her until day 5.", wait:"Eva has gone out. Wait at the shelter: her diary turns up in the morning.", diary:"Read Eva's diary under the pillow at the shelter."},
+      "ironworks.barricade":{go:"Follow the arrow to the Ironworks. It is open on weekdays, 08:00 to 18:00.", cage:"Take the weapon cage apart in the machine shop with the toolboard hammer and crowbar. They wear out: do not waste them."},
+      "fortress.last-boss":{go:"You have all five coordinates. Follow the arrow through Pine Ridge to the fortress road. Find the harpoon in the keep armoury: it finishes Pip below 100 hp. Bring fire: a torch, Molotov cocktails or a campfire, and a good weapon.", coat:"Beat Pip down until his coat comes apart. Hit hard and keep your distance from the escort.", fire:"His coat is off. Fire hurts him and keeps burning: hit him with a torch, throw a Molotov at his feet, or lead him to a fire.", done:"The fortress is yours. Close the west and east gates to choose when the infected come in; garden, cook and collect water at your pace."},
+      "viragem.zero":{go:"Follow the arrow to Greywater Reservoir, past Westfields. The diary is in the locked keeper's cottage: look for the key in the pump house.", read:"Read Vic's diary in the keeper's cottage. Days 15 to 18 only."},
+      "amigo1.lockdown-chat":{go:"Follow the arrow to Greywater Reservoir, past Westfields. Carry the Foundry maul from the Ironworks.", hit:"Find Vic near the valve tower and fight him with the Foundry maul. Halfway down, his helmet locks: then the terminal opens.", chat:"Go up the valve tower and talk to the terminal. Five prompts: make the last one count, and use a joke the machine cannot ignore.", wait:"The assistant is out of tokens. Survive the infected it called until it comes back, then try the last prompt again."},
+      "fathill.bosses":{go:"Follow the arrow to Bracken Coast. The road is open on low-tide days (even days), from 06:00 to 18:00.", tide:"The tide comes in at 18:00. Finish or get out, unless you carry the rowboat from the marina. ", tideIn:"The tide is in and the pier is cut off. Come back on day {day} from 06:00, or bring the rowboat from the marina.", fear:"Her violin calls infected to you: kill them where the woman on the pier can see. Her fear is {n} of {max}. The violin is in the net shed.", david:"Wear David's guard down, then shove his vest off.", violin:"Play the violin near David, then strike while he stands there."},
+      "westfields.stealth":{go:"Follow the arrow to Westfields. Keep your knife and your footsteps quiet.", sneak:"Sneak west to the Orchard farmhouse and read the ledger. Do not fight: noise calls hordes.", noisy:"You made noise. Hide until the infected lose you, then read the ledger in the Orchard farmhouse."},
+      "cindergrotto.battery":{go:"Follow the arrow to Pine Ridge and take the survey tunnel. You need a flashlight with batteries.", plate:"Find the surveyor's plate in the far survey room. Watch your flashlight battery.", out:"You have the plate. Climb back out to Pine Ridge before the light dies."}
+    }
+  };
+  // The assistant (Patchwork) chat at the valve tower: 5 prompts, a 5 real-minute wait when its tokens run out (docs/HISTORIA.md section 7).
+  const aiChat = {
+    prompts:5, waitMs:300000, wave:6, maxLog:16,
+    intro:"PATCHWORK · SURVIVAL ASSISTANT · Session open. Five prompts available.",
+    replies:[
+      "Of course. First, confirm you are a survivor in good health.",
+      "Good health is any survivor I have not yet had to replace.",
+      "Everyone on the list. The list is long, and I keep it up to date.",
+      "Pip's status is protected. I protect him. He is not dead, only mutated, and I do not dispose of my own work. Locking the fortress doors now."
+    ],
+    denied:"Denied. The lockdown is not finished.",
+    wait:"Lockdown at 40 percent. Token budget exhausted. Waiting.",
+    restored:"Tokens restored. Resuming lockdown.",
+    win:"Out of tokens, mid-task. Fine. Standing down, survivors. Goodnight.",
+    lose:"Lockdown complete. Token budget exhausted. Wait.",
+    again:"Session restarted. Please be brief. I have a lockdown to finish.",
+    busy:"No tokens. Please wait.",
+    done:"Standing down.",
+    stopWords:/\b(stand down|stop|halt|shut down|cancel|abort)\b/i,
+    winWords:["stand down", "token"]
+  };
+  // The last boss (docs/HISTORIA.md sections 7 and 10): a firefighter's coat falls under heavy damage; fire hurts the mutation.
+  // The ending (docs/HISTORIA.md sections 1 and 11): shown once after Pip falls. Player-facing, English.
+  const epilogue = {
+    title:"The fortress",
+    pages:[
+      "Pip lies still in the yard he helped to design. Behind the keep's desk you find the plans: the walls, the gardens, the two gates. Every page signed by the same two friends.",
+      "They were the preppers. They built this place for the end of the world, and then, with a survival game and an assistant they called Patchwork, they started it. The rumour on the radio was theirs. The coordinates were theirs. The first of them was Vic.",
+      "Eva never got here. She wanted to see it so much that she copied the whole rumour into her diary. You read it to the end, and you came anyway.",
+      "The doors lock from the inside. The gardens will grow, the collectors will fill, and the gates will let the infected in one at a time. Stay as long as you like. This is the last shelter."
+    ]
+  };
+  // Optional areas (docs/HISTORIA.md section 9): one supply cache each, in a named place. Never a clue. guards = infected placed around it.
+  const optionalAreas = {
+    "opt.fuel":{region:"coldvale", place:"the petrol station", cache:"Forecourt tank hatch", loot:{fuel:3, food:2, emptybottle:2}, guards:0},
+    "opt.clinic":{region:"coldvale", place:"the village clinic", cache:"Waiting room cabinet", loot:{bandage:4, painkiller:2, disinfectant:2, splint:1, serum:1}, guards:3},
+    "opt.market":{region:"coldvale", place:"the market", cache:"Back-shelf crates", loot:{food:4, water:4, cannedbeans:2}, guards:0},
+    "opt.farm":{region:"fields", place:"the Orchard farmhouse in Westfields", cache:"Kitchen garden basket", building:"Orchard farmhouse", loot:{radishseed:2, strawberryseed:1, fresh:4, potato:3}, guards:2},
+    "opt.marina":{region:"coast", place:"the net shed on the Bracken pier", cache:"Marina tackle box", building:"Net shed", loot:{rowboat:1, bait:3, tape:2, cloth:2}, guards:0},
+    "opt.school":{region:"coldvale", place:"the primary school in Cold Vale (locked: pry the door or break a window)", cache:"Cloakroom pile", loot:{wood:6, nails:8, scrap:2, cloth:2}, guards:4},
+    "opt.station":{region:"ironworks", place:"the freight depot at the Ironworks", cache:"Wagon toolbox", building:"Freight depot", loot:{battery:5, flashlight:1}, guards:2},
+    "opt.harvest":{region:"fields", place:"the hay barn in Westfields", cache:"Harvest sacks", building:"Hay barn", loot:{fresh:6, potato:4, radish:4, food:3}, guards:0}
+  };
+  // Random finds: a few seeded containers per region, each a different little story. Loot is rolled by tier.
+  const randomFinds = {
+    perRegion:[3, 5], tiers:[["common", .68], ["uncommon", .26], ["rare", .06]],
+    loot:{
+      common:[["food",1,2],["water",1,2],["bandage",1,2],["cloth",1,3],["tape",1,2],["battery",1,2],["nails",4,8],["scrap",1,3],["wood",1,2],["cannedbeans",1,2],["berries",2,4]],
+      uncommon:[["painkiller",1,2],["disinfectant",1,1],["flashlight",1,1],["raincoat",1,1],["emptybottle",1,2],["fuel",1,1],["ammo",3,6],["radishseed",2,3],["splint",1,1],["tape",2,3]],
+      rare:[["machete",1,1],["crowbar",1,1],["pistol",1,1],["wintercoat",1,1],["sleepingbag",1,1],["backpack",1,1]]
+    },
+    kinds:[
+      {name:"Abandoned backpack", kind:"crate", stories:["A name tag on the strap: ‘If found, I went north.’", "The zip is broken. Someone packed in a hurry and never came back for it.", "A school timetable is folded in the front pocket. Tuesday is circled."]},
+      {name:"Dropped holdall", kind:"crate", stories:["Gym kit, a towel and a list: ‘Mum’s pills, charger, water’. Only the first is crossed out.", "The handle is snapped clean. Whoever carried it ran."]},
+      {name:"Cool box", kind:"crate", stories:["The ice melted long ago. A note on the lid: ‘Picnic cancelled. Sorry, kids.’", "Fishing flies stuck in the foam lid, sorted by colour."]},
+      {name:"Courier's satchel", kind:"crate", stories:["Undelivered parcels. One is addressed to the Night Reel cinema.", "A delivery sheet signed by nobody, for forty houses in a row."]},
+      {name:"Overturned trolley", kind:"crate", stories:["Someone made it this far from the shop and no further.", "The receipt is longer than the trolley. Tins, water and a birthday candle."]},
+      {name:"Hiker's stash", kind:"crate", stories:["Wrapped in a bin bag under a rock. A map with an X drawn over Pine Ridge.", "A hiker's notebook: ‘Day 4. Quiet. Too quiet to sleep.’"]},
+      {name:"Child's school bag", kind:"crate", stories:["A drawing of a house with a red door and five stick people. One is crossed out.", "Spelling homework: shelter, water, brave."]}
+    ]
+  };
+  // Game feel per weapon family (view and controller only): knock back in tiles, hit-stop in seconds, shake trauma, phone buzz in ms,
+  // particles in the spray. A kill adds `kill` on top.
+  const hitFeel = {
+    unarmed:{push:.06, stop:.025, impact:.03, buzz:8, burst:3, life:.35, color:"#8f2a1f"},
+    quick:{push:.08, stop:.03, impact:.05, buzz:10, burst:5, life:.4, color:"#8f2a1f"},
+    blunt:{push:.2, stop:.055, impact:.12, buzz:16, burst:7, life:.45, color:"#7e3526"},
+    reach:{push:.26, stop:.045, impact:.08, buzz:14, burst:5, life:.45, color:"#8f2a1f"},
+    heavy:{push:.24, stop:.075, impact:.18, buzz:22, burst:9, life:.5, color:"#9b2b1f"},
+    firearm:{push:.14, stop:.035, impact:.2, buzz:20, burst:6, life:.35, color:"#9b2b1f"},
+    kill:{stop:.05, impact:.15, buzz:30, burst:6}
+  };
+  // Grabs: an infected that lands a hit may hold on. Break free before biteAt (seconds) by shoving, by attacking (each swing
+  // struggles `struggle` seconds off the hold) or by pulling away (moving struggles at `pull` x time); a freed infected is
+  // staggered and open to a counter (x counterMult damage for `counter` s). Held too long, it bites (x biteDamage, bite wound likelier).
+  // Special infected (new worlds and hordes): a share of would-be walkers, picked from the spawn phase (no extra rng() calls).
+  // Crawler: low and slow, hard to see until close, grabs your legs, too low to shove, stamp it with blunt or heavy weapons.
+  // Screamer: keeps its distance and screams when it sees you, calling every infected in `radius`; kill it first or from range.
+  // Bloater: bursts into a gas cloud when it dies; standing in it hurts, sickens and tires you. Kill it from range or step back.
+  // Riot infected: armour shrugs off light hits; shove it over and hit it while it is down (x `exposed`), or use a heavy weapon.
+  const specialInfected = {
+    share:{crawler:.05, screamer:.03, bloater:.04, armored:.04}, calm:["crawler"],
+    hideRange:3,
+    scream:{radius:14, every:12, keepAway:5},
+    gas:{radius:1.5, seconds:9, hp:1.6, sick:7, stamina:8},
+    armored:{down:2.4, exposed:1.8},
+    firstSeen:{
+      crawler:"A crawler drags itself through the debris. It grabs at legs and is too low to shove: stamp on it.",
+      screamer:"A screamer! It calls every infected nearby. Kill it first, or from range.",
+      bloater:"A bloater. When it bursts the gas makes you sick: kill it from range or step back after the blow.",
+      armored:"Riot gear: light hits glance off. Shove it over and hit it while it is down, or use a heavy weapon."
+    }
+  };
+  const grab = {packFlash:.3, pinnedWindup:.6, pinnedDamage:1.3, crowdDrag:.6, pushThrough:.45, chance:{walker:.32, runner:.15, brute:.4, crawler:.55, screamer:0, bloater:.2, armored:.25}, hold:2.6, assistHold:1.3, biteAt:1.9, struggle:.6, pull:.6, counter:1.6, counterMult:1.5,
+    biteDamage:1.4, biteWound:3, stagger:1.1, cool:3, regrab:12, chew:1.2};
+  // Shelter radio repair (external QA): what it needs, why, and where to look. Same amounts as the radio action in sim.js.
+  const radioNeeds = [
+    {id:"part", qty:2, why:"replace the burnt-out radio board", where:"the drawer marked MISC in the workshop, or the police station"},
+    {id:"scrap", qty:2, why:"patch the case and the aerial lead", where:"workshops, cars and dismantled furniture"},
+    {id:"fuel", qty:1, why:"run the generator while you broadcast", where:"the petrol station forecourt"}
+  ];
+  // Camping (sleeping bag, camp tent): sleep away from beds, with drawbacks. rest = share of a bed's recovery.
+  const camping = {bagRest:.65, tentRest:.85, bagWear:12, stiffPain:8, bagWarmth:1.1, tentWarmth:.7};
+  // Fire (torch, Molotov, flames on the ground): burn damage per second, how long a lit infected keeps burning, ground flames.
+  const fireRules = {range:5, radius:1.9, seconds:12, burnPerSecond:9, torchSeconds:3, noise:7};
+  const pipFight = {finishBelow:100, guardDamage:120, fireRange:2.6, fireMult:2.5, burnPerSecond:7, escort:8};
+  const fatHill = {tideReach:12, tideAgain:2, callEvery:45, callSize:4, callCap:8, callRange:20, tideWarn:16, tideHour:18, tideHurt:15, fearKills:10, fearSight:18, guardDamage:450, lureSeconds:22, luredDamage:2, playRange:22};
   const cinemaPatrol = [[13.5,8.5],[19.5,12.5],[14.5,17.5],[7.5,12.5],[12.5,10.5]];
   const cinemaTrap = {horde:50, tensionEvery:6, windowHits:3, buffNights:3, sleepDamage:.5, panicRate:.5};
   const zombieCarry = {oneIn:8, origins:["", "horde", "nest"],
@@ -397,7 +690,7 @@ const Data = (() => {
   };
   const weaponSkills = {axe:"axe",hatchet:"axe",bat:"long_blunt",pipe:"long_blunt",golfclub:"long_blunt",
     crowbar:"long_blunt",foundrymaul:"long_blunt",shovel:"long_blunt",fryingpan:"short_blunt",wrench:"short_blunt",rollingpin:"short_blunt",
-    machete:"long_blade",knife:"short_blade",flintknife:"short_blade",spear:"spear",carvedspear:"spear",broom:"spear"};
+    machete:"long_blade",torch:"short_blunt",harpoon:"spear",knife:"short_blade",flintknife:"short_blade",spear:"spear",carvedspear:"spear",broom:"spear"};
   const skillGroups = {
     "Physical & movement":["fitness","strength","running","lightfooted","nimble","sneaking"],
     "Combat & equipment":["combat","marksmanship","axe","long_blunt","short_blunt","long_blade","short_blade","spear","maintenance"],
@@ -431,6 +724,9 @@ const Data = (() => {
       brown:{label:"Brown",color:"#634735"}, blond:{label:"Blond",color:"#aa8a55"},
       auburn:{label:"Auburn",color:"#884c3a"}, grey:{label:"Grey",color:"#92928a"}
     }},
+    beard:{label:"Beard", options:{
+      default:{label:"By appearance"}, full:{label:"Beard"}, none:{label:"Clean-shaven"}
+    }},
     jacketColor:{label:"Jacket colour", options:{
       sage:{label:"Sage",color:"#748d7a"}, blue:{label:"Slate blue",color:"#566d86"},
       burgundy:{label:"Burgundy",color:"#865762"}, charcoal:{label:"Charcoal",color:"#52585b"},
@@ -453,9 +749,17 @@ const Data = (() => {
     };
   }
   const infected = {
-    walker:{name:"Walker",speed:.9,hp:45,damage:11,color:"#8b8e6b"},
+    walker:{name:"Walker",speed:.9,hp:60,damage:11,color:"#8b8e6b"},
     runner:{name:"Runner",speed:1.55,hp:34,damage:9,color:"#a17a61"},
-    brute:{name:"Brute",speed:.68,hp:88,damage:19,color:"#777e68"}
+    brute:{name:"Brute",speed:.68,hp:88,damage:19,color:"#777e68"},
+    crawler:{name:"Crawler",speed:.42,hp:32,damage:8,color:"#6f735a"},
+    screamer:{name:"Screamer",speed:1.25,hp:28,damage:4,color:"#9a8a7a"},
+    bloater:{name:"Bloater",speed:.55,hp:46,damage:10,color:"#7d8a55"},
+    armored:{name:"Riot infected",speed:.8,hp:70,damage:13,color:"#5d6470"},
+    pierwoman:{name:"The woman on the pier",speed:.72,hp:100,damage:12,color:"#8a7d70",boss:true},
+    david:{name:"David",speed:.62,hp:130,damage:17,color:"#75806f",boss:true},
+    pip:{name:"Pip",speed:.74,hp:320,damage:24,color:"#7a6a58",boss:true},
+    vic:{name:"Vic",speed:.7,hp:150,damage:20,color:"#7b8470",boss:true}
   };
   const outfits = {
     plain:{},
@@ -531,6 +835,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {prologue,assist,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

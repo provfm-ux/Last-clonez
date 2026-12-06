@@ -175,13 +175,17 @@ const FieldStories = (() => {
     library:"forageguide",community_board:"bandage",fishing_camp:"bait",farm:"radishseed",
     film_warehouse:"battery",laundrette:"cloth",pump_house:"part",allotment:"radishseed",
     stone_yard:"scrap",safehouse:"water",hunting_camp:"bait"};
-  const offsets = [[0,1],[0,-1],[1,0],[-1,0],[1,1],[-1,1],[1,-1],[-1,-1],[0,2],[0,-2]];
-  const revision = 3;
+  // Notes stand on a signpost beside the entrance, never on the doorstep itself (it would catch taps meant for the door).
+  const legacyOffsets = [[0,1],[0,-1],[1,0],[-1,0],[1,1],[-1,1],[1,-1],[-1,-1],[0,2],[0,-2]];
+  const offsets = [[1,1],[-1,1],[1,-1],[-1,-1],[0,2],[2,0],[-2,0],[0,-2],[2,1],[-2,1],[1,2],[-1,2]];
+  // 4: notes stand beside entrances, not on the doorstep. Saves from 3 or older keep their old note spots (legacy layout).
+  const revision = 4;
   const mushroom = {colonized:.15, warning:4, cooldown:120, range:35, maxSites:10};
   const density = {absurd:.02, reference:.08, flavor:.18, functional:.35, spacing:4};
   const isFixture = o => o?.action === "field-note" || o?.action === "mushroom";
 
-  function place(world) {
+  function place(world, legacy = false) {
+    const spots = legacy ? legacyOffsets : offsets;
     if (world.underground) return;
     const occupied = new Set(world.objects.map(o => Math.floor(o.x)+":"+Math.floor(o.y)));
     const reserve = new Set([world.start,...world.enemies].map(o => Math.floor(o.x)+":"+Math.floor(o.y)));
@@ -190,9 +194,10 @@ const FieldStories = (() => {
       const salt = [...world.region+":"+id].reduce((n,c) => Math.imul(n,31)+c.charCodeAt(0)|0,0);
       return Level.seeded((world.seed ^ salt) >>> 0);
     };
-    const site = (anchor,surface) => offsets.map(([dx,dy]) => World.tileAt(world,anchor.x+dx,anchor.y+dy))
+    const site = (anchor,surface) => spots.map(([dx,dy]) => World.tileAt(world,anchor.x+dx,anchor.y+dy))
       .find(t => t && t.x>0 && t.y>0 && t.x<world.width-1 && t.y<world.height-1 &&
         !t.building && (!surface || surface.includes(t.surface)) && World.clear(world,t.x+.5,t.y+.5,.28) &&
+        (legacy || !world.objects.some(o => o.action === "door" && Math.abs(o.x-t.x-.5) + Math.abs(o.y-t.y-.5) < 1.6)) &&
         !occupied.has(t.x+":"+t.y) && !reserve.has(t.x+":"+t.y) &&
         !placed.some(o => Math.hypot(o.x-t.x-.5,o.y-t.y-.5)<density.spacing) &&
         World.route(world,world.start.x,world.start.y,t.x+.5,t.y+.5,0,true).length);

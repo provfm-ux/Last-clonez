@@ -1,0 +1,119 @@
+{
+ "_help": "Clean (pre-outline) idle atlases of the player characters: the source for `pixelforge anim`. Copied from the sheets output before `readable`.",
+ "characters": {
+  "survivor_male": {
+   "hd": {
+    "file": "survivor_male_hd.png",
+    "cell": [
+     65,
+     163
+    ],
+    "anchor": [
+     35,
+     162
+    ],
+    "scale": 0.41775
+   },
+   "game": {
+    "file": "survivor_male_game.png",
+    "cell": [
+     33,
+     82
+    ],
+    "anchor": [
+     17,
+     81
+    ],
+    "scale": 0.20888
+   },
+   "mini": {
+    "file": "survivor_male_mini.png",
+    "cell": [
+     16,
+     41
+    ],
+    "anchor": [
+     9,
+     40
+    ],
+    "scale": 0.10444
+   }
+  },
+  "survivor_female": {
+   "hd": {
+    "file": "survivor_female_hd.png",
+    "cell": [
+     62,
+     163
+    ],
+    "anchor": [
+     32,
+     162
+    ],
+    "scale": 0.41667
+   },
+   "game": {
+    "file": "survivor_female_game.png",
+    "cell": [
+     31,
+     82
+    ],
+    "anchor": [
+     16,
+     81
+    ],
+    "scale": 0.20833
+   },
+   "mini": {
+    "file": "survivor_female_mini.png",
+    "cell": [
+     16,
+     41
+    ],
+    "anchor": [
+     8,
+     40
+    ],
+    "scale": 0.10417
+   }
+  },
+  "protagonist": {
+   "hd": {
+    "file": "protagonist_hd.png",
+    "cell": [
+     75,
+     163
+    ],
+    "anchor": [
+     38,
+     162
+    ],
+    "scale": 0.41885
+   },
+   "game": {
+    "file": "protagonist_game.png",
+    "cell": [
+     37,
+     82
+    ],
+    "anchor": [
+     19,
+     81
+    ],
+    "scale": 0.20942
+   },
+   "mini": {
+    "file": "protagonist_mini.png",
+    "cell": [
+     19,
+     41
+    ],
+    "anchor": [
+     10,
+     40
+    ],
+    "scale": 0.10471
+   }
+  }
+ }
+}

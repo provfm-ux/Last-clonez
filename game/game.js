@@ -9,6 +9,7 @@
   const setupKey = "last-shelter-control-world-setup-v1";
   const stick = {pointer: null, originX: 0, originY: 0, x: 0, y: 0};
   const motionKeys = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"]);
+  const keyboardMoving = () => [...keys].some(key => motionKeys.has(key) && key !== "shift");
   // Movement follows the physical WASD position (event.code) so AZERTY, Dvorak and similar layouts work.
   const codeKeys = {KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", ArrowUp: "arrowup", ArrowDown: "arrowdown", ArrowLeft: "arrowleft", ArrowRight: "arrowright"};
   let state = Sim.createControl("survival", "carer", "shelter"), lastFrame = performance.now(), nextHud = 0, nextMap = 0, nextSave = 10, lastRender = 0, noiseRings = false, look = (() => { try { const v = localStorage.getItem("clonez-gfx"); return v === "classic" || v === "fast" ? v : "dark"; } catch { return "dark"; } })();
@@ -16,6 +17,12 @@
   const startChoiceKey = "clonez-start-choice";
   const guideKey = "clonez-beginner-hints";
   const playtestKey = "clonez-playtest-milestones";
+  // Day checkpoint: a copy of the run taken at the first calm moment of each day, so a death can restart that day
+  // instead of losing hours of campaign. "Permadeath" (pause menu) turns the offer off.
+  const dayKey = storageKey + "-day", permadeathKey = "clonez-permadeath";
+  let dayCheckpointDue = false;
+  // Tester tools (Playtest report) only show with ?playtest in the address: a paid game should not look unfinished.
+  const testerTools = (() => { try { return /[?&]playtest\b/.test(location.search); } catch { return false; } })();
   const assistsKey = "clonez-new-run-assists";
   const atmosphereKey = "clonez-visual-atmosphere";
   const flickerKey = "clonez-reduce-flicker";
@@ -25,8 +32,57 @@
   let atmosphereChoice = read(atmosphereKey);
   const storedFlicker = read(flickerKey);
   let reduceFlicker = storedFlicker === null ? Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) : storedFlicker === "1";
+  // Display and controls (Options): text size, which hand holds the stick, screen shake. Kept per device.
+  const displayKeys = {text:"clonez-text-size", hand:"clonez-hand", shake:"clonez-shake", fps:"clonez-frame-rate"};
+  const displayChoices = {text:{normal:"Normal", large:"Large", larger:"Larger"}, hand:{right:"Stick left, actions right", left:"Left-handed: stick right, actions left"},
+    shake:{full:"Full", half:"Half", off:"Off"}, fps:{"60":"60 fps (smooth)", "30":"30 fps (saves battery)"}};
+  const displayLabels = {text:"Text size", hand:"Controls", shake:"Screen shake", fps:"Frame rate"};
+  const display = Object.fromEntries(Object.entries(displayChoices).map(([id, choices]) => {
+    const v = read(displayKeys[id]); return [id, Object.hasOwn(choices, v) ? v : Object.keys(choices)[0]]; }));
+  function applyDisplay() {
+    const root = document.documentElement;
+    root.classList.toggle("text-large", display.text === "large");
+    root.classList.toggle("text-larger", display.text === "larger");
+    root.classList.toggle("left-handed", display.hand === "left");
+  }
+  applyDisplay();
+  const vibrationKey = "clonez-vibration";
+  let vibration = read(vibrationKey) !== "0";
+  // Objective on screen (Options): the current goal and its next step at the top of the HUD. On unless turned off.
+  const objectiveKey = "clonez-show-objective";
+  let showObjective = read(objectiveKey) !== "0";
+  // Parent mode: pause after a few seconds with no input (seconds stored, "0" = off). Automated browsers (playtests) never auto-pause.
+  const autoPauseKey = "clonez-auto-pause";
+  // A delay is 0 (off) or whole seconds from min to max; older saves stored one of the old choices, which still fit.
+  const autoPauseDelay = (n, fallback = Data.autoPause.seconds) => n === 0 ? 0 : Number.isInteger(n) && n >= Data.autoPause.min && n <= Data.autoPause.max ? n : fallback;
+  let autoPause = autoPauseDelay(Number(read(autoPauseKey) ?? Data.autoPause.seconds)), idleSince = 0;
+  const parentLabel = () => "Parent mode: " + (autoPause ? "pause after " + autoPause + " s idle" : "off");
+  const autoPauseSupported = !navigator.webdriver;
+  // Game feel: a landed blow freezes the simulation for a few hundredths of a second (hit-stop) and buzzes the phone.
+  const feltHits = new WeakSet();
+  let hitStopUntil = 0;
+  function feelHits(now) {
+    for (const effect of state.effects) {
+      if (!(effect.stop || effect.buzz) || feltHits.has(effect)) continue;
+      feltHits.add(effect);
+      if (effect.stop) hitStopUntil = Math.max(hitStopUntil, now + Math.min(.12, effect.stop) * 1000);
+      if (effect.buzz && vibration) try { navigator.vibrate?.(effect.buzz); } catch {}
+    }
+  }
   let soundVolumes = (() => { try { return Soundscape.setVolumes(JSON.parse(read(volumeKey))); } catch { return Soundscape.setVolumes({}); } })();
   const skipKey = "clonez-tutorial-skip-time";
+  const openingKey = "clonez-story-opening-done";
+  const journalKey = "clonez-journal";                  // survivor's journal: half the skill XP of the last dead survivor
+  function keepJournal() {
+    if (state.difficulty === "training" || lesson || afterlifeDemo) return false;
+    const skills = Sim.journalOf(state);
+    return Object.keys(skills).length > 0 && write(journalKey, JSON.stringify({name: state.player.name, day: day(), skills}));
+  }
+  function applyJournal(run) {
+    let journal = null; try { journal = JSON.parse(read(journalKey) || "null"); } catch {}
+    write(journalKey, "");
+    return journal?.skills ? Sim.inheritSkills(run, journal.skills) : 0;
+  }
   const guideHints = [
     "Pick up the wooden bat nearby.",
     "Open Inventory and equip the bat.",
@@ -38,7 +94,9 @@
   let navigation = read(navigationKey) === "discover" ? "discover" : "locations";
   const mapAction = /^(mark-|station-|pindestination-|pinedit-|pinremove-|pinhere$|pincancel$)/;
   const introKey = "clonez-introduction-complete";
-  let lesson = null, afterlife = null;
+  const prologueKey = "clonez-prologue-seen";
+  let lesson = null, afterlife = null, afterlifeResult = "", afterlifeDemo = false;
+  const pedal = {gas: false, brake: false};          // touch driving: Gas and Brake held down
   let dialogView = null, lastTap = null, deathShown = false, savedText = read(storageKey);
   let bagFilter = "", bagTab = "all", bagPane = "nearby", bagSource = "", storeSource = "";
   let expandedView = false, changingView = false, pinDraft = null, craftIngredient = null;
@@ -52,12 +110,14 @@
 
   const esc = value => String(value).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const icon = name => '<svg class="icon"><use href="#' + name + '"/></svg>';
+  const itemIconsVersion = "icons-2";                     // also in style.css .item-icon: bump both after pixelforge icons
   const button = (label, action, disabled = false, extra = "") => navigation === "discover" && mapAction.test(action) ? "" : '<button type="button" class="small-button ' + extra + '" data-action="' + action + '"' + (disabled ? " disabled" : "") + ">" + label + "</button>";
   const time = minutes => {
     const n = Math.floor(minutes % 1440);
     return String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
   };
   const day = () => Math.floor(state.minutes / 1440) + 1;
+  const partOfDay = minutes => { const m = minutes % 1440; return m < 390 || m >= 1200 ? "Night" : m < 720 ? "Morning" : m < 1050 ? "Afternoon" : "Evening"; };
   const itemCount = id => Sim.quantity(state.player.bag, id);
   const objectIndex = object => state.world.objects.indexOf(object);
   const formatWeight = n => n.toFixed(1);
@@ -89,7 +149,7 @@
       if (previous && previous !== text) backUp(previous);
       savedText = text;
       validatedSave = text;
-      $("save-status").textContent = "SAVED · " + time(state.minutes);
+      $("save-status").textContent = "SAVED";
       if (showNotice) Sim.notify(state, "Game saved in this browser.");
       nextSave = state.elapsed + 12;
       return true;
@@ -171,6 +231,8 @@
     dialogView = null;
     deathShown = false;
     deathOfferUntil = null;
+    const c = dayCheckpoint();
+    dayCheckpointDue = state.mode === "play" && !(c && c.day === state.daily.day);
     $("hero").hidden = true;
     canvas.setAttribute("aria-label", "Isometric view of " + Regions.definitions[state.world.region].name);
     $("start-btn").blur();
@@ -200,10 +262,88 @@
       "opening");
   }
 
+  const menuSetup = () => ["difficulty","role","start-point","survivor-name","appearance","world-seed",
+    ...Object.keys(Data.survivorStyle).map(key => "setup-" + key)].map(id => [id,$(id).value]);
+
+  // Prologue «Cold Vale, 08:42» (Data.prologue): a throwaway training run in the same town at 08:42, never saved. `then`
+  // starts the real run afterwards (first Easy or Story game); null when replayed from the title (back to the title).
+  function startPrologue(then = null) {
+    const previous = state, setup = menuSetup(), P = Data.prologue;
+    activate(Sim.createControl("training","carer","shelter",{weather:"dry"}));
+    state.minutes = P.minutes;
+    state.messages = [];
+    state.world.enemies = [];
+    state.world.objects = state.world.objects.filter(o => !(o.kind === "drop" && o.loot?.some(i => i.id === "bat")));
+    const market = state.world.buildings.filter(b => b.type === "market").sort((a,b) => Sim.distance(a.door,state.player) - Sim.distance(b.door,state.player))[0];
+    const shelf = state.world.objects.find(o => o.building === market.id && o.action === "loot");
+    shelf.loot.push({id:"battery",qty:1,condition:100},{id:"bandage",qty:1,condition:100},{id:"byteplush",qty:1,condition:100});
+    Sim.markDestination(state,"market");
+    state.messages = [];
+    Sim.notify(state, P.radio);
+    lesson = {kind:"prologue", then, previous, setup, stage:0, market, shelf, started:state.elapsed, life:0,
+      batteries:Sim.quantity(shelf.loot,"battery")};
+    wakeSound();
+    updateHud();
+  }
+
+  // One step at a time: errand to the shop, the street turns (Mr Hale at the door, the bat by the till), home, door, 87.6.
+  function updatePrologue() {
+    const P = Data.prologue, p = state.player, base = state.world.base;
+    p.hp = Math.max(p.hp, 30);                              // nobody dies in the prologue
+    if (lesson.stage === 0) {
+      const due = [6, 16, 30][lesson.life];
+      if (due !== undefined && state.elapsed - lesson.started >= due) Sim.notify(state, P.life[lesson.life++]);
+      if (Sim.quantity(lesson.shelf.loot,"battery") < lesson.batteries) {      // the shop's battery, not one from home
+        lesson.stage = 1;
+        for (const line of P.turn) Sim.notify(state, line, line === P.turn.at(-1));
+        const door = lesson.market.door, spots = [];
+        for (let r = 2; r <= 5; r++) for (const [dx,dy] of [[0,1],[1,1],[-1,1],[0,-1],[1,0],[-1,0],[1,-1],[-1,-1]]) spots.push({x:door.x + dx * r, y:door.y + dy * r});
+        const spot = spots.find(q => World.clear(state.world,q.x,q.y) && World.tileAt(state.world,q.x,q.y)?.building !== lesson.market.id);
+        if (spot) {
+          const z = World.infected(state.world,"prologue-hale",spot.x,spot.y,"walkers",Level.seeded(9));
+          Object.assign(z,{kind:"walker",stats:Data.infected.walker,hp:P.walkerHp,dormant:false,tutorial:true,alert:12,chaseX:p.x,chaseY:p.y,replan:0,cooldown:2});
+          delete z.origin;
+          state.world.enemies.push(z);
+        }
+        p.bag.push({id:"bat",qty:1,condition:100,born:state.minutes,uid:"prologue-bat"});
+        Sim.drop(state, p.bag.findIndex(i => i.uid === "prologue-bat"));
+        lesson.bat = state.world.objects.at(-1);
+        Object.assign(lesson.bat, {x:lesson.shelf.x, y:lesson.shelf.y + .6});
+        Sim.markDestination(state,"base");
+      }
+    }
+    if (lesson.stage === 1) {
+      const bat = p.bag.findIndex(i => i.id === "bat");
+      if (bat >= 0 && p.weapon !== "bat") Sim.use(state, bat);   // taking the bat equips it: one action
+      const home = base && World.tileAt(state.world,p.x,p.y)?.building === base.id;
+      const door = state.world.objects.find(o => o.action === "door" && o.kind === "door" && o.building === base?.id);
+      if (home && door && !door.open) {
+        lesson.stage = 2;
+        state.world.enemies = state.world.enemies.filter(z => !z.tutorial);
+        Sim.notify(state, P.broadcast);
+      }
+    }
+  }
+
+  function prologueText() {
+    const P = Data.prologue, p = state.player, inside = b => b && World.tileAt(state.world,p.x,p.y)?.building === b.id;
+    if (lesson.stage === 0) {
+      if (inside(lesson.market)) return P.inShop;
+      const d = lesson.market.door, a = (Math.atan2(d.x - p.x, -(d.y - p.y)) * 180 / Math.PI + 360) % 360;
+      return P.errand.replace("{dir}", ["north","north-east","east","south-east","south","south-west","west","north-west"][Math.round(a / 45) % 8])
+        .replace("{m}", Math.round(Sim.distance(p,d)));
+    }
+    if (lesson.stage === 1) {
+      if (!p.bag.some(i => i.id === "bat") && lesson.bat?.loot?.length) return Sim.roomFor(state,"bat") === 0 ? P.full : P.bat;
+      if (Sim.attackTarget(state)) return P.reach;
+      return inside(state.world.base) ? P.door : P.home;
+    }
+    return P.done;
+  }
+
   function startLesson() {
     const previous = state;
-    const setup = ["difficulty","role","start-point","survivor-name","appearance","world-seed",
-      ...Object.keys(Data.survivorStyle).map(key => "setup-" + key)].map(id => [id,$(id).value]);
+    const setup = menuSetup();
     activate(Sim.createControl("training","carer","shelter"));
     const {x,y} = state.player;
     const crate = state.world.objects.find(o => o.storage && o.building === state.world.base.id);
@@ -213,11 +353,13 @@
     updateHud();
   }
 
-  function endLesson() {
+  // `proceed` (Skip or Continue) starts the real run a first-game prologue was opened for; the menu just goes back.
+  function endLesson(proceed = false) {
     if (!lesson) return;
-    if (lesson.stage < 6 && $("playtest-enabled").checked) write(skipKey, String(state.elapsed));
+    if (lesson.kind === "prologue") { write(prologueKey,"1"); write(openingKey,"1"); }
+    else if (lesson.stage < 6 && $("playtest-enabled").checked) write(skipKey, String(state.elapsed));
     write(introKey,"1");
-    const {previous,setup} = lesson;
+    const {previous,setup} = lesson, then = proceed === true ? lesson.then : null;
     state = previous;
     lesson = null;
     titleScreen();
@@ -225,10 +367,12 @@
     updateSurvivorPreview("setup");
     showStartDetail();
     View.prepare(state.world);
+    then?.();
   }
 
   function updateLesson() {
     if (!lesson) return;
+    if (lesson.kind === "prologue") return updatePrologue();
     const p = state.player;
     if (lesson.stage === 0 && Sim.distance(p,lesson.origin) >= .8) {
       lesson.stage = 1;
@@ -257,28 +401,63 @@
     save();
     close(false);
     deathOfferUntil = null;
+    afterlifeResult = "";
     afterlife = Afterlife.start(state);
     updateHud();
   }
 
+  function dayCheckpoint() {
+    try { const c = JSON.parse(read(dayKey) || "null"); return c && c.seed === state.seed && typeof c.text === "string" ? c : null; } catch { return null; }
+  }
+  // Taken once per day when the survivor is not in a fight: alive, not badly hurt, no alerted infected close by.
+  function takeDayCheckpoint() {
+    if (!dayCheckpointDue || lesson || !active() || state.player.hp < 35) return;
+    if (state.world.enemies.some(z => z.hp > 0 && z.alert > 0 && Sim.distance(z, state.player) < 12)) return;
+    dayCheckpointDue = false;
+    try { write(dayKey, JSON.stringify({seed: state.seed, day: state.daily.day, text: JSON.stringify(Sim.snapshot(state))})); } catch {}
+  }
+  function restartDay() {
+    const c = dayCheckpoint();
+    if (!c) return deathSummary();
+    try {
+      activate(Sim.restore(JSON.parse(c.text)));
+      dayCheckpointDue = false;
+      save();
+      Sim.notify(state, "Day " + c.day + ", again. You remember how it went last time.");
+      wakeSound();
+    } catch { deathSummary(); }
+  }
+
   function deathSummary() {
     deathOfferUntil = null;
+    const checkpoint = read(permadeathKey) !== "1" && dayCheckpoint();
     show("Your story ends here", "<p>" + esc(state.player.name) + " survived until day " + day() + " at " + time(state.minutes) +
       " and killed " + state.kills + " infected.</p>" +
       "<p>Cause of death: " + esc(state.deathCause || "unknown causes") + ".</p>" +
+      (afterlifeResult ? "<p>After death: " + esc(afterlifeResult) + "</p>" : "") +
       (assistsOn() ? "<p>Assists on</p>" : "") +
-      '<div class="item-actions death-actions">' + button("Back to main menu", "new", false, "primary") +
-      button("Playtest report", "playtest") + button("Export save", "export") + "</div>", "dead");
-    body.querySelector('[data-action="new"]').focus();
+      (keepJournal() ? '<p class="journal-note">' + esc(state.player.name) + "'s journal survives: the next survivor starts with half of what they learned.</p>" : "") +
+      '<div class="item-actions death-actions">' + (checkpoint ? button("Restart day " + checkpoint.day, "restart-day", false, "primary") : "") +
+      button("Back to main menu", "new", false, checkpoint ? "" : "primary") + button("Share your run", "share-run") +
+      (testerTools ? button("Playtest report", "playtest") : "") + button("Export save", "export") + "</div>", "dead");
+    body.querySelector(checkpoint ? '[data-action="restart-day"]' : '[data-action="new"]').focus();
   }
 
   function skipAfterlife() {
+    afterlifeResult = "";
     state.afterlifePending = false;
     save();
     deathSummary();
   }
 
   function endAfterlife() {
+    if (afterlifeDemo) {                               // test link: back to the title, nothing was saved
+      afterlifeDemo = false;
+      afterlife = null;
+      resetInput();
+      return titleScreen();
+    }
+    afterlifeResult = Afterlife.summary(afterlife) || (afterlife ? "you stopped moving." : "");
     afterlife = null;
     resetInput();
     updateHud();
@@ -289,19 +468,37 @@
     if (afterlife) Afterlife.action(afterlife,kind);
   }
 
+  // Replacing a saved run takes a second tap within a few seconds. No browser confirm(): embedded pages (and some
+  // app views) answer it with "no" without showing it, which made New game do nothing.
+  let newRunArmedUntil = 0, newRunLabelTimer = null;
   function confirmNewRun() {
-    return $("continue-btn").hidden ||
-      window.confirm("Start a new run and replace the current save? Export it first if you want to keep it.");
+    if ($("continue-btn").hidden) return true;
+    const label = $("new-game-label");
+    if (performance.now() < newRunArmedUntil) {
+      newRunArmedUntil = 0; clearTimeout(newRunLabelTimer);
+      label.textContent = "Start a new game"; label.classList.remove("warn");
+      return true;
+    }
+    newRunArmedUntil = performance.now() + 6000;
+    label.textContent = "Tap again to replace your saved run. Export it first if you want to keep it.";
+    label.classList.add("warn");
+    clearTimeout(newRunLabelTimer);
+    newRunLabelTimer = setTimeout(() => { label.textContent = "Start a new game"; label.classList.remove("warn"); }, 6000);
+    return false;
   }
 
-  function start(longHaul = false) {
+  function start(longHaul = false, confirmed = false) {
     if (!traitsReady()) return;
+    if (longHaul && !confirmed && !read(prologueKey) && $("continue-btn").hidden) {   // first Easy game: the prologue first, with Skip
+      if (!confirmNewRun()) return;
+      return startPrologue(() => start(true, true));
+    }
     const preset = longHaul ? "longhaul" : $("difficulty").value;
     const role = $("role").value, startPoint = longHaul ? "shelter" : $("start-point").value;
     const profile = survivorProfile("setup");
     const seedInput = $("world-seed"), enteredSeed = seedInput.value.trim();
     if (enteredSeed && !/^\d{1,9}$/.test(enteredSeed)) { seedInput.reportValidity(); return; }
-    if (!confirmNewRun()) return;
+    if (!confirmed && !confirmNewRun()) return;
     wakeSound();
     if (longHaul) {
       $("difficulty").value = preset;
@@ -312,14 +509,17 @@
     }
     const seed = enteredSeed ? Number(enteredSeed) : Math.floor(Math.random()*1000000000);
     const run = Sim.createControl(preset, role, startPoint, preset === "custom" ? customRules : undefined, {...profile,seed});
+    applyJournal(run);
     run.difficultyOptions = Sim.difficultyOptions(run, savedAssists());
     run.pinStory = preset !== "longhaul";
+    // Objective help belongs to the run, never to the last mode played: Easy guided, Story standard, others from the toggle.
+    run.assist = preset === "longhaul" ? "guided" : preset === "campaign" || $("guide-enabled").checked ? "standard" : "off";
     run.waypoint = "";
     activate(run);
+    if (longHaul && confirmed && read(prologueKey)) Sim.notify(run, Data.prologue.easyLead);   // after the prologue: Easy's real first job
     rememberSetup();
     write(startChoiceKey, "advanced");
     save();
-    cue(170, 86, .3, .07);
   }
 
   // Every start path refuses an unpaid or contradictory trait selection instead of silently dropping it.
@@ -333,12 +533,22 @@
   }
 
   // Main menu primary action: the story campaign with the recommended setup (shelter start, marked map, beginner hints).
-  function startStory() {
+  function startStory(confirmed = false) {
     if (!traitsReady()) return;
+    if (confirmed !== true && !read(prologueKey) && !read(openingKey) && $("continue-btn").hidden) {   // first game: offer the prologue, never impose it
+      if (!confirmNewRun()) return;
+      const P = Data.prologue;
+      show(P.title, "<p>" + P.offer + "</p>" + '<div class="item-actions">' + button("Play the prologue", "prologue-story", false, "primary") +
+        button("Start the story", "story-direct") + "</div>", "prologue-offer");
+      return;
+    }
     $("difficulty").value = "campaign";
     $("start-point").value = "shelter";
     showStartDetail();
-    start();
+    start(false, confirmed === true);
+    // First story run with guidance on: a short guided first fight before the torn pages (Data.opening).
+    if (active() && !read(openingKey) && $("guide-enabled").checked && Sim.startOpening(state)) { updateHud(); save(); }
+    else if (active() && Sim.giveFirstLead(state)) { updateHud(); save(); }   // no opening: Eva's lead straight away
     if (active()) { write(startChoiceKey, "story"); $("advanced-start").open = false; } // next visit: options stay folded
   }
 
@@ -351,12 +561,12 @@
       skip ? Number(skip) : null, savedAssists());
     Object.assign(run.player,survivorProfile("setup"));
     run.traitEffects = Data.traitLoadout(run.player.traits).effects;
+    applyJournal(run);
     activate(run);
     write(skipKey, "");
     write(startChoiceKey, "recommended");
     $("advanced-start").open = false;
     save();
-    cue(170, 86, .3, .07);
   }
 
   function showStartDetail() {
@@ -419,7 +629,15 @@
     if (event.target.dataset.run === "true") {
       settings.pressure = form.get("pressure");
       if (!Sim.setDifficulty(state, settings)) {
-        if (!window.confirm("Increase damage, needs drain, and horde pressure for this run?")) return;
+        // A second tap confirms (no browser confirm(): embedded pages answer it with "no").
+        const button = event.target;
+        if (button.dataset.armed !== "yes") {
+          button.dataset.armed = "yes"; button.dataset.label ??= button.textContent;
+          button.textContent = "Tap again: more damage, faster needs and more hordes for this run";
+          setTimeout(() => { button.dataset.armed = ""; button.textContent = button.dataset.label; }, 6000);
+          return;
+        }
+        button.dataset.armed = "";
         if (!Sim.setDifficulty(state, settings, true)) return;
       }
       close();
@@ -471,6 +689,26 @@
     $("rules-btn").focus();
   }
 
+  // An imported save opens paused (the dialog stops the simulation) with where, when and how the survivor is.
+  function importSummary() {
+    const p = state.player, region = Regions.definitions[state.world.region].name, wounds = p.wounds.filter(w => !w.bandaged).length;
+    const near = Sim.threats(state).length, goal = Sim.pinnedGoal(state);
+    show("Save imported", "<p>" + esc(region) + " · Day " + day() + " · " + String(Math.floor(state.minutes % 1440 / 60)).padStart(2, "0") + ":" + String(Math.floor(state.minutes % 60)).padStart(2, "0") + "</p>" +
+      "<p>Health " + Math.ceil(p.hp) + " · " + (wounds ? wounds + (wounds === 1 ? " open wound" : " open wounds") : "no open wounds") +
+      (p.fracture > 0 ? " · broken leg" : "") + (near ? " · " + near + (near === 1 ? " infected" : " infected") + " close by" : "") + "</p>" +
+      (typeof goal === "string" ? "<p>" + esc(goal) + "</p>" : "") +
+      "<p>The game is paused. Nothing moves until you resume.</p>" + button("Resume", "resume", false, "primary"), "import-summary");
+  }
+
+  // Continue says what it will do: a survivor who died shows the summary, a living one resumes.
+  function continueLabel() {
+    let dead = false;
+    try { dead = JSON.parse(read(storageKey) || savedText || "null")?.mode === "dead"; } catch {}
+    const btn = $("continue-btn");
+    btn.innerHTML = '<svg class="icon"><use href="#play"/></svg> ' + (dead ? "View summary" : "Continue") + ' <svg class="icon end-icon"><use href="#arrow"/></svg>';
+    btn.title = dead ? "Your last survivor died. See the summary, or start a new game below." : "Resume your saved game.";
+  }
+
   function resumeSaved() {
     try {
       const primary = read(storageKey) || savedText;
@@ -489,6 +727,17 @@
     }
   }
 
+  // The assistant terminal (amigo1.lockdown-chat): a short chat with five prompts; the sim keeps the log and the pause.
+  function aiChat() {
+    const chat = state.campaign.chat, A = Data.aiChat, waiting = chat.until > Date.now();
+    const lines = chat.log.map(l => '<p class="item-meta"><strong>' + (l.who === "you" ? "You" : "Patchwork") + ':</strong> ' + esc(l.text) + '</p>').join("");
+    const left = Math.max(0, A.prompts - chat.used);
+    show("Assistant terminal", lines + (chat.done ? '<p>The terminal is quiet.</p>' + button("Back", "resume") :
+      '<p>' + (waiting ? "Out of tokens. Try again in " + Math.ceil((chat.until - Date.now()) / 60000) + " min." : "Prompts left: " + left) + '</p>' +
+      '<form id="ai-form" class="ai-form"><input id="ai-input" maxlength="200" autocomplete="off" aria-label="Prompt" placeholder="Type a prompt"><button class="small-button primary" type="submit"' + (waiting ? " disabled" : "") + '>Send</button></form>' + button("Back away", "resume")), "ai-chat");
+    $("ai-input")?.focus();
+  }
+
   function show(title, html, view) {
     resetInput();
     state.target = null; state.interaction = null; state.player.path = [];
@@ -500,7 +749,7 @@
     dialogView = view;
     $("close-dialog").hidden = view === "crossing";
     dialog.classList.toggle("wide", ["bag", "gear", "craft", "research", "rules", "map"].includes(view));
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) { dialog.showModal(); uiSound("uiOpen"); }
   }
 
   function close(checkpoint = true) {
@@ -512,6 +761,7 @@
     }
     dialog.close();
     dialogView = null;
+    uiSound("uiClose");
     resetInput();
     if (checkpoint && active()) save();
   }
@@ -526,15 +776,43 @@
     titleScreen();
   }
 
+  // Title with a saved run: Continue and "Start a new run"; the new-game choices open from that button (always open
+  // when there is no save). `open` true shows them and moves focus to Story campaign.
+  function showNewRunChoices(open) {
+    let dead = false;                                   // after a death the new run is the main action: keep the choices open
+    try { dead = JSON.parse(read(storageKey) || savedText || "null")?.mode === "dead"; } catch {}
+    const saved = !$("continue-btn").hidden && !dead;
+    // First time here (no saved run, introduction not played): offer Easy first. Buyers who die in the first minutes ask for refunds.
+    $("easy-first-btn").hidden = $("easy-first-detail").hidden = !$("continue-btn").hidden || Boolean(read(introKey));
+    $("new-run-btn").hidden = !saved || open;
+    document.querySelector(".hero-setup").classList.toggle("new-closed", saved && !open);
+    if (open) requestAnimationFrame(() => { $("new-game-label").scrollIntoView({block: "nearest"}); $("story-btn").focus({preventScroll: true}); });
+  }
+
+  // Pause > Start a new run: save this run (Continue keeps it) and open the title screen at "Start a new game".
+  function newRunMenu() {
+    menu();
+    if (state.mode !== "menu") return;
+    showNewRunChoices(true);
+  }
+
+  // game-ui-ux: focus the primary action (Continue, else Easy on a first visit, else Story campaign), on load and on return.
+  function focusTitle() {
+    if ($("hero").hidden || dialog.open) return;
+    ($("continue-btn").hidden ? $("easy-first-btn").hidden ? $("story-btn") : $("easy-first-btn") : $("continue-btn")).focus({preventScroll:true});
+  }
+
   function titleScreen() {
     if (lesson) return endLesson();
     close(false);
     state.mode = "menu";
     $("hero").hidden = false;
     $("advanced-start").open = read(startChoiceKey) === "advanced";
-    requestAnimationFrame(() => { if (!$("hero").hidden && !dialog.open) ($("continue-btn").hidden ? $("story-btn") : $("continue-btn")).focus({preventScroll:true}); }); // game-ui-ux: focus the primary action
-    $("intro-btn").textContent = read(introKey) ? "Replay introduction" : "Beginner introduction";
+    requestAnimationFrame(focusTitle);
+    $("intro-btn").textContent = read(introKey) ? "Replay controls tutorial" : "Controls tutorial";
     $("continue-btn").hidden = !savedText && !read(backupKey);
+    showNewRunChoices(false);
+    continueLabel();
     if (state.controlStart) $("start-point").value = state.controlStart;
     $("difficulty").value = state.difficulty;
     if (state.difficulty === "custom") customRules = state.rules;
@@ -557,16 +835,71 @@
     } catch { /* Audio is optional. */ }
   }
 
-  function cue(from, to, duration, gain) {
-    if (muted || !audio || audio.state !== "running") return;
-    const osc = audio.createOscillator(), volume = audio.createGain(), t = audio.currentTime;
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(from, t);
-    osc.frequency.exponentialRampToValueAtTime(to, t + duration);
-    volume.gain.setValueAtTime(gain, t);
-    volume.gain.exponentialRampToValueAtTime(.0001, t + duration);
-    osc.connect(volume).connect(audio.destination);
-    osc.start(t); osc.stop(t + duration);
+
+  // Ambience, room reverb and the moments the interface marks with a sound. Runs every frame; sound is optional.
+  const smallRooms = new Set(["Bathroom", "Toilets", "Storage", "Ticket booth", "Projection booth", "Closet", "Pantry"]);
+  let nextThunder = 0, nextHowl = 0, goalsDone = null, lastInput = -1e9, lastNotice = null;
+  // Every menu, panel and HUD button just clicks (playtest: GUI and menus are only a click, never a tone or chime);
+  // the in-game action buttons (attack, use, shove, run, sneak, search) make their own action sounds instead.
+  const actionButtons = new Set(["touch-attack", "touch-use", "touch-shove", "touch-run", "attack-btn", "shove-btn", "sneak-btn", "run-btn", "search-btn"]);
+  document.addEventListener("click", event => {
+    lastInput = performance.now();
+    const button = event.target.closest?.("button");
+    if (button && !button.disabled && !actionButtons.has(button.id)) uiSound(button.classList.contains("primary") ? "uiConfirm" : "uiClick");
+  }, true);
+  document.addEventListener("keydown", () => { lastInput = performance.now(); }, true);
+  // One tap is one click: a panel opening or closing in the same moment as the button's own click does not click again.
+  let lastUiSound = -1e9;
+  function uiSound(kind) {
+    const now = performance.now();
+    if (muted || !audio || now - lastUiSound < 120) return;
+    lastUiSound = now;
+    Soundscape.play(audio, {kind, x: 0, y: 0}, {x: 0, y: 0});
+  }
+  function updateSoundscape() {
+    if (!audio || muted) return;
+    if (afterlife || !active()) { Soundscape.ambience(audio, {}); Soundscape.setIndoor(audio, false); return; }
+    const p = state.player, world = state.world, tile = World.tileAt(world, p.x, p.y);
+    const building = tile?.building ? world.buildings.find(b => b.id === tile.building) : null;
+    const below = world.underground, inside = Boolean(building) || below;
+    Soundscape.setIndoor(audio, inside);
+    Soundscape.setRoom(audio, below ? "cave" : !building ? "outdoors" : smallRooms.has(tile.room) ? "small-room" :
+      building.type === "cinema" ? "cinema-hall" : "house");
+    const raining = state.weather === "Rain", heavy = raining && state.rules.weather === "rain";
+    const clock = state.minutes % 1440, night = clock < 390 || clock >= 1200, levels = {};
+    if (!below) {
+      const wind = inside ? .3 : 1;
+      // One real wind recording at three strengths; storms add howling gusts now and then.
+      levels.windBreeze = (heavy ? 1 : raining ? .9 : .8) * wind;
+      if (heavy) levels.rainHeavy = inside ? 0 : 1;
+      else if (raining) levels.rainLight = inside ? 0 : 1;
+      if (raining && inside) { levels.rainIndoor = heavy ? .45 : .15; levels.drip = .05; }   // on the roof: well under the rain outside
+      if (night && !raining) levels.night = inside ? .3 : 1;
+    } else levels.drip = .5;
+    const flames = [...(state.fires ?? []).filter(f => f.until > state.elapsed).map(f => [f, 1]),
+      ...world.objects.filter(o => o.kind === "campfire" && o.active).map(o => [o, .5])];
+    levels.fire = Math.max(0, ...flames.map(([f, strength]) => strength * Math.max(0, 1 - Math.hypot(f.x - p.x, f.y - p.y) / 8)));
+    levels.generatorRun = Math.max(0, ...world.objects.filter(o => o.kind === "generator" && o.running).map(o => Math.max(0, 1 - Math.hypot(o.x - p.x, o.y - p.y) / 14)));
+    if (p.vehicle) levels.engine = {level: .9, rate: .8 + Math.min(1.4, (p.driveSpeed ?? 0) / 6.2 * 1.4)};
+    Soundscape.ambience(audio, levels);
+    const now = state.elapsed;
+    if (raining && !below && now >= nextHowl) {
+      if (nextHowl) Soundscape.play(audio, {kind: "windHowl", x: p.x, y: p.y, muffled: inside}, p);
+      nextHowl = now + (heavy ? 18 : 45) + Math.random() * 30;
+    }
+    if (heavy && !below && now >= nextThunder) {
+      if (nextThunder) Soundscape.play(audio, {kind: Math.random() < .3 ? "thunderNear" : "thunderFar", x: p.x, y: p.y, muffled: inside}, p);
+      nextThunder = now + 35 + Math.random() * 45;
+    }
+    if (state.notice !== lastNotice) {
+      // Only for a refusal of your own action, never in a fight (hits and wounds post danger notices too).
+      const fighting = world.enemies.some(z => z.hp > 0 && z.alert > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 10);
+      if (state.notice?.danger && performance.now() - lastInput < 400 && !fighting) uiSound("uiClick");   // a click, not a bleep
+      lastNotice = state.notice;
+    }
+    const done = state.campaign?.completed.length ?? 0;
+    if (goalsDone !== null && done > goalsDone) uiSound("uiNotify");
+    goalsDone = done;
   }
 
   function syncSound() {
@@ -602,7 +935,8 @@
       const xp = state.player.skills[id] ?? 0, lv = Sim.level(state, id), max = Data.skillMax;
       const floor = Data.skillXp(lv), next = Data.skillXp(lv + 1);
       const detail = lv >= max ? " Maxed." : " " + Math.round((xp - floor) / (next - floor) * 100) + "% to level " + (lv + 1) + ".";
-      return [id, '<div class="effect-row"><b>' + esc(skill.name) + " · LV " + lv + "</b><p>" + esc(skill.desc) + detail + "</p></div>"];
+      const inherited = state.player.inherited?.[id] > 0 ? ' <span class="inherited-tag">Inherited</span>' : "";
+      return [id, '<div class="effect-row"><b>' + esc(skill.name) + " · LV " + lv + inherited + "</b><p>" + esc(skill.desc) + detail + "</p></div>"];
     }));
     return '<div style="margin-top:14px"><div class="section-label">SKILLS</div>' +
       Object.entries(Data.skillGroups).map(([group,ids]) =>
@@ -620,7 +954,11 @@
     return list;
   }
 
-  const taskTarget = o => o && (o.action === "travel" || Sim.isSupplyCache(state, o) || Sim.unreadClueAt(state, o) || o.action === "radio" && state.supplyRun === "return" ||
+  // Campaign story objects come first under Use, ahead of world notes and loot, until they are done.
+  const storyActions = new Set(["campaign-page", "eva-diary", "cinema-statue", "cinema-note", "grotto-plate", "westfields-ledger", "vic-diary", "ai-terminal"]);
+  const storyTarget = o => Boolean(o && storyActions.has(o.action) && o.active !== false &&
+    (o.action === "ai-terminal" ? !state.campaign?.chat.done : o.action === "cinema-statue" ? o.active : !o.read));
+  const taskTarget = o => o && (storyTarget(o) || o.action === "travel" || Sim.isSupplyCache(state, o) || Sim.unreadClueAt(state, o) || o.action === "radio" && state.supplyRun === "return" ||
     Chronicle.isUnseen(state.ledger,o) && !Sim.sceneProblem(state,o) || Sim.unreadNote(o) ||
     o.action === "garden" || o.action === "campfire" && Sim.fireBatch(state, o));
   const nearbyExit = () => Sim.nearby(state).find(o => o.action === "travel");
@@ -629,32 +967,35 @@
     const rank = o => {
       if (o.action === "travel") return -2;
       if ((o.action === "campfire" && Sim.fireBatch(state, o)?.remaining === 0) || Sim.gardenYield(state, o)) return -1;
+      if (storyTarget(o)) return -.8;
       if (taskTarget(o)) return -.5;
       return o.action === "loot" && (o.loot.length || Sim.unreadClueAt(state, o)) ? 0 :
         o.action === "door" ? .2 : o.action === "harvest" ? 2 : .5;
     };
     const choices = Sim.nearby(state).filter(o => (o.action || Sim.isFurniture(o)) && (o.action !== "loot" || !o.searched || o.loot.length ||
-      Sim.canStore(o) || Sim.unreadClueAt(state, o) || Sim.isSupplyCache(state, o)))
+      Sim.isStash(o) || Sim.unreadClueAt(state, o) || Sim.isSupplyCache(state, o)))
       .sort((a, b) => rank(a) - rank(b) || Sim.distance(state.player, a) - Sim.distance(state.player, b));
     return includeDecor || !choices.some(o => !o.decor) ? choices : choices.filter(o => !o.decor);
   }
 
   function guidedBat(choices) {
-    if (state.guideStep !== 0 || !$("guide-enabled").checked) return null;
+    if ((state.guideStep !== 0 || !$("guide-enabled").checked || Sim.assistLevel(state) === "off") && state.opening?.step !== 0 &&
+      !(lesson?.kind === "prologue" && lesson.stage === 1)) return null;
     return choices.find(o => o.kind === "drop" && !o.corpse &&
       o.loot.length === 1 && o.loot[0].id === "bat");
   }
 
   function interactionLabel(o) {
+    if (Sim.isSeat(o)) return "Sit";
     if (Sim.isFurniture(o)) return "Furniture";
     if (o.kind === "car") return "Vehicle";
     if (o.action === "loot") return "Loot";
     if (o.action === "door") return o.kind === "fence" ? "Fence" : o.boards ? "Barricade" :
       o.broken ? "Manage" : o.locked ? "Locked" : o.latched ? "Window" : o.open ? "Close" : "Open";
-    if (o.action === "bed") return state.player.fatigue >= 35 ? "Sleep" : "Rest";
+    if (o.action === "bed") return Sim.sleepReady(state) ? "Sleep" : "Rest";
     return ({bed:"Rest", barrel:"Collector", campfire:"Campfire", radio:"Radio", garden:"Garden", tap:"Tap", generator:"Generator",
       harvest:"Chop", dismantle:"Salvage", workbench:"Build", travel:"Cross", spring:"Fill", forage:"Forage", fish:"Fish",
-      "ledger-record":"Read", "ledger-event":"Investigate", "ledger-desk":"Dispatch",fungus:"Inspect",mushroom:"Inspect","field-note":"Read","campaign-page":"Read","cinema-statue":"Take","eva-diary":"Read","cinema-note":"Read","ironworks-terminal":"Read","ironworks-cage":"Dismantle",crib:"Look"}[o.action] || "Use");
+      "ledger-record":"Read", "ledger-event":"Investigate", "ledger-desk":"Dispatch",fungus:"Inspect",mushroom:"Inspect","field-note":"Read","campaign-page":"Read","grotto-plate":"Read","westfields-ledger":"Read","ai-terminal":"Talk","vic-diary":"Read","cinema-statue":"Take","eva-diary":"Read","cinema-note":"Read","ironworks-terminal":"Read","ironworks-cage":"Dismantle",crib:"Look"}[o.action] || "Use");
   }
 
   function canTalk() {
@@ -669,7 +1010,17 @@
     $(id).innerHTML = html;
   }
 
+  // The objective line: Easy names the job in hand and the day count, Story and others their pinned goal, Survival nothing.
+  function hudGoal() {
+    const run = state.longHaul;
+    if (!run) return Sim.pinnedGoal(state) ?? "";
+    const next = run.complete ? null : Sim.longHaulGoals(state).find(g => !g.done && g.text !== "Survive 30 days");
+    return (next ? next.text + " · " : "") + "Day " + run.days + "/30" + (run.complete ? " · complete" : "");
+  }
+
   function updateHud() {
+    const mapName = $("map-card-name"), regionName = Regions.definitions[state.world.region].name.toUpperCase();
+    if (mapName && mapName.textContent !== regionName) mapName.textContent = regionName;
     state.hideNavigation = navigation === "discover";
     $("map-btn").hidden = state.hideNavigation;
     $("map-card").hidden = state.hideNavigation;
@@ -677,9 +1028,16 @@
     $("afterlife-tools").hidden = !afterlife;
     $("lesson").hidden = !lesson;
     const inRun = active() && !lesson;
-    const goal = inRun ? state.longHaul ? state.longHaul.days + "/30 days" + (state.longHaul.complete ? " · complete" : "") : Sim.pinnedGoal(state) ?? "" : "";
-    const hint = inRun && $("guide-enabled").checked ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : "";
+    const onScreen = showObjective || Boolean(state.opening);   // the opening always shows its steps and Skip
+    const goal = inRun && onScreen ? hudGoal() : "";
+    if (state.flags?.openingDone && !read(openingKey)) write(openingKey, "1");
+    const tip = inRun ? Sim.openingHint(state) || (!state.longHaul ? Sim.campaignTip(state) : "") : "";   // campaign: always a next step, whatever the guide toggle says
+    const radio = inRun ? Sim.radioChecklist(state) : "";
+    const guide = inRun && $("guide-enabled").checked && Sim.assistLevel(state) !== "off";   // Survival: never
+    const hint = [onScreen ? tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : "") : "", radio].filter(Boolean).join(" · ");
     $("onboarding").hidden = !goal && !hint;
+    $("opening-skip").hidden = !(inRun && state.opening);
+    $("hint-btn").hidden = !(inRun && !state.opening && goal && Sim.assistLevel(state) === "standard");
     if ($("pinned-goal").textContent !== goal) $("pinned-goal").textContent = goal;
     if ($("guide-hint").textContent !== hint) $("guide-hint").textContent = hint;
     if (afterlife) {
@@ -712,8 +1070,10 @@
         "Use Attack or Space when you’re in reach. You can punch or pick up and equip the nearby bat.",
         "You’re ready. Start your own run from the title screen."
       ];
-      if ($("lesson-text").textContent !== prompts[lesson.stage]) $("lesson-text").textContent = prompts[lesson.stage];
-      $("lesson-exit").textContent = lesson.stage === 6 ? "Finish introduction" : "Skip introduction";
+      const P = Data.prologue, prologue = lesson.kind === "prologue", line = prologue ? prologueText() : prompts[lesson.stage];
+      if ($("lesson-text").textContent !== line) $("lesson-text").textContent = line;
+      $("lesson-exit").textContent = prologue ? (lesson.stage < 2 ? P.skip : lesson.then ? P.start : P.finish) :
+        lesson.stage === 6 ? "Finish introduction" : "Skip introduction";
     }
     const p = state.player, stats = [["hp", p.hp], ["st", p.stamina], ["food", p.hunger], ["water", p.hydration], ["rest", 100 - p.fatigue]];
     for (const [id, value] of stats) {
@@ -721,7 +1081,11 @@
       $(id + "-bar").style.width = Math.max(0, value) + "%";
     }
     $("day").textContent = "DAY " + String(day()).padStart(2, "0") + " · " + Sim.season(state).short;
-    $("timer").textContent = time(state.minutes);
+    const watch = itemCount("watch") > 0, reading = watch ? Sim.watchReading(state) : null;
+    // Without a wristwatch you only know the light (Morning, Afternoon, Evening, Night); the watch shows the exact time.
+    $("timer").textContent = watch ? reading.clock + " · " + (reading.left >= 60 ? Math.floor(reading.left / 60) + "h" : reading.left + "m") + (reading.night ? " to dawn" : " to dark") :
+      partOfDay(state.minutes);
+    $("timer").title = watch ? "Wristwatch: " + reading.text : "Find a wristwatch to know the exact time.";
     $("weather").textContent = state.weather;
     const area = Regions.definitions[state.world.region], zone = World.zoneAt(state.world, p.x, p.y);
     $("location").textContent = state.mode === "menu" ? "COLD VALE" : state.world.region === Regions.home || zone.short === area.name.toUpperCase() ?
@@ -752,17 +1116,21 @@
     $("roof-toggle").setAttribute("aria-label", state.roofsHidden ? "Show roofs" : "Hide roofs");
     $("move-stick").hidden = !active();
     $("touch-controls").hidden = !active();
-    $("touch-attack").hidden = !active() || Boolean(car);
+    $("touch-attack").hidden = !active();
     $("touch-run").hidden = Boolean(car);
     $("touch-run").setAttribute("aria-pressed", String(touchRun));
-    $("touch-shove-label").textContent = car ? "Brake" : "Shove";
-    $("touch-shove-icon").setAttribute("href", car ? "#brake" : "#shove");
+    $("touch-attack-label").textContent = car ? "Gas" : "Attack";
+    $("touch-attack-icon").setAttribute("href", car ? "#arrow" : "#aim");
+    $("touch-shove-label").textContent = car ? "Exit" : "Shove";
+    $("touch-shove-icon").setAttribute("href", car ? "#exit" : "#shove");
+    if (!car) { pedal.gas = pedal.brake = false; }
     const destination = Sim.destination(state);
     $("destination-label").textContent = destination ? destination.name + " · " + Math.round(Sim.distance(state.player,destination)) + " m" : "Choose destination";
     $("zoom-label").textContent = (state.zoom || 1).toFixed(2).replace(/0$/,"") + "×";
     $("carry").textContent = formatWeight(Sim.weight(p.bag)) + " / " + Sim.capacity(state) + " kg";
     $("map-seed").textContent = "SEED " + state.seed;
     $("sneak-btn").setAttribute("aria-pressed", String(state.quiet));
+    $("run-btn").setAttribute("aria-pressed", String(touchRun && !state.quiet));
     updateBelt();
     for (const id of ["search", "shove", "pack", "gear", "craft", "pause"]) $(id + "-btn").disabled = !active();
     $("attack-btn").disabled = !active() || Boolean(car);
@@ -771,8 +1139,9 @@
     $("attack-btn").classList.toggle("ready", attackReady);
     const touchReady = state.difficultyOptions?.aim && state.difficultyOptions.aim !== "off" ?
       active() && p.cooldown <= 0 && Boolean(Sim.touchAttackTarget(state)) && !Sim.weaponProblem(state) : attackReady;
-    $("touch-attack").classList.toggle("ready", touchReady);
+    $("touch-attack").classList.toggle("ready", !car && touchReady);
     $("sneak-btn").disabled = !active() || Boolean(car);
+    $("run-btn").disabled = !active() || Boolean(car);
     const choices = active() && !car ? nearbyObjects() : [];
     const o = choices[0], talk = !car && canTalk();
     const bat = guidedBat(choices);
@@ -781,9 +1150,14 @@
     const multiple = choices.length + Number(talk) > 1 && !taskTarget(o);
     const context = car ? (exit ? "Cross" : "Exit") : multiple ? "Nearby" : o ? interactionLabel(o) : talk ? "Talk" : track ? "Tracks" : "Use";
     $("context-label").textContent = bat ? "Take bat" : context;
-    $("touch-use-label").textContent = bat ? "Take bat" : car || track ? context : "Use";
-    $("touch-use-icon").setAttribute("href", !bat && (exit || o?.action === "travel") ? "#map" : car ? "#exit" : "#search");
-    $("touch-use").classList.toggle("ready", Boolean(car || talk || o || track));
+    $("touch-use-label").textContent = car ? "Brake" : bat ? "Take bat" : track ? context : "Use";
+    $("touch-use-icon").setAttribute("href", car ? "#brake" : !bat && o?.action === "travel" ? "#map" : "#search");
+    $("touch-use").classList.toggle("ready", Boolean(!car && (talk || o || track)));
+    // Driving: Shove is the way out of the car (or across the signpost the car is at).
+    if (car) {
+      $("touch-shove-label").textContent = exit ? "Cross" : "Exit";
+      $("touch-shove-icon").setAttribute("href", exit ? "#map" : "#exit");
+    }
     setHtml("objectives", objectiveHtml());
     $("quest-count").textContent = objectives().filter(o => o.done).length + " / 4";
     setHtml("radio-log", state.messages.filter(m => m?.lang === "en" && typeof m.text === "string").slice(-3).reverse().map(m => '<p' + (m.danger ? ' class="danger"' : "") + "><time>" + time(m.time) + "</time><span>" + esc(m.text) + "</span></p>").join(""));
@@ -806,7 +1180,7 @@
       "<p>Tap the ground to walk or double-tap to run. In a vehicle, use Brake and Exit. Use +/− to zoom and Roofs or T to hide roofs. Menus pause the game.</p>" +
       "<p>Open Map to mark a crossing. Follow its arrow to the signpost, then tap the sign or press F to cross. The north trail is on foot. Road crossings take vehicles.</p>" +
       "<p>Use the speaker button for sound. Shuffling steps can warn of a horde. Use Listen at doors to check for movement. A closed bedroom can hide an infected. Set a wristwatch down as a timed distraction in Gear.</p>" +
-      "<p>In Inventory, use Nearby to choose a source, or Backpack to pin supplies and store matching items. Look for notes while searching buildings. Read them again in the journal’s Outbreak log.</p>" + button("Research and game systems", "research"), "help");
+      "<p>In Inventory, use Nearby to choose a source, or Backpack to pin supplies and store matching items. Look for notes while searching buildings. Read them again in the journal’s Outbreak log.</p>", "help");
   }
 
   function landmarks() {
@@ -871,18 +1245,31 @@
 
   function savePinForm() {
     if (!active() || dialogView !== "map" || !pinDraft) return;
-    if (!Sim.saveMapPin(state, pinDraft, $("pin-name").value, $("pin-kind").value, pinDraft.id)) {
+    const pin = Sim.saveMapPin(state, pinDraft, $("pin-name").value, $("pin-kind").value, pinDraft.id);
+    if (!pin) {
       $("pin-status").textContent = state.mapPins.length >= Data.maxMapPins && !pinDraft.id ? "Remove a pin before adding another." : "Enter a name for this pin.";
       return;
     }
     save();
     map();
-    $("pin-status").textContent = "Pin saved.";
+    updateHud();
+    $("pin-status").textContent = Sim.destination(state)?.id === pin.id ? "Pin saved and marked: follow the arrow." : "Pin saved.";
   }
 
+  // Item icons (tools/pixelforge icons): 16 x 16 pixel art per item, shown at 2x on a slot tinted by the item's group.
+  // Until assets/icons/items.json loads, or for an item drawn after the atlas, the old line icon stands in.
+  let itemIcons = null;
+  try {
+    fetch("assets/icons/items.json?v=" + itemIconsVersion).then(r => r.json()).then(index => { itemIcons = index; }).catch(() => {});
+  } catch {}
   function itemIcon(id) {
+    const n = itemIcons?.icons?.[id], d = Data.items[id];
+    if (Number.isInteger(n)) {
+      const size = itemIcons.cell * 2, x = n % itemIcons.cols * size, y = Math.floor(n / itemIcons.cols) * size;
+      return '<span class="item-icon group-' + String(d.group).toLowerCase() + '" style="background-position:-' + x + "px -" + y + 'px"></span>';
+    }
     const sprite = View.weaponIcon(id);
-    return sprite ? '<img class="weapon-item-icon" src="' + sprite + '" alt="">' : icon(Data.items[id].icon);
+    return sprite ? '<img class="weapon-item-icon" src="' + sprite + '" alt="">' : icon(d.icon);
   }
 
   function weaponCondition(item) {
@@ -943,7 +1330,7 @@
       const pinned = state.player.pinned.includes(item.id);
       const useLabel = item.id === "flashlight" ? item === Sim.activeLight(state) ? "Switch off" : "Switch on" :
         d.damage ? equipped ? "Unequip" : "Equip" : d.slot ? worn ? "Remove" : "Equip" :
-        ({book:state.player.readBooks?.includes(item.id) ? "Studied" : "Read", food:"Eat", water:"Drink", bandage:"Bandage", disinfectant:"Disinfect", backpack:"Equip pack", painkiller:"Take"}[d.use] || "");
+        ({book:state.player.readBooks?.includes(item.id) ? "Studied" : "Read", food:"Eat", water:"Drink", bandage:"Bandage", disinfectant:"Disinfect", backpack:"Equip pack", painkiller:"Take", serum:"Inject", violin:"Play",molotov:"Throw"}[d.use] || "");
       return '<div class="item-row bag-item ' + (equipped || worn ? "equipped-item" : "") + '"><div><div class="item-top">' +
         itemIcon(item.id) + "<b>" + esc(Sim.itemName(state,item.id)) + " ×" + item.qty + '</b></div><div class="item-meta">' + itemDescription(item) + '</div></div><div class="item-actions">' +
         (useLabel ? button(useLabel, (equipped ? "unequip-" : "use-") + index, (d.use === "food" && Sim.isSpoiled(state,item)) || (d.use === "book" && state.player.readBooks?.includes(item.id)), "primary") : "") +
@@ -1106,7 +1493,7 @@
     p.bag.forEach((item, index) => {
       const d = Data.items[item.id], backpack = d.use === "backpack";
       if (item.id === "flashlight") {
-        lighting.push('<div class="item-row bag-item"><div><div class="item-top">' + icon(d.icon) + '<b>Flashlight</b></div><div class="item-meta">' +
+        lighting.push('<div class="item-row bag-item"><div><div class="item-top">' + itemIcon("flashlight") + '<b>Flashlight</b></div><div class="item-meta">' +
           itemDescription(item) + " · Batteries ×" + itemCount("battery") + '</div></div><div class="item-actions">' +
           button(item === lamp ? "Switch off" : "Switch on", "light-" + index, Boolean(p.vehicle), "primary") +
           button("Replace battery", "battery-" + index, item.charge >= Data.flashlight.capacity || !itemCount("battery")) + "</div></div>");
@@ -1141,6 +1528,7 @@
       (p.traits?.length ? '<p class="item-meta">' + p.traits.map(id => esc(Data.traits[id].name + " (" + Data.traits[id].description + ")")).join(" · ") + '</p>' : "") +
       '<div class="stats-summary"><span>LOAD · ' + formatWeight(Sim.weight(p.bag)) + " / " + Sim.capacity(state) + " kg</span></div>" +
       '<div class="item-actions">' + button("Backpack", "equipment-backpack") + button("Customize survivor", "edit-survivor") + button("Customize quick belt", "belt-edit", false, "primary") +
+      (itemCount("watch") ? '<p class="item-meta watch-reading">Wristwatch: ' + esc(Sim.watchReading(state).text) + ".</p>" : "") +
       (itemCount("watch") ? button("Wait with wristwatch", "watch-wait", Boolean(p.vehicle)) +
         button("Place watch alarm · 10 s", "arm-watch", Boolean(p.vehicle || state.atmosphere.alarm)) : "") + "</div>" +
       (lighting.length ? '<section class="inventory-section"><h3>LIGHTING</h3><div class="inventory-items">' + lighting.join("") + "</div></section>" : "") +
@@ -1295,7 +1683,7 @@
       button("Garden & kitchen" + (state.flags.gardenMeal ? " ✓" : ""), "garden-project") +
       button("Shelter utilities", "utilities") +
       button("Regional map", "regional-map") +
-      button("Playtest report", "playtest", state.mode === "menu") +
+      (testerTools ? button("Playtest report", "playtest", state.mode === "menu") : "") +
       '</div><div class="waypoint-actions">' +
       landmarks().map(([id,label]) => button("Mark " + esc(label), "mark-" + id, !active())).join("") +
       '</div>' + fieldNotes + '<div class="objectives">' + objectiveHtml() + '</div><p>These tasks are optional. Keep exploring after you repair the radio.</p>' +
@@ -1303,7 +1691,7 @@
       '<p>Eva · ' + esc(evaStatus) + '</p><div class="item-actions">' +
       button("Water for the shelter" + (state.flags.water ? " ✓" : ""), "water-project", false, "primary") +
       button("Save now", "save", state.mode === "menu") + button("Export save", "export", state.mode === "menu") + button("Import save", "import") +
-      button("What's new", "releases") + button("Research and sources", "research") + "</div>", "diary");
+      "</div>", "diary");
   }
 
   function dispatchStatus() {
@@ -1402,8 +1790,11 @@
       const status = attempt?.failed ? "That input reset the sequence. Try again." :
         (attempt?.step ?? 0) + " / " + entry.game.sequence.length + " inputs accepted";
       const controls = entry.game.buttons.map((label, choice) => button(esc(label), "ledgerplay-" + index + "-" + choice)).join("");
+      // The answer is in the record that unlocked this test: let the player reread it without losing their place.
+      const clues = (entry.needs ?? []).filter(id => Chronicle.has(ledger,id))
+        .map(id => button("Review clue" + (entry.needs.length > 1 ? ": " + esc(Chronicle.entries[id].title) : ""), "ledgerclue-" + index + "-" + id)).join("");
       show(o.name, read + '<p class="item-meta" role="status">' + esc(status) + '</p><div class="item-actions">' +
-        controls + back + '</div>', "object-" + index);
+        controls + '</div><div class="item-actions">' + clues + back + '</div>', "object-" + index);
       return;
     }
     const action = found ? (Sim.reachableObject(state,cache) ? button("Open parcel", "ledgerloot-" + index, false, "primary") : '') :
@@ -1592,21 +1983,6 @@
       button("Back to journal", "diary") + "</div>", "utilities");
   }
 
-  function releases() {
-    show("What's new", Research.releases.map(release => '<section class="research-section"><h3>Version ' +
-      esc(release.version) + '</h3><div class="item-meta">' + esc(release.date) + '</div>' +
-      release.changes.map(change => '<p>• ' + esc(change) + '</p>').join("") +
-      (release.checks ? '<p>' + esc(release.checks) + '</p>' : "") + '</section>').join(""), "releases");
-  }
-
-  function research() {
-    show("Research and sources", '<div class="source-note">' + esc(Research.scope) + "</div><p>Reviewed on " + Research.date + ". The community sources describe individual experiences and suggestions.</p>" +
-      '<table class="research-table"><thead><tr><th>System</th><th>Status</th><th>Current coverage</th></tr></thead><tbody>' +
-      Research.systems.map(row => "<tr>" + row.map(cell => "<td>" + esc(cell) + "</td>").join("") + "</tr>").join("") + "</tbody></table>" +
-      Research.sources.map(source => '<section class="research-section"><h3>' + esc(source.name) + '</h3><div class="item-meta">' + esc(source.kind) + "</div><p>" + esc(source.finding) + "</p><p>" + esc(source.decision) + '</p><a class="source-link" href="' + source.url + '" target="_blank" rel="noopener noreferrer">View source ↗</a></section>').join("") +
-      '<section class="research-section"><h3>PZwiki</h3><p>Automated access to the wiki was blocked.</p><a class="source-link" href="https://pzwiki.net/wiki/Main_Page" target="_blank" rel="noopener noreferrer">Open the official wiki ↗</a></section>', "research");
-  }
-
   function npcPanel() {
     const n = state.world.npc, near = Sim.distance(state.player, n) <= 1.85;
     if (n.mode === "injured") {
@@ -1698,13 +2074,21 @@
       '<div class="item-actions">' + action + warm + "</div></section>", "object-" + id);
   }
 
+  // Sit or lie down and let time pass quickly (no tiredness needed): 1 h, 3 h, or until dusk/dawn.
+  function waitButtons(id) {
+    const night = Sim.isNight(state);
+    return button("Wait 1 h", "restwait-" + id + "-60") + button("Wait 3 h", "restwait-" + id + "-180") +
+      button(night ? "Wait until dawn" : "Wait until dusk", "restwait-" + id + "-" + (night ? "dawn" : "dusk"));
+  }
+
   function objectPanel(o, feedback = "") {
     if (!o?.active) return;
     if (Chronicle.isScene(o) || o.action === "ledger-desk") { ledgerPanel(o); return; }
     if (o.delivery && Sim.readDispatchReport(state,o)) { save(); ledgerReport(o); return; }
     const id = objectIndex(o);
     if (Sim.isFurniture(o)) {
-      show(o.name, '<div class="item-actions">' + button("Dismantle…", "furnituremenu-" + id) +
+      show(o.name, (Sim.isSeat(o) ? "<p>Sit down to rest. Resting restores your strength and helps wounds heal; sleep needs a bed.</p>" : "") +
+        '<div class="item-actions">' + (Sim.isSeat(o) ? button("Sit and rest", "seatrest-" + id, false, "primary") + waitButtons(id) : "") + button("Dismantle…", "furnituremenu-" + id) +
         button("Back", "interactions") + "</div>", "object-" + id);
       return;
     }
@@ -1733,9 +2117,11 @@
         o.latched ? "The latch is on the inside. Use a crowbar or break the glass from outside." : "";
       show(o.name, "<p>" + condition + " · " + o.boards + " extra planks · Strength " + Math.round(o.hp) +
         "</p>" + (explanation ? "<p>" + explanation + "</p>" : "") +
+        (window && (o.open || broken) && !o.boards ? "<p>The window is open: climb through it, or walk straight through the gap.</p>" : "") +
         (force ? "<p>Breaking glass is loud. An equipped melee weapon keeps your hands clear of the glass.</p>" : "") +
         (feedback ? '<p class="bag-feedback" role="status">' + esc(feedback) + "</p>" : "") +
         '<div class="item-actions">' + (o.kind === "fence" || broken ? "" : button(o.open ? "Close" : o.locked ? "Unlock with key" : o.latched ? "Unlatch" : "Open", "door-" + id, blocked, "primary")) +
+        (window && (o.open || broken) && !o.boards ? button("Climb through", "climb-" + id, false, "primary") : "") +
         (pry ? button("Pry with crowbar", "pry-" + id, Boolean(Sim.breachProblem(state, o, "pry"))) : "") +
         (force ? button("Smash glass", "smash-" + id, Boolean(Sim.breachProblem(state, o, "smash")), "danger") : "") +
         (Sim.canListen(state,o) ? button("Listen", "listen-" + id) : "") +
@@ -1773,6 +2159,22 @@
     }
     if (o.action === "campaign-page") {
       if (Sim.readCampaignPage(state,o)) save();
+      return;
+    }
+    if (o.action === "grotto-plate") {
+      if (Sim.readGrottoPlate(state,o)) save();
+      return;
+    }
+    if (o.action === "ai-terminal") {
+      if (Sim.useAiTerminal(state,o)) aiChat();
+      return;
+    }
+    if (o.action === "vic-diary") {
+      if (Sim.readVicDiary(state,o)) save();
+      return;
+    }
+    if (o.action === "westfields-ledger") {
+      if (Sim.readFieldsLedger(state,o)) save();
       return;
     }
     if (o.action === "mushroom") {
@@ -1845,11 +2247,25 @@
       return;
     }
     if (o.action === "radio") {
+      const rows = Sim.radioNeeds(state), ready = rows.every(r => Sim.available(state, r.id) >= r.qty);   // the repair also takes from crates in reach
+      const list = '<table class="radio-needs"><thead><tr><th>Needed</th><th>Why</th><th>Carried</th><th>In shelter</th></tr></thead><tbody>' +
+        rows.map(r => "<tr><td>" + (r.carried + r.stored >= r.qty ? "✓ " : "") + r.qty + " " + esc(r.id === "part" && r.qty > 1 ? "Radio components" : Data.items[r.id].name) + "</td><td>" + esc(r.why) +
+          '</td><td class="num">' + r.carried + '</td><td class="num">' + r.stored + "</td></tr>").join("") + "</tbody></table>" +
+        (rows.some(r => r.missing) ? "<p>Where to look: " + rows.filter(r => r.missing).map(r => esc(Data.items[r.id].name) + ", " + esc(r.where)).join("; ") + ".</p>" : "") +
+        (!ready && rows.every(r => r.carried + r.stored >= r.qty) ? "<p>Everything is in the shelter. Carry it to the radio.</p>" : "");
       const detail = state.flags.radio ? "<p>The water tower relay is on 87.6 FM.</p>" :
-        "<p>The radio needs 2 radio components, 2 scrap and 1 fuel for the generator. Search the workshop and police station.</p><p>Broadcasting makes noise. Secure the shelter before switching it on.</p>";
+        "<p>Mara's relay is on 87.6. Getting the shelter radio working takes three things.</p>" + list +
+        "<p>Broadcasting makes noise. Secure the shelter before switching it on.</p>";
       const label = !state.flags.radio ? "Repair and broadcast" : state.supplyRun === "return" ? "Report cache recovered" :
         state.supplyRun === "complete" ? "Read check-in" : "Read reply";
-      show("Shelter radio", detail + button(label, "context-" + id, false, "primary"), "object-" + id);
+      show("Shelter radio", detail + button(label, "context-" + id, !state.flags.radio && !ready, "primary") +
+        (state.flags.radio ? "" : " " + button(state.flags.radioPin ? "Unpin checklist" : "Pin checklist", "radiopin-" + id)), "object-" + id);
+      return;
+    }
+    if (o.action === "bed" && o.kind !== "tent" && !state.player.resting && !Sim.sleepReady(state)) {
+      show(o.name ?? "Bed", "<p>You are not tired enough to sleep. Lie down to rest, or wait while time passes quickly.</p>" +
+        '<div class="item-actions">' + button("Lie down and rest", "context-" + id, false, "primary") + waitButtons(id) +
+        button("Back", "interactions") + "</div>", "object-" + id);
       return;
     }
     Sim.contextual(state, o);
@@ -1910,7 +2326,13 @@
     else if (choices.length) interactions(choices, talk);
     else if (talk) npcPanel();
     else if (Sim.inspectTrack(state)) { save(); updateHud(); }
-    else bag("nearby");
+    else {
+      // Nothing in reach: point at the closest thing a step or two away instead of opening an empty Nearby list.
+      const far = !Sim.containers(state).length && state.world.objects.filter(o => o.active && o.action && o.action !== "harvest" && !o.decor &&
+        Sim.distance(state.player, o) < 2.8).sort((a, b) => Sim.distance(state.player, a) - Sim.distance(state.player, b))[0];
+      if (far) { Sim.notify(state, "Move closer to the " + (far.action === "door" ? far.kind : far.name.toLowerCase()) + "."); updateHud(); }
+      else bag("nearby");
+    }
   }
 
   function strike(enemy = Sim.attackTarget(state)) {
@@ -1928,14 +2350,49 @@
     return false;
   }
 
-  function pause() {
+  // `focus` names the button to focus again after a toggle redraws the menu (default Resume).
+  function pause(why, focus = "resume") {
+    const auto = why === "auto";
     if (!active()) return;
     if (dialog.open) { close(); return; }
-    show("Paused", "<p>The game is paused.</p>" + button("Resume", "resume", false, "primary") +
-      '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
-      ((state.guideStep === undefined && !state.longHaul) || lesson ? "" : button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle")) +
-      button("Atmosphere: " + atmosphereLabels[visualAtmosphere()], "atmosphere-options") +
-      (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + "</div>", "pause");
+    const intro = auto ? '<p class="auto-pause-note">Parent mode paused the game: ' + autoPause + " seconds with no touch or key, so we froze the apocalypse. " +
+      "Kids? Doorbell? Something boiling over? Go. The infected will wait (they are very patient, being dead).</p>" +
+      "<p>Nothing moves until you press Resume. Playing without interruptions? Turn parent mode off here, or change its delay in Pause or Options.</p>" : "<p>The game is paused.</p>";
+    const resume = button("Resume", "resume", false, "primary");
+    // Short like most pause menus: Resume, Save and exit, then one door each for settings and the save file. Rarely used
+    // switches live on the Settings screen, so the pause menu fits a phone without scrolling.
+    show(auto ? "Paused (auto)" : "Paused", intro + '<div class="item-actions pause-resume">' + resume + (auto ? button("Turn off parent mode", "auto-pause-off") : "") + "</div>" +
+      '<div class="item-actions pause-group">' + button("Save and exit", "menu") + button("Settings", "settings") + button("Save file", "save-file") +
+      (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + "</div>", "pause");
+    focusIn("pause", focus);
+  }
+
+  function focusIn(view, focus) {
+    if (dialogView === view) (body.querySelector('[data-action="' + focus + '"]') || body.querySelector("[data-action]"))?.focus({preventScroll: true});
+  }
+
+  const pauseGroup = (label, html) => html ? '<div class="section-label pause-label">' + label + '</div><div class="item-actions pause-group">' + html + "</div>" : "";
+  const backToPause = () => '<div class="item-actions pause-resume">' + button("Back", "pause-back", false, "primary") + "</div>";
+
+  // Pause > Settings: how the run plays, then screen and sound. A toggle redraws this screen with its new value.
+  function settingsMenu(focus = "pause-back") {
+    if (!active()) return;
+    const help = lesson ? "" : state.longHaul ? button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle") :
+      state.guideStep === undefined ? button("Objective help: " + (Sim.assistLevel(state) === "off" ? "off" : "on"), "assist-toggle") : "";
+    show("Settings", backToPause() +
+      pauseGroup("PLAY", help + (lesson || Sim.assistLevel(state) === "off" ? "" : button("Objective on screen: " + (showObjective ? "on" : "off"), "objective-toggle")) + (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + button(parentLabel(), "auto-pause-toggle") +
+        (lesson ? "" : button(read(permadeathKey) === "1" ? "Permadeath: on" : "Permadeath: off (restart the day)", "permadeath-toggle"))) +
+      pauseGroup("SCREEN AND SOUND", button("Sound, text, controls", "atmosphere-options") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") +
+        button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead")), "settings");
+    focusIn("settings", focus);
+  }
+
+  // Pause > Save file: the game autosaves; this is for saving now and moving a save to another device.
+  function saveFileMenu(focus = "pause-back") {
+    if (!active()) return;
+    show("Save file", backToPause() + "<p>The game saves by itself. Export keeps a copy you can import on another device.</p>" +
+      '<div class="item-actions pause-group">' + button("Save now", "save") + button("Export", "export") + button("Import", "import") + "</div>", "save-file");
+    focusIn("save-file", focus);
   }
 
   function visualAtmosphere() {
@@ -1946,13 +2403,24 @@
     const selected = Object.hasOwn(atmosphereLabels, atmosphereChoice) ? atmosphereChoice : "default";
     const options = Object.entries({default:"Graphics default (" + (look === "fast" ? "Reduced" : "Full") + ")", ...atmosphereLabels})
       .map(([id,label]) => '<option value="' + id + '"' + (id === selected ? " selected" : "") + '>' + label + '</option>').join("");
-    show("Atmosphere effects", '<form id="atmosphere-form"><div class="rules-grid"><label>Effects<select name="effects">' +
+    const displayHtml = '<div class="section-label">TEXT AND CONTROLS</div><div class="rules-grid">' +
+      Object.entries(displayChoices).map(([id, choices]) => '<label>' + displayLabels[id] + '<select name="display-' + id + '">' +
+        Object.entries(choices).map(([v, label]) => '<option value="' + v + '"' + (display[id] === v ? " selected" : "") + '>' + label + '</option>').join("") +
+        '</select></label>').join("") + '</div>';
+    show("Options", '<form id="atmosphere-form">' + displayHtml + '<div class="section-label">ATMOSPHERE</div><div class="rules-grid"><label>Effects<select name="effects">' +
       options + '</select></label></div><label class="onboarding-option"><input type="checkbox" name="reduce-flicker"' +
-      (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><div class="section-label">SOUND</div><div class="rules-grid">' +
+      (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><label class="onboarding-option"><input type="checkbox" name="vibration"' +
+      (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="rules-grid"><label>Parent mode (pause when idle): <output id="auto-pause-value">' + autoPauseText(autoPause) +
+      '</output><input type="range" name="auto-pause" id="auto-pause-range" min="0" max="' + Data.autoPause.max + '" step="1" value="' + autoPause +
+      '" aria-label="Parent mode delay in seconds, 0 is off"></label></div><div class="section-label">SOUND</div><div class="rules-grid">' +
       Object.entries(volumeLabels).map(([id,label]) => '<label>' + label + '<input type="range" name="vol-' + id + '" min="0" max="100" step="5" value="' +
         Math.round(soundVolumes[id] * 100) + '"></label>').join("") + '</div><div class="item-actions">' +
       '<button type="submit" class="small-button primary">Apply</button></div></form>', "atmosphere-options");
+    $("auto-pause-range").addEventListener("input", event => { $("auto-pause-value").textContent = autoPauseText(autoPauseSlider(Number(event.target.value))); });
   }
+  // Slider: far left is off; 1 and 2 s are too short to play, so they count as the minimum.
+  const autoPauseSlider = n => n <= 0 ? 0 : Math.min(Data.autoPause.max, Math.max(Data.autoPause.min, Math.round(n)));
+  const autoPauseText = n => n ? "after " + n + " s" : "off";
 
   function applyAtmosphere(event) {
     event.preventDefault();
@@ -1962,9 +2430,64 @@
     reduceFlicker = form.has("reduce-flicker");
     write(atmosphereKey, atmosphereChoice);
     write(flickerKey, reduceFlicker ? "1" : "0");
+    vibration = form.has("vibration");
+    write(vibrationKey, vibration ? "1" : "0");
+    autoPause = autoPauseDelay(autoPauseSlider(Number(form.get("auto-pause"))), autoPause);
+    write(autoPauseKey, String(autoPause));
     soundVolumes = Soundscape.setVolumes(Object.fromEntries(Object.keys(volumeLabels).map(id => [id, Number(form.get("vol-" + id)) / 100])));
     write(volumeKey, JSON.stringify(soundVolumes));
+    for (const id of Object.keys(displayChoices)) {
+      const v = form.get("display-" + id);
+      if (Object.hasOwn(displayChoices[id], v)) { display[id] = v; write(displayKeys[id], v); }
+    }
+    applyDisplay();
     close();
+  }
+
+  // A 1200×630 card of the run (the last frame of the world, days, kills, cause) for the phone's share sheet or a download.
+  // Every death becomes something a player can post; the link brings new players in.
+  const gameLink = "https://last-clonez.pro-vfm.workers.dev/";
+  function runCard() {
+    const card = document.createElement("canvas"); card.width = 1200; card.height = 630;
+    const g = card.getContext("2d"), days = day(), region = Regions.definitions[state.world.region].name;
+    g.fillStyle = "#0f120f"; g.fillRect(0, 0, 1200, 630);
+    if (canvas.width && canvas.height) {                 // the place it ended, cropped to fill the card
+      const k = Math.max(1200 / canvas.width, 630 / canvas.height), w = canvas.width * k, h = canvas.height * k;
+      g.filter = "brightness(1.7) saturate(1.1)"; g.drawImage(canvas, (1200 - w) / 2 + 220, (630 - h) / 2, w, h); g.filter = "none";
+    }
+    const shade = g.createLinearGradient(0, 0, 1200, 0);
+    shade.addColorStop(0, "#0f120ff7"); shade.addColorStop(.42, "#0f120fd8"); shade.addColorStop(.7, "#0f120f30"); shade.addColorStop(1, "#0f120f00");
+    g.fillStyle = shade; g.fillRect(0, 0, 1200, 630);
+    g.textBaseline = "alphabetic";
+    g.fillStyle = "#dfb579"; g.font = "700 20px ui-monospace, monospace"; g.fillText("LAST CLONEZ · " + region.toUpperCase(), 64, 92);
+    g.fillStyle = "#f1ead6"; g.font = "900 96px system-ui, sans-serif";
+    g.fillText("Survived " + (days === 1 ? "1 day" : days + " days"), 60, 214);
+    g.font = "600 34px system-ui, sans-serif"; g.fillStyle = "#d5d0bd";
+    g.fillText(state.player.name + " fell on day " + days + " at " + time(state.minutes) + ".", 64, 274);
+    const lines = [state.kills + " infected killed", "Killed by " + (state.deathCause || "unknown causes")];
+    if (afterlifeResult) lines.push("After death: " + afterlifeResult);
+    g.font = "500 28px system-ui, sans-serif"; g.fillStyle = "#c9c3ae";
+    lines.forEach((t, i) => g.fillText(t.length > 54 ? t.slice(0, 53) + "…" : t, 64, 350 + i * 44));
+    g.fillStyle = "#dfb579"; g.fillRect(64, 516, 410, 56);
+    g.fillStyle = "#1a1912"; g.font = "800 24px system-ui, sans-serif"; g.fillText("How long can you last?", 84, 553);
+    g.fillStyle = "#a4b29a"; g.font = "600 20px ui-monospace, monospace"; g.fillText(gameLink.replace(/^https:\/\/|\/$/g, ""), 500, 552);
+    return card;
+  }
+
+  function shareRun() {
+    const text = state.player.name + " survived " + day() + (day() === 1 ? " day" : " days") + " in Last CloneZ and killed " + state.kills +
+      " infected. How long can you last?";
+    runCard().toBlob(async blob => {
+      const file = blob && new File([blob], "last-clonez-day-" + day() + ".png", {type: "image/png"});
+      try {
+        if (file && navigator.canShare?.({files: [file]})) return await navigator.share({files: [file], text, url: gameLink});
+        if (navigator.share) return await navigator.share({text, url: gameLink});
+      } catch (e) { if (e?.name === "AbortError") return; }
+      if (!blob) return;
+      const url = URL.createObjectURL(blob), link = document.createElement("a");
+      link.href = url; link.download = file.name; document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, "image/png");
   }
 
   function exportSave() {
@@ -2023,7 +2546,11 @@
   }
 
   body.addEventListener("submit", event => {
-    if (event.target.id === "pin-form") { event.preventDefault(); savePinForm(); }
+    if (event.target.id === "ai-form") {
+      event.preventDefault();
+      if (Sim.aiSend(state, $("ai-input").value)) { save(); aiChat(); }
+    }
+    else if (event.target.id === "pin-form") { event.preventDefault(); savePinForm(); }
     else if (event.target.id === "difficulty-form") applyDifficulty(event);
     else if (event.target.id === "atmosphere-form") applyAtmosphere(event);
     else if (event.target.id === "profile-form" && dialogView === "edit-survivor" && active()) {
@@ -2061,6 +2588,9 @@
     }
     if (action === "bag-carried" && lesson?.stage === 3) lesson.stage = 4;
     if (action === "resume") close();
+    else if (action === "settings") { close(false); settingsMenu(); }
+    else if (action === "save-file") { close(false); saveFileMenu(); }
+    else if (action === "pause-back") { const from = dialogView; close(false); pause(null, from === "save-file" ? "save-file" : "settings"); }
     else if (action === "difficulty-options" && active() && !lesson) difficultyPanel(true);
     else if (action === "atmosphere-options" && active()) atmospherePanel();
     else if (action === "guide-toggle") {
@@ -2069,19 +2599,40 @@
       write(guideKey, setting.checked ? "1" : "0");
       close();
       updateHud();
+      settingsMenu(action);
     }
-    else if (action === "noise-toggle") { noiseRings = !noiseRings; close(); }
-    else if (action === "gfx-toggle") { look = look === "dark" ? "fast" : look === "fast" ? "classic" : "dark"; try { localStorage.setItem("clonez-gfx", look); } catch {} close(); }
+    else if (action === "assist-toggle") {
+      state.assist = Sim.assistLevel(state) === "off" ? "standard" : "off";
+      state.hint = null;
+      close();
+      updateHud();
+      settingsMenu(action);
+    }
+    else if (action === "objective-toggle") { showObjective = !showObjective; write(objectiveKey, showObjective ? "1" : "0"); close(); settingsMenu(action); }
+    else if (action === "noise-toggle") { noiseRings = !noiseRings; close(); settingsMenu(action); }
+    else if (action === "permadeath-toggle") { write(permadeathKey, read(permadeathKey) === "1" ? "0" : "1"); close(); settingsMenu(action); }
+    else if (action === "restart-day") restartDay();
+    else if (action === "auto-pause-off" || action === "auto-pause-toggle") {
+      // the Pause button steps through the delays, then off, then back to the shortest
+      const choices = Data.autoPause.choices, next = choices.find(n => n > autoPause) ?? 0;
+      autoPause = action === "auto-pause-toggle" ? (autoPause ? next : choices[0]) : 0;
+      write(autoPauseKey, String(autoPause));
+      close();
+      action === "auto-pause-off" ? pause(null, "resume") : settingsMenu(action);
+    }
+    else if (action === "gfx-toggle") { look = look === "dark" ? "fast" : look === "fast" ? "classic" : "dark"; try { localStorage.setItem("clonez-gfx", look); } catch {} close(); settingsMenu(action); }
     else if (action === "unstick") { close(); Sim.unstick(state); updateHud(); }
     else if (action === "menu") menu();
+    else if (action === "new-run") newRunMenu();
+    else if (action === "prologue-story") { close(false); startPrologue(() => startStory(true)); }
+    else if (action === "story-direct") { close(false); startStory(true); }
     else if (action === "new") { if (lesson) endLesson(); else titleScreen(); }
     else if (action === "afterlife") startAfterlife();
     else if (action === "afterlife-skip") skipAfterlife();
     else if (action === "save") { save(true); updateHud(); }
     else if (action === "export") exportSave();
+    else if (action === "share-run") shareRun();
     else if (action === "import") $("import-input").click();
-    else if (action === "research") research();
-    else if (action === "releases") releases();
     else if (action === "diary") diary();
     else if (action === "playtest") playtestReport();
     else if (action === "copy-playtest") copyPlaytest();
@@ -2144,7 +2695,7 @@
     else if (action === "craft-open") crafting();
     else if (action === "recipes-back") bag(bagPane, Sim.containers(state).find(o => o.id === bagSource));
     else if (action.startsWith("recipes-") && dialogView === "bag") crafting(action.slice(8));
-    else if (action === "lookahead") { state.lookahead = state.lookahead === false; close(); pause(); }
+    else if (action === "lookahead") { state.lookahead = state.lookahead === false; close(); settingsMenu(action); }
     else if (action === "exit-car") { if (Sim.exitVehicle(state)) close(); updateHud(); }
     else if (action.startsWith("mark-")) { Sim.markDestination(state, action.slice(5)); close(); updateHud(); }
     else if (action.startsWith("drive-")) { if (Sim.enterVehicle(state, state.world.objects[Number(action.slice(6))])) close(); updateHud(); }
@@ -2173,7 +2724,17 @@
     } else {
       const [kind, first, second] = action.split("-");
       const index = Number(first), o = state.world.objects[index];
+      if (kind === "restwait" && dialogView === "object-" + index) {
+        if (Sim.beginWait(state, o, /^\d+$/.test(second) ? Number(second) : second)) close();
+        else if (state.notice) $("dialog-title").textContent = state.notice.text;
+        updateHud();
+        return;
+      }
       if (Sim.isFurniture(o) && Sim.reachableObject(state, o)) {
+        if (kind === "seatrest" && dialogView === "object-" + index) {
+          if (Sim.restOnSeat(state, o)) { close(); updateHud(); }
+          return;
+        }
         if (kind === "furnituremenu" && dialogView === "object-" + index) {
           show("Dismantle " + o.name + "?", "<p>This removes the furniture and leaves two scrap and one plank.</p>" +
             '<div class="item-actions">' + button("Dismantle", "furnitureconfirm-" + index, false, "danger") +
@@ -2237,6 +2798,12 @@
         updateHud();
         return;
       }
+      if (dialogView === "object-" + index && kind === "ledgerclue" && o?.action === "ledger-event" && Chronicle.has(state.ledger,second)) {
+        const clue = Chronicle.entries[second];
+        show(clue.title, ledgerEntryText(clue) + '<div class="item-actions">' + button("Back to " + esc(o.name), "ledgerback-" + index, false, "primary") + '</div>', "object-" + index);
+        return;
+      }
+      if (dialogView === "object-" + index && kind === "ledgerback" && o?.action === "ledger-event") { ledgerPanel(o); return; }
       if (dialogView === "object-" + index && (kind === "ledgertrigger" || kind === "ledgerplay") && o?.action === "ledger-event") {
         if (Sim.resolveScene(state,o,kind === "ledgerplay" ? Number(second) : undefined)) save();
         ledgerPanel(o);
@@ -2267,6 +2834,15 @@
         if (kind === "light" ? Sim.use(state, index) : Sim.replaceBattery(state, state.player.bag[index])) save();
         gear();
         updateHud();
+        return;
+      }
+      if (kind === "radiopin" && dialogView === "object-" + index) {
+        state.flags.radioPin = !state.flags.radioPin; save(); objectPanel(o); updateHud();
+        return;
+      }
+      if (kind === "climb" && dialogView === "object-" + index) {
+        if (Sim.climbThrough(state, o)) { save(); close(); updateHud(); }
+        else objectPanel(o, state.notice?.text ?? "");
         return;
       }
       if (["pry", "smash", "door"].includes(kind) && dialogView === "object-" + index && Sim.reachableObject(state, o)) {
@@ -2332,6 +2908,7 @@
       activate(restored);
       save();
       Sim.notify(state, "Save imported.");
+      importSummary();
     } catch (error) { show("Import rejected", "<p>" + esc(error.message) + "</p><p>Your current game is still open.</p>", "save"); }
     event.target.value = "";
   });
@@ -2445,9 +3022,32 @@
     else Sim.shove(state);
   }
 
-  bindTap($("touch-use"), () => afterlife ? afterlifeAction("grab") : nearbyAction(true));
-  bindTap($("touch-attack"), () => afterlife ? afterlifeAction("bite") : strike(Sim.touchAttackTarget(state)));
-  bindTap($("touch-shove"), () => afterlife ? afterlifeAction("groan") : shoveOrBrake());
+  // In a vehicle the touch Attack and Use buttons become Gas and Brake pedals (held), and Shove becomes Exit.
+  for (const [id, key] of [["touch-attack", "gas"], ["touch-use", "brake"]]) {
+    const element = $(id);
+    element.addEventListener("pointerdown", event => {
+      if (!state.player.vehicle || !active() || dialog.open || afterlife) return;
+      pedal[key] = true;
+      element.classList.add("held");
+      element.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) element.addEventListener(type, () => {
+      pedal[key] = false;
+      element.classList.remove("held");
+    });
+  }
+  const touchExit = () => {
+    if (!state.player.vehicle) return false;
+    const exit = nearbyExit();
+    if (exit) objectPanel(exit);
+    else { Sim.exitVehicle(state); updateHud(); save(); }
+    return true;
+  };
+
+  bindTap($("touch-use"), () => afterlife ? afterlifeAction("grab") : state.player.vehicle ? null : nearbyAction(true));
+  bindTap($("touch-attack"), () => afterlife ? afterlifeAction("bite") : state.player.vehicle ? null : strike(Sim.touchAttackTarget(state)));
+  bindTap($("touch-shove"), () => afterlife ? afterlifeAction("groan") : touchExit() || shoveOrBrake());
   bindTap($("touch-run"), () => {
     touchRun = !touchRun;
     if (touchRun) state.quiet = false;
@@ -2456,11 +3056,14 @@
   });
 
   const handlers = {
-    "opening-btn":opening, "intro-btn":startLesson, "lesson-exit":endLesson, "afterlife-exit":endAfterlife,
-    "start-btn": () => start(), "story-btn": startStory, "recommended-btn": startRecommended, "longhaul-btn": () => start(true), "continue-btn": resumeSaved, "rules-btn": () => worldRulesEditor(),
+    "opening-btn":opening, "intro-btn":startLesson,
+    "opening-skip": () => { if (Sim.skipOpening(state)) { updateHud(); save(); } },
+    "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
+    "start-btn": () => start(), "story-btn": startStory, "recommended-btn": startRecommended, "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),
     "shove-btn": shoveOrBrake, "pack-btn": bag, "gear-btn": gear, "craft-btn": crafting,
+    "run-btn": () => { touchRun = !touchRun; if (touchRun) state.quiet = false; else state.dash = false; updateHud(); },
     "sneak-btn": () => { state.quiet = !state.quiet; state.dash = false; touchRun = false; updateHud(); },
     "condition-bar": health, "close-dialog": close, "save-btn": () => save(true), "destination-btn": () => map(),
     "fullscreen-btn": toggleFullscreen,
@@ -2472,9 +3075,10 @@
   document.querySelectorAll("[data-panel]").forEach(button => button.addEventListener("click", health));
   $("navigation-mode").value = navigation;
   $("advanced-start").open = read(startChoiceKey) === "advanced" || !read(startChoiceKey) && Boolean(read(setupKey));
-  requestAnimationFrame(() => { if (!$("hero").hidden && !dialog.open) ($("continue-btn").hidden ? $("story-btn") : $("continue-btn")).focus({preventScroll:true}); });
+  requestAnimationFrame(focusTitle);
   $("guide-enabled").checked = read(guideKey) !== "0";
   $("playtest-enabled").checked = read(playtestKey) === "1";
+  if (!testerTools) $("playtest-enabled").closest("label").style.display = "none";
   $("guide-enabled").addEventListener("change", event => write(guideKey, event.target.checked ? "1" : "0"));
   $("playtest-enabled").addEventListener("change", event => {
     write(playtestKey, event.target.checked ? "1" : "0");
@@ -2495,6 +3099,10 @@
     '" href="#pack"/></svg><span id="belt-label-' + slot + '"></span><small id="belt-info-' + slot + '"></small></button>').join("");
   Data.beltDefaults.forEach((_, slot) => $("belt-" + slot).addEventListener("click", () => useBelt(slot)));
 
+  // A button focused by mouse or touch (Gear, then the dialog closing) must not take Space from Attack; Tab gives it back.
+  let pointerFocus = false;
+  window.addEventListener("pointerdown", () => { pointerFocus = true; }, true);
+  window.addEventListener("keydown", event => { if (event.key === "Tab") pointerFocus = false; }, true);
   window.addEventListener("keydown", event => {
     const move = codeKeys[event.code] ?? (event.key === "Shift" ? "shift" : null), key = event.key.toLowerCase();
     if (dialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -2518,7 +3126,8 @@
       event.preventDefault();
       return;
     }
-    if (key === " " && !(event.target instanceof HTMLButtonElement)) {
+    if (key === " " && (!(event.target instanceof HTMLButtonElement) || pointerFocus)) {
+      if (event.target instanceof HTMLButtonElement) event.target.blur();
       event.preventDefault();
       if (!event.repeat) strike();
       return;
@@ -2563,6 +3172,12 @@
     if (document.hidden) pauseOnInterruption();
   });
 
+  for (const type of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"])
+    addEventListener(type, () => { idleSince = performance.now(); }, {capture: true, passive: true});
+
+  let sleepWake = false;                              // a tap or key while asleep: wake up on the next frame
+  addEventListener("keydown", () => { if (state.sleepRun || state.waitRun) sleepWake = true; }, true);
+  addEventListener("pointerdown", () => { if (state.sleepRun || state.waitRun) sleepWake = true; }, true);
   function frame(now) {
     const delta = Math.min(.2, Math.max(0, (now - lastFrame) / 1000));
     lastFrame = now;
@@ -2580,21 +3195,52 @@
       const input = {
         x: stick.x || Number(keys.has("d") || keys.has("arrowright")) - Number(keys.has("a") || keys.has("arrowleft")),
         y: stick.y || Number(keys.has("s") || keys.has("arrowdown")) - Number(keys.has("w") || keys.has("arrowup")),
-        run: keys.has("shift") || (touchRun && stick.pointer !== null)
+        // The Run toggle also applies to keyboard movement (touchscreen PCs show the touch buttons next to WASD).
+        run: keys.has("shift") || (touchRun && (stick.pointer !== null || keyboardMoving()))
       };
+      // Touch driving: the stick steers, the Gas and Brake buttons are pedals held down. WASD keeps keyboard driving
+      // even where the touch buttons show (touchscreen PCs), unless a pedal is held.
+      if (state.player.vehicle && $("touch-controls").offsetParent && (!keyboardMoving() || pedal.gas || pedal.brake))
+        Object.assign(input, {pedals: true, throttle: pedal.gas, brake: pedal.brake});
       const steps = Math.max(1, Math.ceil(delta / .03));
       if (afterlife) {
         const movement = Afterlife.screenInput(input);
         for (let i = 0; i < steps && afterlife; i++) {
           if (Afterlife.tick(afterlife,delta/steps,movement)) endAfterlife();
           else for (const cue of afterlife.cues.splice(0)) {
-            if (!muted) Soundscape.play(audio,cue,afterlife.player);
+            // the moaning that guides you is a real infected recording too, not the synth drone
+            const voice = cue.kind === "distant" || cue.kind === "near" ? {...cue, kind: "zombie.common.idle", entity: "afterlife-prey"} : cue;
+            if (!muted) Soundscape.play(audio,voice,afterlife.player);
           }
         }
       } else {
         const previousDay = state.daily.day;
-        for (let i = 0; i < steps && active(); i++) Sim.tick(state, delta / steps, input);
+        state.liveSleep = true;                         // sleep plays out on screen: a few sim steps per frame until you move
+        if (state.waitRun) {                            // sitting or lying awake while time runs fast, like sleep
+          if (input.x || input.y || sleepWake) { state.player.resting = false; Sim.endWait(state, "You get up. "); }
+          else {
+            const want = Math.ceil(Math.min(delta, .1) * Data.sleepSpeed / (.25 * state.rules.clock)), stop = performance.now() + 8;
+            for (let done = 0; done < want && state.waitRun && performance.now() < stop; done += 2) Sim.waitStep(state, Math.min(2, want - done));
+          }
+          sleepWake = false;
+        }
+        else if (state.sleepRun) {
+          if (input.x || input.y || sleepWake) Sim.wake(state, "You get up. ");
+          else {
+            // Fast-forward: enough sim steps for Data.sleepSpeed game minutes per real second, whatever the clock and
+            // frame rate, within ~8 ms a frame so slow phones still draw (the night then takes a little longer).
+            const want = Math.ceil(Math.min(delta, .1) * Data.sleepSpeed / (.25 * state.rules.clock)), stop = performance.now() + 8;
+            for (let done = 0; done < want && state.sleepRun && performance.now() < stop; done += 2) Sim.sleepStep(state, Math.min(2, want - done));
+          }
+          sleepWake = false;
+        }
+        else if (now >= hitStopUntil) for (let i = 0; i < steps && active(); i++) Sim.tick(state, delta / steps, input);
+        feelHits(now);
         updateLesson();
+        if (state.campaign?.epilogue === "pending" && !dialog.open && Sim.seeEpilogue(state)) {
+          save();
+          show(Data.epilogue.title, Data.epilogue.pages.map(t => "<p>" + esc(t) + "</p>").join("") + button("Stay", "resume", false, "primary"), "epilogue");
+        }
         if (state.interaction) {
           const o = state.interaction === "eva" ? state.world.npc : state.world.objects.find(o => o.id === state.interaction);
           if (o && o.active !== false && Sim.distance(state.player, o) <= 1.85 && Sim.lineOfSight(state, state.player, o)) {
@@ -2612,11 +3258,20 @@
           }
           if (food >= 4 && water >= 3) state.flags.supplies = true;
         }
+        if (state.daily.day !== previousDay) dayCheckpointDue = true;
+        takeDayCheckpoint();
         if (!lesson && (state.daily.day !== previousDay || state.elapsed >= nextSave)) save();
+        const holding = keys.size || stick.pointer !== null || pedal.gas || pedal.brake;
+        if (holding || !idleSince) idleSince = now;
+        if (autoPause && autoPauseSupported && !dialog.open && Sim.autoPauseDue(state, (now - idleSince) / 1000, autoPause)) {
+          save();
+          pause("auto");
+        }
       }
-    }
+    } else idleSince = now;                             // menus, dialogs and hidden tabs: the idle clock starts again on resume
     if (state.mode === "dead" && !deathShown && !afterlife) {
       deathShown = true;
+      afterlifeResult = "";
       save();
       if (state.afterlifePending) {
         deathOfferUntil = now + afterlifeOfferMs;
@@ -2627,18 +3282,22 @@
     }
     if (dialogView === "afterlife-offer" && deathOfferUntil !== null && now >= deathOfferUntil) skipAfterlife();
     if (state.sounds.length) for (const sound of state.sounds.splice(0)) if (!muted) Soundscape.play(audio,sound,state.player);
+    updateSoundscape();
     if (now >= nextHud) { updateHud(); nextHud = now + 150; }
     if (now >= nextMap) {
       if (!afterlife && !state.hideNavigation && minimap.clientWidth) View.minimap(minimap, state);
       nextMap = now + 500;
     }
     // Menu, paused and dead screens barely change, so draw them at ~15 fps to save battery and CPU.
-    if ((active() || afterlife) && !dialog.open || now - lastRender >= 66) {
+    // Options > Frame rate 30 draws every other screen refresh in play (the simulation still runs every frame).
+    const playGap = display.fps === "30" ? 30 : 0;
+    if ((active() || afterlife) && !dialog.open && now - lastRender >= playGap || now - lastRender >= 66) {
       state.showNoise = noiseRings;
       state.fastGround = look !== "classic";
       state.look = look;
       state.visualAtmosphere = visualAtmosphere();
       state.reduceFlicker = reduceFlicker;
+      state.shakeScale = {full:1, half:.5, off:0}[display.shake];
       if (afterlife) View.renderAfterlife(afterlife);
       else View.render(state, now / 1000, Math.min(.2, (now - lastRender) / 1000));
       lastRender = now;
@@ -2646,9 +3305,11 @@
     requestAnimationFrame(frame);
   }
 
-  $("intro-btn").textContent = read(introKey) ? "Replay introduction" : "Beginner introduction";
+  $("intro-btn").textContent = read(introKey) ? "Replay controls tutorial" : "Controls tutorial";
   const canResume = Boolean(savedText || read(backupKey));
   $("continue-btn").hidden = !canResume;
+  showNewRunChoices(false);
+  continueLabel();
   const startPoint = $("start-point");
   startPoint.innerHTML = Object.entries(Data.control.starts).map(([id, point]) => '<option value="' + id + '">' + esc(point.name) + "</option>").join("");
   startPoint.value = "shelter";
@@ -2691,6 +3352,20 @@
   showStartDetail();
   syncSound();
   updateDisplayMode();
+  // Test link: ?afterlife=crow|rot|horde|brains|trapped|chardonnay plays that death game in a throwaway town.
+  // The real run stays in the menu, so nothing is saved or replaced.
+  try {
+    const wanted = new URLSearchParams(location.search).get("afterlife");
+    if (wanted && Object.hasOwn(Afterlife.games, wanted)) {
+      const town = Sim.create(Math.floor(Math.random()*1000000000), "survival", "carer");
+      afterlife = Afterlife.start(town, Math.random(), Math.random(), wanted);
+      afterlifeDemo = true;
+      $("hero").hidden = true;
+      const wake = () => { wakeSound(); removeEventListener("pointerdown",wake); removeEventListener("keydown",wake); };
+      addEventListener("pointerdown",wake);
+      addEventListener("keydown",wake);
+    }
+  } catch { afterlife = null; afterlifeDemo = false; }
   updateHud();
   requestAnimationFrame(frame);
 })();

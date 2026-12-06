@@ -6,7 +6,7 @@
   --border: #333b32;
   --text: #eee9d9;
   --muted: #a6ad9e;
-  --dim: #798576;
+  --dim: #838f80;
   --hot: #ff795e;
   --gold: #e6be73;
   --green: #a7bf96;
@@ -56,7 +56,7 @@ canvas { display: block; }
 .map-toggle { display: none; }
 
 .console { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 282px; gap: 13px; }
-.stage { min-width: 0; min-height: 0; display: grid; grid-template-rows: 38px auto minmax(0, 1fr) auto; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--panel); }
+.stage { min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 38px auto minmax(0, 1fr) auto; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--panel); }
 .stage-top { grid-row:1; justify-content: space-between; padding: 0 13px; gap: 8px; color: var(--muted); border-bottom: 1px solid #333b32; }
 .camera, .timer { gap: 9px; white-space: nowrap; }
 .stage-top .camera { min-width:0; }
@@ -164,7 +164,7 @@ kbd { color: #a7b4a1; font-family: var(--mono); font-size: 9px; font-weight: 700
 dialog { position: fixed; width: min(455px, calc(100% - 24px)); max-height: calc(100% - 30px); margin: auto; padding: 0; background: #1b221b; color: var(--text); border: 1px solid #56634e; border-radius: 10px; box-shadow: 0 18px 120px #000b; }
 dialog::backdrop { background: #080d0abf; backdrop-filter: blur(3px); }
 .dialog-inner { padding: 22px; position: relative; }
-.dialog-close { position: absolute; top: 13px; right: 13px; }
+.dialog-close { position: absolute; top: 13px; right: 13px; z-index: 3; }
 .dialog-inner h2 { margin: 11px 36px 15px 0; font-size: 32px; line-height: .99; letter-spacing: -.055em; }
 .dialog-inner p { font-size: 14px; line-height: 1.55; color: var(--muted); }
 .dialog-inner .start-button { margin-top: 8px; }
@@ -271,6 +271,8 @@ dialog::backdrop { background: #080d0abf; backdrop-filter: blur(3px); }
 }
 .onboarding strong { color:#dfc38f; }
 .onboarding :empty { display:none; }
+.onboarding .hud-help { min-height:28px; padding:2px 10px; margin-left:auto; flex:none; }
+.onboarding .hud-help[hidden] { display:none; }
 .new-world-options { display:flex; gap:8px; max-width:325px; margin-bottom:11px; }
 .new-world-options label { flex:1; min-width:0; font:600 8px var(--mono); color:#a4b29a; letter-spacing:.08em; }
 .new-world-options input { width:100%; display:block; margin-top:5px; padding:7px 8px; background:#222c21; border:1px solid #4a5740; border-radius:4px; color:#e5dfca; font:600 11px var(--sans); }
@@ -287,9 +289,12 @@ select { width:100%; display:block; margin-top:5px; padding:7px 24px 7px 8px; ba
 .start-button { max-width:325px; width:100%; background:#dfb579; border-color:#edca93; box-shadow:0 7px 24px #a9853214; }
 .start-button:hover { background:#edca93; }
 /* game-ui-ux: with a saved game, Continue is the one primary action; new-game buttons step back and sit apart. */
-#continue-btn[hidden] + .setup-divider { display:none; }
+#continue-btn[hidden] ~ .setup-divider { display:none; }
+/* With a saved game the title shows Continue and Start a new run; the new-game choices open from that button. */
+#new-run-btn { background:#273326; color:#d7dec8; border-color:#52634a; min-height:44px; margin-top:7px; font-size:13px; }
+.hero-setup.new-closed > :is(.setup-divider, #story-btn, #recommended-btn, .recommended-detail, #advanced-start) { display:none; }
 .setup-divider { margin:18px 0 8px; padding-top:12px; border-top:1px solid #3a4636; color:#a4b29a; font:700 11px var(--sans); letter-spacing:.12em; text-transform:uppercase; }
-#continue-btn:not([hidden]) ~ #story-btn, #continue-btn:not([hidden]) ~ #recommended-btn, #advanced-start #start-btn {
+#continue-btn:not([hidden]) ~ #story-btn, #continue-btn:not([hidden]) ~ #recommended-btn, #continue-btn[hidden] ~ #recommended-btn, #advanced-start #start-btn {
   background:#273326; color:#d7dec8; border-color:#52634a; min-height:44px; margin-top:7px; font-size:13px;
 }
 @media (min-width:1100px) {
@@ -317,7 +322,7 @@ select { width:100%; display:block; margin-top:5px; padding:7px 24px 7px 8px; ba
 .carry .icon { width:14px; height:14px; }
 .craft-shortcut { padding:4px 6px; display:flex; align-items:center; gap:5px; background:#283225; border:1px solid #43523b; border-radius:4px; color:#d6c18e; font-size:10px; }
 .craft-shortcut .icon { width:13px; height:13px; }
-.actions { margin-top:8px; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); }
+.actions { margin-top:8px; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); }
 .actions button { min-height:37px; }
 .actions button .icon { color:#c9c59b; }
 
@@ -353,6 +358,15 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .item-row.equipped-item { border-color:#a59362; }
 .item-top { display:flex; align-items:center; gap:8px; }
 .item-top .icon { width:18px; height:18px; color:#caba88; }
+/* Item icons (tools/pixelforge icons): 16 px pixel art at 2x on a slot tinted by the item's group. */
+.item-icon { flex:none; width:32px; height:32px; box-sizing:content-box; border:1px solid #4a5248; border-radius:5px;
+  image-rendering:pixelated; background:url("assets/icons/items.png?v=icons-2") 0 0 / 384px auto no-repeat padding-box; background-color:#262b26; }
+.item-icon.group-food { background-color:#2f3d24; border-color:#6f8f44; }
+.item-icon.group-medical { background-color:#43221f; border-color:#b04a4a; }
+.item-icon.group-weapons { background-color:#2c3236; border-color:#7d8a93; }
+.item-icon.group-materials { background-color:#3c3020; border-color:#a07a46; }
+.item-icon.group-books { background-color:#2e2840; border-color:#7d68a8; }
+.item-icon.group-equipment { background-color:#1f3436; border-color:#4a8a90; }
 .item-top b { font-size:12px; }
 .item-meta { font:600 9px var(--mono); color:#95a78b; margin-top:4px; line-height:1.45; }
 .item-actions { display:flex; gap:5px; margin-top:8px; flex-wrap:wrap; }
@@ -360,7 +374,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .empty { font-size:12px; color:#8b9d80; line-height:1.5; padding:11px 0; }
 .bag-toolbar { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:5px 0 12px; }
 .bag-toolbar span { font:600 11px var(--mono); color:#dfc28d; }
-.bag-header { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }
+.bag-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px 10px; margin-bottom:12px; }
 .bag-controls { position:sticky; top:0; z-index:1; padding:8px 0 1px; margin-top:-8px; background:#1b221b; }
 .bag-filters { flex-wrap:nowrap; overflow-x:auto; padding:2px 2px 5px; }
 .bag-filters button { flex:none; white-space:nowrap; }
@@ -446,7 +460,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   .carry { font-size:9px; }
   .craft-shortcut { font-size:9px; }
   .craft-shortcut kbd { display:none; }
-  .actions { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin-top:7px; gap:4px; }
+  .actions { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); margin-top:7px; gap:4px; }
   .actions button { min-height:42px; flex-direction:column; gap:3px; font-size:9px; padding:4px 1px; }
   .actions button .icon { width:15px; height:15px; }
   .world-clock { font-size:9px; gap:6px; }
@@ -571,6 +585,9 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .map-pin-row .item-actions { flex:none; margin:0; }
 .pin-form { display:grid; gap:7px; margin:10px 0; padding:9px; border:1px solid #5e6a4e; border-radius:5px; }
 .pin-form label { font:650 11px var(--sans); color:#c5d1bc; }
+.ai-form { display:flex; gap:8px; margin:10px 0; }
+.ai-form input { flex:1; min-width:0; min-height:40px; padding:6px 9px; border:1px solid #4a5740; border-radius:4px; background:#222c21; color:#e5dfca; font:500 14px var(--mono, monospace); }
+.ai-form button { min-height:40px; }
 .pin-form input { display:block; width:100%; min-height:34px; margin-top:5px; padding:6px 8px; border:1px solid #4a5740; border-radius:4px; background:#222c21; color:#e5dfca; }
 .waypoint-actions { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:15px; }
 @media(max-width:540px) {
@@ -596,13 +613,13 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
     user-select:none; -webkit-user-select:none;
   }
   .touch-controls .icon { width:17px; height:17px; color:#c6c7a3; }
-  .touch-controls button:active, .touch-controls button[aria-pressed="true"] { background:#3a4935; border-color:#a7bf96; }
+  .touch-controls button:active, .touch-controls button[aria-pressed="true"], .touch-controls button.held { background:#3a4935; border-color:#a7bf96; }
   .touch-controls[hidden], .touch-controls button[hidden] { display:none; }
   #touch-attack { background:#642f24; border-color:#a56c53; color:#fff3dd; }
   #touch-attack .icon { color:inherit; }
   #touch-attack.ready { background:#913b28; border-color:#e6a080; }
   #touch-use.ready { background:#423d28; border-color:#b4a16a; color:#f8e6ba; }
-  #search-btn, #attack-btn, #shove-btn { display:none; }
+  #search-btn, #attack-btn, #shove-btn, #run-btn { display:none; }
   #rules-btn, .rules-grid input, .rules-grid select, .rules-grid + .rules-note + .item-actions button,
   .bag-item .small-button, .bag-toolbar select, .bag-toolbar > button, .bag-panes button { min-height:44px; }
   .rules-grid input, .rules-grid select, .bag-toolbar select, .input-search { font-size:16px; }
@@ -701,6 +718,13 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .afterlife-copy { display:grid; gap:.15rem; flex:1; min-width:10rem; }
 #afterlife-sound { color:#ddd; font-size:.8rem; }
 .afterlife-copy span:empty,.afterlife-copy strong:empty { display:none; }
+/* Short or narrow screens (landscape or small phones): a smaller panel, messages capped at two lines, so the field keeps room. */
+@media (max-height: 560px), (max-width: 400px) {
+  .in-afterlife .afterlife-tools { top:6px; padding:.3rem .55rem; gap:.4rem; font-size:.74rem; }
+  #afterlife-sound { font-size:.7rem; }
+  #afterlife-text { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  #afterlife-exit { padding:.25rem .5rem; font-size:.7rem; }
+}
 .in-afterlife .touch-controls button.ready { background:#eee; color:#101010; border-color:white; }
 .in-afterlife .touch-controls button.ready .icon { color:#101010; }
 
@@ -754,7 +778,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   .hud-stack { display:flex; }
   .hud-strip { flex:1 1 50%; height:28px; }
   .onboarding { flex:1 1 50%; flex-wrap:nowrap; align-items:center; min-width:0; padding:3px 8px; gap:6px; }
-  .onboarding strong { flex:none; }
+  .onboarding strong { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #guide-hint { overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
   #guide-hint:empty { display:none; }
   .viewport { --touch-inset:8px; --touch-stick:76px; --touch-action-height:44px; }
@@ -786,3 +810,203 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .setup-group { margin:6px 0; }
 .setup-group > summary { font-weight:700; }
 #longhaul-btn { margin:6px 0 8px; }
+
+#map-card-name { font:inherit; }
+
+.radio-needs { width:100%; border-collapse:collapse; margin:8px 0; font-size:13px; }
+.radio-needs th { text-align:left; font:650 11px var(--sans); color:#c5d1bc; padding:4px 6px; border-bottom:1px solid #4a5740; }
+.radio-needs td { padding:5px 6px; border-bottom:1px solid #2e372c; vertical-align:top; }
+.radio-needs td.num { text-align:right; font-variant-numeric:tabular-nums; }
+
+.setup-divider.warn { color:#e3a289; font-weight:600; }
+
+/* Phone landscape HUD: the world fills the whole screen and the HUD floats on it in small translucent pieces
+   (top-left status and goal, top-right menu buttons, bottom-centre vitals and quick buttons between the stick and
+   the touch actions). Before this the frame, title bar and bottom panel took about half of a 390 px tall screen. */
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .app, .app.fullscreen-layout {
+    position:relative; grid-template-rows:minmax(0,1fr); gap:0; padding:0; height:100dvh;
+    --safe-l:max(8px,env(safe-area-inset-left)); --safe-r:max(8px,env(safe-area-inset-right));
+    --hud-bg:#121913c2; --hud-line:#4d5a45b0;
+  }
+  .mast { position:absolute; z-index:12; top:max(4px,env(safe-area-inset-top)); right:var(--safe-r); padding:0; pointer-events:none; }
+  .mast .brand, .mast .save-state, .mast .quarantine { display:none; }
+  .mast .nav { gap:4px; pointer-events:auto; }
+  .mast .nav .icon-button { width:36px; height:36px; background:var(--hud-bg); border-color:var(--hud-line); }
+  .console, .stage { height:100%; }
+  .stage {
+    position:relative; display:block; border:0; border-radius:0;
+    --touch-inset:8px; --touch-stick:84px; --touch-action-height:46px; --touch-actions:216px;
+  }
+  .viewport { position:absolute; inset:0; padding-left:0; --touch-inset:inherit; --touch-stick:inherit; --touch-action-height:inherit; }
+  .move-stick { left:var(--safe-l); }
+  .touch-controls { right:var(--safe-r); width:var(--touch-actions); grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .stage-top {
+    position:absolute; z-index:10; top:max(4px,env(safe-area-inset-top)); left:var(--safe-l); height:24px; padding:0 8px; gap:8px;
+    border:1px solid var(--hud-line); border-radius:5px; background:var(--hud-bg); font-size:9px; pointer-events:none;
+  }
+  .stage-top #location { max-width:22vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hud-stack {
+    position:absolute; z-index:10; top:calc(max(4px,env(safe-area-inset-top)) + 28px); left:var(--safe-l);
+    width:min(46vw,400px); display:flex; flex-direction:column; gap:3px; pointer-events:none;
+  }
+  .hud-stack > * { pointer-events:auto; }
+  .hud-strip { flex:none; height:24px; border:1px solid var(--hud-line); border-radius:5px; background:var(--hud-bg); }
+  .condition-bar { background:transparent; }
+  .event-status { display:flex; align-items:center; min-width:0; padding:0 8px; font-size:10px; }
+  #event-text { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .event-status[hidden] { display:none; }
+  .onboarding { flex:none; display:block; padding:3px 8px; border:1px solid var(--hud-line); border-radius:5px; background:var(--hud-bg); font-size:10px; line-height:1.3; }
+  .onboarding strong { display:block; }
+  #guide-hint { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+  .onboarding[hidden], .hud-strip[hidden] { display:none; }
+  .destination-tag { top:auto; bottom:calc(var(--touch-inset) + var(--touch-stick) + 22px); left:var(--safe-l); min-height:36px; max-width:40vw; }
+  .world-tools { top:calc(max(4px,env(safe-area-inset-top)) + 42px); right:var(--safe-r); }
+  .world-tools button { width:36px; height:36px; }
+  .lesson { top:auto; bottom:calc(var(--touch-inset) + var(--touch-action-height) + 64px); }
+  .stage-bottom {
+    position:absolute; z-index:6; bottom:var(--touch-inset);
+    left:calc(var(--safe-l) + var(--touch-stick) + 10px); right:calc(var(--safe-r) + var(--touch-actions) + 10px);
+    display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:3px; padding:0; border:0; background:none;
+  }
+  .vitals { grid-column:1 / -1; grid-row:1; gap:6px; padding:3px 6px; border:1px solid var(--hud-line); border-radius:5px; background:var(--hud-bg); }
+  .vital { font-size:7px; }
+  .vital b { font-size:8px; }
+  .vital > div:first-child { margin-bottom:2px; }
+  .track { height:4px; }
+  #gear-btn, #craft-btn, .actions button, .belt-slot { min-height:36px; background:var(--hud-bg); border-color:var(--hud-line); }
+  #gear-btn { grid-column:1; grid-row:2; }
+  #craft-btn { grid-column:2; grid-row:2; }
+  .actions { grid-column:3 / 5; grid-row:2; }
+  .quick-belt { grid-column:5 / -1; grid-row:2; }
+  .belt-slot span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:9px; }
+  /* The start menu fills the screen: the floating HUD stays out of its way. */
+  .stage:has(#hero:not([hidden])) :is(.stage-bottom, .hud-stack, .stage-top) { display:none; }
+  .hero { padding-top:calc(max(4px,env(safe-area-inset-top)) + 44px); }
+  .scope { display:none; }
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:760px) {
+  .stage { --touch-stick:72px; --touch-actions:188px; }
+  .belt-slot { grid-template-columns:minmax(0,1fr); justify-items:center; }
+  .belt-slot span { display:none; }
+  .equipped .equip-label, #craft-btn { font-size:8px; }
+  .vital > div:first-child span { display:none; }
+}
+/* Phone held sideways: the dialog header (kicker, big title) took most of the 390 px height and hid the list below. */
+@media (orientation:landscape) and (max-height:500px) {
+  .dialog-inner { padding:12px 16px; }
+  .dialog-inner > .section-label { display:none; }
+  .dialog-inner h2 { font-size:22px; margin:2px 44px 8px 0; }
+  .bag-header { margin-bottom:4px; }
+  .bag-panes button { min-height:36px; padding-block:4px; }
+  .bag-filters button { min-height:36px; padding-block:4px; }
+  .bag-search-toggle summary { padding:2px 0; }
+  .bag-toolbar select { padding-block:5px; }
+}
+/* Survivor's journal: skills carried over from the last survivor. */
+.inherited-tag { margin-left:6px; padding:1px 6px; border:1px solid #6b5a38; border-radius:3px; color:var(--gold); font:700 9px var(--mono); letter-spacing:.06em; text-transform:uppercase; vertical-align:middle; }
+.journal-note { color:var(--gold) !important; }
+
+/* Release readability pass (December 2026, game-ui-ux: phone text >= ~10-12 px, touch targets close to 44 px).
+   Only sizes change: colours, art and layout order stay as they were. Last in the file so it wins over the older rules. */
+@media (any-pointer:coarse) {
+  .small-button { min-height:40px; font-size:12px; }
+  .new-world-options label, .rules-grid label { font-size:10px; }
+  .trait-choices input, .onboarding-option input { width:20px; height:20px; }
+  #longhaul-btn { min-height:40px; }
+  .stick-guide { font-size:9px; top:-16px; }
+  .touch-hint { font-size:10px; }
+  .world-tools span { font-size:11px; }
+}
+@media (any-pointer:coarse) and (orientation:portrait) {
+  .stage-top { font-size:11px; }
+  .destination-tag { font-size:11px; }
+  .vital { font-size:9px; }
+  .vital b { font-size:11px; }
+  .equip-label, .equipped .equip-label { font-size:10px; }
+  .belt-slot span, .belt-slot small { font-size:11px; }
+  .live-tag { font-size:10px; }
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .mast .nav .icon-button, .world-tools button { width:42px; height:42px; }
+  .world-tools { top:calc(max(4px,env(safe-area-inset-top)) + 48px); }
+  .stage-top { height:26px; font-size:11px; }
+  .hud-stack { top:calc(max(4px,env(safe-area-inset-top)) + 30px); }
+  .hud-strip { height:auto; min-height:28px; }
+  .event-status { font-size:11px; line-height:14px; padding-block:2px; }
+  #event-text { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }   /* whole message, up to 2 lines */
+  .condition-bar { font-size:12px; }
+  .onboarding { font-size:12px; }
+  .vital { font-size:9px; }
+  .vital b { font-size:10px; }
+  #gear-btn, #craft-btn, .actions button, .belt-slot { min-height:40px; }
+  .belt-slot span { font-size:10px; }
+  .touch-controls button { font-size:12px; }
+  .destination-tag { min-height:40px; font-size:11px; }
+}
+@media (any-pointer:coarse) {
+  .app .stage-top #location, .app .stage-top #day, .app .stage-top .divider, .app .stage-top #weather { font-size:11px; }
+  .app .actions button, .app #craft-btn, .app .equipped .equip-label { font-size:11px; }
+  .app #roof-toggle span { font-size:10px; }
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:760px) {
+  .app .actions button, .app #craft-btn, .app .equipped .equip-label { font-size:10px; }
+}
+
+/* Pre-Android pass (December 2026): touch targets of 44-48 px, phone text of at least 10-12 px, Options > Text size
+   (Large, Larger) and Options > Controls > Left-handed (stick on the right, actions on the left). */
+@media (any-pointer:coarse) {
+  .viewport { --touch-action-height:54px; }
+  .nav .icon-button { width:48px; height:48px; }
+  .small-button { min-height:44px; }
+  .stick-guide { font-size:10px; }
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .stage { --touch-action-height:48px; }
+  .mast .nav .icon-button, .world-tools button { width:44px; height:44px; }
+  .world-tools { top:calc(max(4px,env(safe-area-inset-top)) + 50px); }
+  .vital { font-size:10px; }
+  .vital b { font-size:11px; }
+  .belt-slot span { font-size:11px; }
+  #gear-btn, #craft-btn, .actions button, .belt-slot { min-height:44px; }
+}
+/* Text size: menus, the journal and the HUD text grow; the world and the touch layout keep their size. */
+.text-large .dialog-inner { zoom:1.15; }
+.text-larger .dialog-inner { zoom:1.3; }
+.text-large :is(.stage-top, .hud-stack) { zoom:1.12; }
+.text-larger :is(.stage-top, .hud-stack) { zoom:1.25; }
+.text-large .stage-bottom { zoom:1.06; }
+.text-larger .stage-bottom { zoom:1.12; }
+/* Left-handed: mirror the stick and the action buttons (and what sits beside them). */
+.left-handed .move-stick { left:auto; right:var(--touch-inset); }
+.left-handed .touch-controls { right:auto; left:var(--touch-inset); }
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .left-handed .move-stick { left:auto; right:var(--safe-r); }
+  .left-handed .touch-controls { right:auto; left:var(--safe-l); }
+  .left-handed .stage-bottom { left:calc(var(--safe-l) + var(--touch-actions) + 10px); right:calc(var(--safe-r) + var(--touch-stick) + 10px); }
+  .left-handed .destination-tag { left:auto; right:var(--safe-r); }
+}
+@media (any-pointer:coarse) and (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .viewport { --touch-action-height:inherit; }
+}
+
+/* First visit: Easy is offered above the campaign (it hides once a run has been saved). */
+.hero-setup.new-closed > :is(#easy-first-btn, #easy-first-detail) { display:none; }
+#easy-first-btn[hidden], #easy-first-detail[hidden] { display:none; }
+/* Prologue and introduction line on an upright phone: below the destination tag and zoom, never over the touch buttons. */
+@media (max-width:540px) and (orientation:portrait) { .lesson { top:64px; padding:.3rem .5rem; gap:.4rem; font-size:.74rem; flex-wrap:nowrap; } .lesson .small-button { flex:none; } }
+@media (orientation:landscape) and (max-height:500px) {
+  .lesson { top:76px; bottom:auto; max-width:min(48vw,560px); padding:.3rem .5rem; gap:.4rem; font-size:.66rem; flex-wrap:nowrap; }
+  .lesson .small-button { flex:none; }
+}
+/* Pause menu (game-ui-ux): Resume on its own line, then labelled groups in an even grid instead of a ragged wall of buttons. */
+.pause-resume .small-button.primary { min-width:150px; min-height:44px; font-size:13px; }
+.pause-label { margin:14px 0 0; font:700 10px var(--mono); letter-spacing:.12em; }
+.pause-group { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:6px; }
+.pause-group .small-button { text-align:left; }
+@media (max-width:520px) { .pause-group { grid-template-columns:1fr 1fr; } }
+/* Title: the prologue, the opening comic and the controls tutorial sit together under their own label. */
+.hero-setup .learn-label { margin:12px 0 6px; padding-top:10px; border-top:1px solid #3a4636; color:#a4b29a; font:700 11px var(--sans); letter-spacing:.12em; text-transform:uppercase; }
+.learn-buttons { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+/* First visit: Easy is the one recommended choice, so Story steps back like Survival. */
+#easy-first-btn:not([hidden]) ~ #story-btn { background:#273326; color:#d7dec8; border-color:#52634a; min-height:44px; margin-top:7px; font-size:13px; }

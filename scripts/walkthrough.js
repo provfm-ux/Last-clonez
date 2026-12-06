@@ -71,7 +71,13 @@ async function fight(limitMs = 20000) {
       for (const k of [0, 1, -1, 2, -2]) { const a = Math.atan2(p.y - cy, p.x - cx) + k * .5, q = {x: p.x + Math.cos(a) * 3, y: p.y + Math.sin(a) * 3};
         if (World.clear(s.world, q.x, q.y, .25) && World.route(s.world, p.x, p.y, q.x, q.y, 0, true).length) { Sim.walkTo(s, q.x, q.y, p.stamina > 15); return true; } }
       return false; })) { stats.backoffs++; await page.waitForTimeout(450); }
-    else if (f.target && f.cd <= 0) { await page.click("#attack-btn").catch(() => {}); stats.swings++; }
+    else if (f.target && f.cd <= 0) {
+      await page.click("#attack-btn").catch(() => {}); stats.swings++;
+      const heavy = await S(() => { const s = window.__state, p = s.player, z = s.world.enemies.filter(z => z.hp > 0 && !z.dormant && !z.docile)
+        .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+        return z && z.stats.damage >= 13 && Math.hypot(z.x - p.x, z.y - p.y) < 2 ? {x: z.x, y: z.y} : null; });
+      if (heavy) { await page.waitForTimeout(120); await retreat(heavy, 3); stats.backoffs++; }   // hit and step back from heavy hitters
+    }
     await page.waitForTimeout(120);
   }
   return fought;
@@ -315,13 +321,14 @@ async function jump(day, hour = 9) {
   const ration = () => page.evaluate(() => { const s = window.__state; s.rationDay = Math.floor(s.minutes / 1440);
     for (const [id, n] of [["food", 2], ["water", 2], ["bandage", 3]]) s.player.bag.push({id, qty: n, condition: 100, born: s.minutes}); });
   await ration();
-  for (let guard = 0; guard < 2000; guard++) {
+  for (let guard = 0; guard < 6000; guard++) {
     const left = await page.evaluate(([d, h]) => (d - 1) * 1440 + h * 60 - window.__state.minutes, [day, hour]);
     if (left <= 0) break;
     if (await S(() => Math.floor(window.__state.minutes / 1440) > window.__state.rationDay)) await ration();   // one ration per day
     await fight(15000);
     await page.evaluate(m => { const s = window.__state; s.player.resting = true; s.player.path = [];   // stop as soon as a threat shows up
-      for (let i = 0; i < Math.min(5, m) && s.mode === "play" && !Sim.threats(s).length; i++) Sim.fastForward(s, 1, {x: 0, y: 0}); }, left);
+      let n = 0; for (let i = 0; i < Math.min(5, m) && s.mode === "play" && !Sim.threats(s).length; i++, n++) Sim.fastForward(s, 1, {x: 0, y: 0});
+      return n; }, left).then(n => n ? 0 : page.waitForTimeout(500));   // a threat that does not come in: let real time pass
     const st = await state();
     if (st.mode !== "play") { issue("Died while resting until day " + day + " (" + st.region + "): " + await deathNote()); return; }
     await fight(8000); await care();
@@ -377,9 +384,13 @@ const STEPS = {
     await jump(3, 9);
     if (!await cross("ridge")) return;
     await jump(4, 9); await jump(5, 8);
+    for (let extra = 6; extra <= 7 && (await state()).mode === "play" && !(await state()).done.includes("pineridge.two-nights"); extra++) {
+      note("  a night did not count (" + await S(() => window.__state.messages.filter(m => /Pneumonia|arrived after dark|barricade/.test(m.text)).slice(-1)[0]?.text ?? "?") + "): one more night");
+      await jump(extra, 8);
+    }
     const st = await state(), ridge = await S(() => JSON.stringify(window.__state.campaign.ridge));
     note("Pine Ridge: two nights done=" + st.done.includes("pineridge.two-nights") + " clues=" + st.clues + " ridge=" + ridge);
-    if (!st.done.includes("pineridge.two-nights")) issue("pineridge.two-nights not completed after two nights in Pine Ridge (" + ridge + ")");
+    if (!st.done.includes("pineridge.two-nights")) issue("pineridge.two-nights not completed after two nights in Pine Ridge (" + ridge + "): " + await deathNote());
     await shot("03-ridge");
   },
   async eva() {

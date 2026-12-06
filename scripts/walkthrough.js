@@ -620,6 +620,6 @@ const STEPS = {
     if (st.mode !== "play") { issue("Run ended at " + name + " (" + st.mode + ")"); break; }
   }
   if (errors.length) issue("Page errors: " + [...new Set(errors)].join(" | "));
-  fs.writeFileSync(path.join(out, "walkthrough.md"), "# Walkthrough run\n\n" + log.map(l => "- " + l).join("\n") + "\n\n## Issues\n\n" + (issues.map(i => "- " + i).join("\n") || "- none") + "\n\nChores (eat, drink, bandage): " + chores + ". Swings " + stats.swings + ", shoves " + stats.shoves + ", back-offs from groups " + stats.backoffs + ", doors opened " + stats.doors + ".\n");
+  fs.writeFileSync(path.join(out, "walkthrough.md"), "# Walkthrough run\n\n" + log.map(l => "- " + l).join("\n") + "\n\n## Issues\n\n" + (issues.map(i => "- " + i).join("\n") || "- none") + "\n\nChores (eat, drink, bandage): " + chores + ". Virus infections treated with a driver serum: " + serums.length + ", with the player's own serum: " + serumsOwn.length + ". Swings " + stats.swings + ", shoves " + stats.shoves + ", back-offs from groups " + stats.backoffs + ", doors opened " + stats.doors + ".\n");
   await browser.close();
 })();

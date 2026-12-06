@@ -48,10 +48,14 @@
   applyDisplay();
   const vibrationKey = "clonez-vibration";
   let vibration = read(vibrationKey) !== "0";
+  // Objective on screen (Options): the current goal and its next step at the top of the HUD. On unless turned off.
+  const objectiveKey = "clonez-show-objective";
+  let showObjective = read(objectiveKey) !== "0";
   // Parent mode: pause after a few seconds with no input (seconds stored, "0" = off). Automated browsers (playtests) never auto-pause.
   const autoPauseKey = "clonez-auto-pause";
-  const storedAutoPause = Number(read(autoPauseKey) ?? Data.autoPause.seconds);
-  let autoPause = storedAutoPause === 0 || Data.autoPause.choices.includes(storedAutoPause) ? storedAutoPause : Data.autoPause.seconds, idleSince = 0;
+  // A delay is 0 (off) or whole seconds from min to max; older saves stored one of the old choices, which still fit.
+  const autoPauseDelay = (n, fallback = Data.autoPause.seconds) => n === 0 ? 0 : Number.isInteger(n) && n >= Data.autoPause.min && n <= Data.autoPause.max ? n : fallback;
+  let autoPause = autoPauseDelay(Number(read(autoPauseKey) ?? Data.autoPause.seconds)), idleSince = 0;
   const parentLabel = () => "Parent mode: " + (autoPause ? "pause after " + autoPause + " s idle" : "off");
   const autoPauseSupported = !navigator.webdriver;
   // Game feel: a landed blow freezes the simulation for a few hundredths of a second (hit-stop) and buzzes the phone.
@@ -90,6 +94,7 @@
   let navigation = read(navigationKey) === "discover" ? "discover" : "locations";
   const mapAction = /^(mark-|station-|pindestination-|pinedit-|pinremove-|pinhere$|pincancel$)/;
   const introKey = "clonez-introduction-complete";
+  const prologueKey = "clonez-prologue-seen";
   let lesson = null, afterlife = null, afterlifeResult = "", afterlifeDemo = false;
   const pedal = {gas: false, brake: false};          // touch driving: Gas and Brake held down
   let dialogView = null, lastTap = null, deathShown = false, savedText = read(storageKey);
@@ -257,10 +262,88 @@
       "opening");
   }
 
+  const menuSetup = () => ["difficulty","role","start-point","survivor-name","appearance","world-seed",
+    ...Object.keys(Data.survivorStyle).map(key => "setup-" + key)].map(id => [id,$(id).value]);
+
+  // Prologue «Cold Vale, 08:42» (Data.prologue): a throwaway training run in the same town at 08:42, never saved. `then`
+  // starts the real run afterwards (first Easy or Story game); null when replayed from the title (back to the title).
+  function startPrologue(then = null) {
+    const previous = state, setup = menuSetup(), P = Data.prologue;
+    activate(Sim.createControl("training","carer","shelter",{weather:"dry"}));
+    state.minutes = P.minutes;
+    state.messages = [];
+    state.world.enemies = [];
+    state.world.objects = state.world.objects.filter(o => !(o.kind === "drop" && o.loot?.some(i => i.id === "bat")));
+    const market = state.world.buildings.filter(b => b.type === "market").sort((a,b) => Sim.distance(a.door,state.player) - Sim.distance(b.door,state.player))[0];
+    const shelf = state.world.objects.find(o => o.building === market.id && o.action === "loot");
+    shelf.loot.push({id:"battery",qty:1,condition:100},{id:"bandage",qty:1,condition:100},{id:"byteplush",qty:1,condition:100});
+    Sim.markDestination(state,"market");
+    state.messages = [];
+    Sim.notify(state, P.radio);
+    lesson = {kind:"prologue", then, previous, setup, stage:0, market, shelf, started:state.elapsed, life:0,
+      batteries:Sim.quantity(shelf.loot,"battery")};
+    wakeSound();
+    updateHud();
+  }
+
+  // One step at a time: errand to the shop, the street turns (Mr Hale at the door, the bat by the till), home, door, 87.6.
+  function updatePrologue() {
+    const P = Data.prologue, p = state.player, base = state.world.base;
+    p.hp = Math.max(p.hp, 30);                              // nobody dies in the prologue
+    if (lesson.stage === 0) {
+      const due = [6, 16, 30][lesson.life];
+      if (due !== undefined && state.elapsed - lesson.started >= due) Sim.notify(state, P.life[lesson.life++]);
+      if (Sim.quantity(lesson.shelf.loot,"battery") < lesson.batteries) {      // the shop's battery, not one from home
+        lesson.stage = 1;
+        for (const line of P.turn) Sim.notify(state, line, line === P.turn.at(-1));
+        const door = lesson.market.door, spots = [];
+        for (let r = 2; r <= 5; r++) for (const [dx,dy] of [[0,1],[1,1],[-1,1],[0,-1],[1,0],[-1,0],[1,-1],[-1,-1]]) spots.push({x:door.x + dx * r, y:door.y + dy * r});
+        const spot = spots.find(q => World.clear(state.world,q.x,q.y) && World.tileAt(state.world,q.x,q.y)?.building !== lesson.market.id);
+        if (spot) {
+          const z = World.infected(state.world,"prologue-hale",spot.x,spot.y,"walkers",Level.seeded(9));
+          Object.assign(z,{kind:"walker",stats:Data.infected.walker,hp:P.walkerHp,dormant:false,tutorial:true,alert:12,chaseX:p.x,chaseY:p.y,replan:0,cooldown:2});
+          delete z.origin;
+          state.world.enemies.push(z);
+        }
+        p.bag.push({id:"bat",qty:1,condition:100,born:state.minutes,uid:"prologue-bat"});
+        Sim.drop(state, p.bag.findIndex(i => i.uid === "prologue-bat"));
+        lesson.bat = state.world.objects.at(-1);
+        Object.assign(lesson.bat, {x:lesson.shelf.x, y:lesson.shelf.y + .6});
+        Sim.markDestination(state,"base");
+      }
+    }
+    if (lesson.stage === 1) {
+      const bat = p.bag.findIndex(i => i.id === "bat");
+      if (bat >= 0 && p.weapon !== "bat") Sim.use(state, bat);   // taking the bat equips it: one action
+      const home = base && World.tileAt(state.world,p.x,p.y)?.building === base.id;
+      const door = state.world.objects.find(o => o.action === "door" && o.kind === "door" && o.building === base?.id);
+      if (home && door && !door.open) {
+        lesson.stage = 2;
+        state.world.enemies = state.world.enemies.filter(z => !z.tutorial);
+        Sim.notify(state, P.broadcast);
+      }
+    }
+  }
+
+  function prologueText() {
+    const P = Data.prologue, p = state.player, inside = b => b && World.tileAt(state.world,p.x,p.y)?.building === b.id;
+    if (lesson.stage === 0) {
+      if (inside(lesson.market)) return P.inShop;
+      const d = lesson.market.door, a = (Math.atan2(d.x - p.x, -(d.y - p.y)) * 180 / Math.PI + 360) % 360;
+      return P.errand.replace("{dir}", ["north","north-east","east","south-east","south","south-west","west","north-west"][Math.round(a / 45) % 8])
+        .replace("{m}", Math.round(Sim.distance(p,d)));
+    }
+    if (lesson.stage === 1) {
+      if (!p.bag.some(i => i.id === "bat") && lesson.bat?.loot?.length) return Sim.roomFor(state,"bat") === 0 ? P.full : P.bat;
+      if (Sim.attackTarget(state)) return P.reach;
+      return inside(state.world.base) ? P.door : P.home;
+    }
+    return P.done;
+  }
+
   function startLesson() {
     const previous = state;
-    const setup = ["difficulty","role","start-point","survivor-name","appearance","world-seed",
-      ...Object.keys(Data.survivorStyle).map(key => "setup-" + key)].map(id => [id,$(id).value]);
+    const setup = menuSetup();
     activate(Sim.createControl("training","carer","shelter"));
     const {x,y} = state.player;
     const crate = state.world.objects.find(o => o.storage && o.building === state.world.base.id);
@@ -270,11 +353,13 @@
     updateHud();
   }
 
-  function endLesson() {
+  // `proceed` (Skip or Continue) starts the real run a first-game prologue was opened for; the menu just goes back.
+  function endLesson(proceed = false) {
     if (!lesson) return;
-    if (lesson.stage < 6 && $("playtest-enabled").checked) write(skipKey, String(state.elapsed));
+    if (lesson.kind === "prologue") { write(prologueKey,"1"); write(openingKey,"1"); }
+    else if (lesson.stage < 6 && $("playtest-enabled").checked) write(skipKey, String(state.elapsed));
     write(introKey,"1");
-    const {previous,setup} = lesson;
+    const {previous,setup} = lesson, then = proceed === true ? lesson.then : null;
     state = previous;
     lesson = null;
     titleScreen();
@@ -282,10 +367,12 @@
     updateSurvivorPreview("setup");
     showStartDetail();
     View.prepare(state.world);
+    then?.();
   }
 
   function updateLesson() {
     if (!lesson) return;
+    if (lesson.kind === "prologue") return updatePrologue();
     const p = state.player;
     if (lesson.stage === 0 && Sim.distance(p,lesson.origin) >= .8) {
       lesson.stage = 1;
@@ -400,14 +487,18 @@
     return false;
   }
 
-  function start(longHaul = false) {
+  function start(longHaul = false, confirmed = false) {
     if (!traitsReady()) return;
+    if (longHaul && !confirmed && !read(prologueKey) && $("continue-btn").hidden) {   // first Easy game: the prologue first, with Skip
+      if (!confirmNewRun()) return;
+      return startPrologue(() => start(true, true));
+    }
     const preset = longHaul ? "longhaul" : $("difficulty").value;
     const role = $("role").value, startPoint = longHaul ? "shelter" : $("start-point").value;
     const profile = survivorProfile("setup");
     const seedInput = $("world-seed"), enteredSeed = seedInput.value.trim();
     if (enteredSeed && !/^\d{1,9}$/.test(enteredSeed)) { seedInput.reportValidity(); return; }
-    if (!confirmNewRun()) return;
+    if (!confirmed && !confirmNewRun()) return;
     wakeSound();
     if (longHaul) {
       $("difficulty").value = preset;
@@ -421,8 +512,11 @@
     applyJournal(run);
     run.difficultyOptions = Sim.difficultyOptions(run, savedAssists());
     run.pinStory = preset !== "longhaul";
+    // Objective help belongs to the run, never to the last mode played: Easy guided, Story standard, others from the toggle.
+    run.assist = preset === "longhaul" ? "guided" : preset === "campaign" || $("guide-enabled").checked ? "standard" : "off";
     run.waypoint = "";
     activate(run);
+    if (longHaul && confirmed && read(prologueKey)) Sim.notify(run, Data.prologue.easyLead);   // after the prologue: Easy's real first job
     rememberSetup();
     write(startChoiceKey, "advanced");
     save();
@@ -439,14 +533,22 @@
   }
 
   // Main menu primary action: the story campaign with the recommended setup (shelter start, marked map, beginner hints).
-  function startStory() {
+  function startStory(confirmed = false) {
     if (!traitsReady()) return;
+    if (confirmed !== true && !read(prologueKey) && !read(openingKey) && $("continue-btn").hidden) {   // first game: offer the prologue, never impose it
+      if (!confirmNewRun()) return;
+      const P = Data.prologue;
+      show(P.title, "<p>" + P.offer + "</p>" + '<div class="item-actions">' + button("Play the prologue", "prologue-story", false, "primary") +
+        button("Start the story", "story-direct") + "</div>", "prologue-offer");
+      return;
+    }
     $("difficulty").value = "campaign";
     $("start-point").value = "shelter";
     showStartDetail();
-    start();
+    start(false, confirmed === true);
     // First story run with guidance on: a short guided first fight before the torn pages (Data.opening).
     if (active() && !read(openingKey) && $("guide-enabled").checked && Sim.startOpening(state)) { updateHud(); save(); }
+    else if (active() && Sim.giveFirstLead(state)) { updateHud(); save(); }   // no opening: Eva's lead straight away
     if (active()) { write(startChoiceKey, "story"); $("advanced-start").open = false; } // next visit: options stay folded
   }
 
@@ -694,14 +796,20 @@
     showNewRunChoices(true);
   }
 
+  // game-ui-ux: focus the primary action (Continue, else Easy on a first visit, else Story campaign), on load and on return.
+  function focusTitle() {
+    if ($("hero").hidden || dialog.open) return;
+    ($("continue-btn").hidden ? $("easy-first-btn").hidden ? $("story-btn") : $("easy-first-btn") : $("continue-btn")).focus({preventScroll:true});
+  }
+
   function titleScreen() {
     if (lesson) return endLesson();
     close(false);
     state.mode = "menu";
     $("hero").hidden = false;
     $("advanced-start").open = read(startChoiceKey) === "advanced";
-    requestAnimationFrame(() => { if (!$("hero").hidden && !dialog.open) ($("continue-btn").hidden ? $("easy-first-btn").hidden ? $("story-btn") : $("easy-first-btn") : $("continue-btn")).focus({preventScroll:true}); }); // game-ui-ux: focus the primary action
-    $("intro-btn").textContent = read(introKey) ? "Replay introduction" : "Beginner introduction";
+    requestAnimationFrame(focusTitle);
+    $("intro-btn").textContent = read(introKey) ? "Replay controls tutorial" : "Controls tutorial";
     $("continue-btn").hidden = !savedText && !read(backupKey);
     showNewRunChoices(false);
     continueLabel();
@@ -871,7 +979,8 @@
   }
 
   function guidedBat(choices) {
-    if ((state.guideStep !== 0 || !$("guide-enabled").checked) && state.opening?.step !== 0) return null;
+    if ((state.guideStep !== 0 || !$("guide-enabled").checked || Sim.assistLevel(state) === "off") && state.opening?.step !== 0 &&
+      !(lesson?.kind === "prologue" && lesson.stage === 1)) return null;
     return choices.find(o => o.kind === "drop" && !o.corpse &&
       o.loot.length === 1 && o.loot[0].id === "bat");
   }
@@ -901,6 +1010,14 @@
     $(id).innerHTML = html;
   }
 
+  // The objective line: Easy names the job in hand and the day count, Story and others their pinned goal, Survival nothing.
+  function hudGoal() {
+    const run = state.longHaul;
+    if (!run) return Sim.pinnedGoal(state) ?? "";
+    const next = run.complete ? null : Sim.longHaulGoals(state).find(g => !g.done && g.text !== "Survive 30 days");
+    return (next ? next.text + " · " : "") + "Day " + run.days + "/30" + (run.complete ? " · complete" : "");
+  }
+
   function updateHud() {
     const mapName = $("map-card-name"), regionName = Regions.definitions[state.world.region].name.toUpperCase();
     if (mapName && mapName.textContent !== regionName) mapName.textContent = regionName;
@@ -911,12 +1028,16 @@
     $("afterlife-tools").hidden = !afterlife;
     $("lesson").hidden = !lesson;
     const inRun = active() && !lesson;
-    const goal = inRun ? state.longHaul ? state.longHaul.days + "/30 days" + (state.longHaul.complete ? " · complete" : "") : Sim.pinnedGoal(state) ?? "" : "";
+    const onScreen = showObjective || Boolean(state.opening);   // the opening always shows its steps and Skip
+    const goal = inRun && onScreen ? hudGoal() : "";
     if (state.flags?.openingDone && !read(openingKey)) write(openingKey, "1");
     const tip = inRun ? Sim.openingHint(state) || (!state.longHaul ? Sim.campaignTip(state) : "") : "";   // campaign: always a next step, whatever the guide toggle says
     const radio = inRun ? Sim.radioChecklist(state) : "";
-    const hint = [tip || (inRun && $("guide-enabled").checked ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : ""), radio].filter(Boolean).join(" · ");
+    const guide = inRun && $("guide-enabled").checked && Sim.assistLevel(state) !== "off";   // Survival: never
+    const hint = [onScreen ? tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : "") : "", radio].filter(Boolean).join(" · ");
     $("onboarding").hidden = !goal && !hint;
+    $("opening-skip").hidden = !(inRun && state.opening);
+    $("hint-btn").hidden = !(inRun && !state.opening && goal && Sim.assistLevel(state) === "standard");
     if ($("pinned-goal").textContent !== goal) $("pinned-goal").textContent = goal;
     if ($("guide-hint").textContent !== hint) $("guide-hint").textContent = hint;
     if (afterlife) {
@@ -949,8 +1070,10 @@
         "Use Attack or Space when you’re in reach. You can punch or pick up and equip the nearby bat.",
         "You’re ready. Start your own run from the title screen."
       ];
-      if ($("lesson-text").textContent !== prompts[lesson.stage]) $("lesson-text").textContent = prompts[lesson.stage];
-      $("lesson-exit").textContent = lesson.stage === 6 ? "Finish introduction" : "Skip introduction";
+      const P = Data.prologue, prologue = lesson.kind === "prologue", line = prologue ? prologueText() : prompts[lesson.stage];
+      if ($("lesson-text").textContent !== line) $("lesson-text").textContent = line;
+      $("lesson-exit").textContent = prologue ? (lesson.stage < 2 ? P.skip : lesson.then ? P.start : P.finish) :
+        lesson.stage === 6 ? "Finish introduction" : "Skip introduction";
     }
     const p = state.player, stats = [["hp", p.hp], ["st", p.stamina], ["food", p.hunger], ["water", p.hydration], ["rest", 100 - p.fatigue]];
     for (const [id, value] of stats) {
@@ -1122,13 +1245,15 @@
 
   function savePinForm() {
     if (!active() || dialogView !== "map" || !pinDraft) return;
-    if (!Sim.saveMapPin(state, pinDraft, $("pin-name").value, $("pin-kind").value, pinDraft.id)) {
+    const pin = Sim.saveMapPin(state, pinDraft, $("pin-name").value, $("pin-kind").value, pinDraft.id);
+    if (!pin) {
       $("pin-status").textContent = state.mapPins.length >= Data.maxMapPins && !pinDraft.id ? "Remove a pin before adding another." : "Enter a name for this pin.";
       return;
     }
     save();
     map();
-    $("pin-status").textContent = "Pin saved.";
+    updateHud();
+    $("pin-status").textContent = Sim.destination(state)?.id === pin.id ? "Pin saved and marked: follow the arrow." : "Pin saved.";
   }
 
   // Item icons (tools/pixelforge icons): 16 x 16 pixel art per item, shown at 2x on a slot tinted by the item's group.
@@ -2225,20 +2350,49 @@
     return false;
   }
 
-  function pause(why) {
+  // `focus` names the button to focus again after a toggle redraws the menu (default Resume).
+  function pause(why, focus = "resume") {
     const auto = why === "auto";
     if (!active()) return;
     if (dialog.open) { close(); return; }
     const intro = auto ? '<p class="auto-pause-note">Parent mode paused the game: ' + autoPause + " seconds with no touch or key, so we froze the apocalypse. " +
       "Kids? Doorbell? Something boiling over? Go. The infected will wait (they are very patient, being dead).</p>" +
-      "<p>Nothing moves until you press Resume. Playing without interruptions? Turn parent mode off here, or change its delay in Pause.</p>" : "<p>The game is paused.</p>";
+      "<p>Nothing moves until you press Resume. Playing without interruptions? Turn parent mode off here, or change its delay in Pause or Options.</p>" : "<p>The game is paused.</p>";
     const resume = button("Resume", "resume", false, "primary");
-    show(auto ? "Paused (auto)" : "Paused", intro + (auto ? '<div class="item-actions">' + resume + button("Turn off parent mode", "auto-pause-off") + "</div>" : resume) +
-      '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button(parentLabel(), "auto-pause-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
-      ((state.guideStep === undefined && !state.longHaul) || lesson ? "" : button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle")) +
-      button("Options: sound, text, controls", "atmosphere-options") +
-      (lesson ? "" : button(read(permadeathKey) === "1" ? "Permadeath: on" : "Permadeath: off (restart the day)", "permadeath-toggle")) +
-      (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + "</div>", "pause");
+    // Short like most pause menus: Resume, Save and exit, then one door each for settings and the save file. Rarely used
+    // switches live on the Settings screen, so the pause menu fits a phone without scrolling.
+    show(auto ? "Paused (auto)" : "Paused", intro + '<div class="item-actions pause-resume">' + resume + (auto ? button("Turn off parent mode", "auto-pause-off") : "") + "</div>" +
+      '<div class="item-actions pause-group">' + button("Save and exit", "menu") + button("Settings", "settings") + button("Save file", "save-file") +
+      (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + "</div>", "pause");
+    focusIn("pause", focus);
+  }
+
+  function focusIn(view, focus) {
+    if (dialogView === view) (body.querySelector('[data-action="' + focus + '"]') || body.querySelector("[data-action]"))?.focus({preventScroll: true});
+  }
+
+  const pauseGroup = (label, html) => html ? '<div class="section-label pause-label">' + label + '</div><div class="item-actions pause-group">' + html + "</div>" : "";
+  const backToPause = () => '<div class="item-actions pause-resume">' + button("Back", "pause-back", false, "primary") + "</div>";
+
+  // Pause > Settings: how the run plays, then screen and sound. A toggle redraws this screen with its new value.
+  function settingsMenu(focus = "pause-back") {
+    if (!active()) return;
+    const help = lesson ? "" : state.longHaul ? button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle") :
+      state.guideStep === undefined ? button("Objective help: " + (Sim.assistLevel(state) === "off" ? "off" : "on"), "assist-toggle") : "";
+    show("Settings", backToPause() +
+      pauseGroup("PLAY", help + (lesson || Sim.assistLevel(state) === "off" ? "" : button("Objective on screen: " + (showObjective ? "on" : "off"), "objective-toggle")) + (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + button(parentLabel(), "auto-pause-toggle") +
+        (lesson ? "" : button(read(permadeathKey) === "1" ? "Permadeath: on" : "Permadeath: off (restart the day)", "permadeath-toggle"))) +
+      pauseGroup("SCREEN AND SOUND", button("Sound, text, controls", "atmosphere-options") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") +
+        button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead")), "settings");
+    focusIn("settings", focus);
+  }
+
+  // Pause > Save file: the game autosaves; this is for saving now and moving a save to another device.
+  function saveFileMenu(focus = "pause-back") {
+    if (!active()) return;
+    show("Save file", backToPause() + "<p>The game saves by itself. Export keeps a copy you can import on another device.</p>" +
+      '<div class="item-actions pause-group">' + button("Save now", "save") + button("Export", "export") + button("Import", "import") + "</div>", "save-file");
+    focusIn("save-file", focus);
   }
 
   function visualAtmosphere() {
@@ -2256,13 +2410,17 @@
     show("Options", '<form id="atmosphere-form">' + displayHtml + '<div class="section-label">ATMOSPHERE</div><div class="rules-grid"><label>Effects<select name="effects">' +
       options + '</select></label></div><label class="onboarding-option"><input type="checkbox" name="reduce-flicker"' +
       (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><label class="onboarding-option"><input type="checkbox" name="vibration"' +
-      (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="rules-grid"><label>Parent mode (pause when idle)<select name="auto-pause">' +
-      [...Data.autoPause.choices, 0].map(n => '<option value="' + n + '"' + (n === autoPause ? " selected" : "") + '>' + (n ? "After " + n + " s" : "Off") + '</option>').join("") +
-      '</select></label></div><div class="section-label">SOUND</div><div class="rules-grid">' +
+      (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="rules-grid"><label>Parent mode (pause when idle): <output id="auto-pause-value">' + autoPauseText(autoPause) +
+      '</output><input type="range" name="auto-pause" id="auto-pause-range" min="0" max="' + Data.autoPause.max + '" step="1" value="' + autoPause +
+      '" aria-label="Parent mode delay in seconds, 0 is off"></label></div><div class="section-label">SOUND</div><div class="rules-grid">' +
       Object.entries(volumeLabels).map(([id,label]) => '<label>' + label + '<input type="range" name="vol-' + id + '" min="0" max="100" step="5" value="' +
         Math.round(soundVolumes[id] * 100) + '"></label>').join("") + '</div><div class="item-actions">' +
       '<button type="submit" class="small-button primary">Apply</button></div></form>', "atmosphere-options");
+    $("auto-pause-range").addEventListener("input", event => { $("auto-pause-value").textContent = autoPauseText(autoPauseSlider(Number(event.target.value))); });
   }
+  // Slider: far left is off; 1 and 2 s are too short to play, so they count as the minimum.
+  const autoPauseSlider = n => n <= 0 ? 0 : Math.min(Data.autoPause.max, Math.max(Data.autoPause.min, Math.round(n)));
+  const autoPauseText = n => n ? "after " + n + " s" : "off";
 
   function applyAtmosphere(event) {
     event.preventDefault();
@@ -2274,8 +2432,7 @@
     write(flickerKey, reduceFlicker ? "1" : "0");
     vibration = form.has("vibration");
     write(vibrationKey, vibration ? "1" : "0");
-    const delay = Number(form.get("auto-pause"));
-    autoPause = Data.autoPause.choices.includes(delay) ? delay : 0;
+    autoPause = autoPauseDelay(autoPauseSlider(Number(form.get("auto-pause"))), autoPause);
     write(autoPauseKey, String(autoPause));
     soundVolumes = Soundscape.setVolumes(Object.fromEntries(Object.keys(volumeLabels).map(id => [id, Number(form.get("vol-" + id)) / 100])));
     write(volumeKey, JSON.stringify(soundVolumes));
@@ -2431,6 +2588,9 @@
     }
     if (action === "bag-carried" && lesson?.stage === 3) lesson.stage = 4;
     if (action === "resume") close();
+    else if (action === "settings") { close(false); settingsMenu(); }
+    else if (action === "save-file") { close(false); saveFileMenu(); }
+    else if (action === "pause-back") { const from = dialogView; close(false); pause(null, from === "save-file" ? "save-file" : "settings"); }
     else if (action === "difficulty-options" && active() && !lesson) difficultyPanel(true);
     else if (action === "atmosphere-options" && active()) atmospherePanel();
     else if (action === "guide-toggle") {
@@ -2439,22 +2599,33 @@
       write(guideKey, setting.checked ? "1" : "0");
       close();
       updateHud();
+      settingsMenu(action);
     }
-    else if (action === "noise-toggle") { noiseRings = !noiseRings; close(); }
-    else if (action === "permadeath-toggle") { write(permadeathKey, read(permadeathKey) === "1" ? "0" : "1"); close(); pause(); }
+    else if (action === "assist-toggle") {
+      state.assist = Sim.assistLevel(state) === "off" ? "standard" : "off";
+      state.hint = null;
+      close();
+      updateHud();
+      settingsMenu(action);
+    }
+    else if (action === "objective-toggle") { showObjective = !showObjective; write(objectiveKey, showObjective ? "1" : "0"); close(); settingsMenu(action); }
+    else if (action === "noise-toggle") { noiseRings = !noiseRings; close(); settingsMenu(action); }
+    else if (action === "permadeath-toggle") { write(permadeathKey, read(permadeathKey) === "1" ? "0" : "1"); close(); settingsMenu(action); }
     else if (action === "restart-day") restartDay();
     else if (action === "auto-pause-off" || action === "auto-pause-toggle") {
       // the Pause button steps through the delays, then off, then back to the shortest
-      const choices = Data.autoPause.choices, next = choices[choices.indexOf(autoPause) + 1] ?? 0;
+      const choices = Data.autoPause.choices, next = choices.find(n => n > autoPause) ?? 0;
       autoPause = action === "auto-pause-toggle" ? (autoPause ? next : choices[0]) : 0;
       write(autoPauseKey, String(autoPause));
       close();
-      pause();
+      action === "auto-pause-off" ? pause(null, "resume") : settingsMenu(action);
     }
-    else if (action === "gfx-toggle") { look = look === "dark" ? "fast" : look === "fast" ? "classic" : "dark"; try { localStorage.setItem("clonez-gfx", look); } catch {} close(); }
+    else if (action === "gfx-toggle") { look = look === "dark" ? "fast" : look === "fast" ? "classic" : "dark"; try { localStorage.setItem("clonez-gfx", look); } catch {} close(); settingsMenu(action); }
     else if (action === "unstick") { close(); Sim.unstick(state); updateHud(); }
     else if (action === "menu") menu();
     else if (action === "new-run") newRunMenu();
+    else if (action === "prologue-story") { close(false); startPrologue(() => startStory(true)); }
+    else if (action === "story-direct") { close(false); startStory(true); }
     else if (action === "new") { if (lesson) endLesson(); else titleScreen(); }
     else if (action === "afterlife") startAfterlife();
     else if (action === "afterlife-skip") skipAfterlife();
@@ -2524,7 +2695,7 @@
     else if (action === "craft-open") crafting();
     else if (action === "recipes-back") bag(bagPane, Sim.containers(state).find(o => o.id === bagSource));
     else if (action.startsWith("recipes-") && dialogView === "bag") crafting(action.slice(8));
-    else if (action === "lookahead") { state.lookahead = state.lookahead === false; close(); pause(); }
+    else if (action === "lookahead") { state.lookahead = state.lookahead === false; close(); settingsMenu(action); }
     else if (action === "exit-car") { if (Sim.exitVehicle(state)) close(); updateHud(); }
     else if (action.startsWith("mark-")) { Sim.markDestination(state, action.slice(5)); close(); updateHud(); }
     else if (action.startsWith("drive-")) { if (Sim.enterVehicle(state, state.world.objects[Number(action.slice(6))])) close(); updateHud(); }
@@ -2885,7 +3056,9 @@
   });
 
   const handlers = {
-    "opening-btn":opening, "intro-btn":startLesson, "lesson-exit":endLesson, "afterlife-exit":endAfterlife,
+    "opening-btn":opening, "intro-btn":startLesson,
+    "opening-skip": () => { if (Sim.skipOpening(state)) { updateHud(); save(); } },
+    "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
     "start-btn": () => start(), "story-btn": startStory, "recommended-btn": startRecommended, "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),
@@ -2902,7 +3075,7 @@
   document.querySelectorAll("[data-panel]").forEach(button => button.addEventListener("click", health));
   $("navigation-mode").value = navigation;
   $("advanced-start").open = read(startChoiceKey) === "advanced" || !read(startChoiceKey) && Boolean(read(setupKey));
-  requestAnimationFrame(() => { if (!$("hero").hidden && !dialog.open) ($("continue-btn").hidden ? $("story-btn") : $("continue-btn")).focus({preventScroll:true}); });
+  requestAnimationFrame(focusTitle);
   $("guide-enabled").checked = read(guideKey) !== "0";
   $("playtest-enabled").checked = read(playtestKey) === "1";
   if (!testerTools) $("playtest-enabled").closest("label").style.display = "none";
@@ -2926,6 +3099,10 @@
     '" href="#pack"/></svg><span id="belt-label-' + slot + '"></span><small id="belt-info-' + slot + '"></small></button>').join("");
   Data.beltDefaults.forEach((_, slot) => $("belt-" + slot).addEventListener("click", () => useBelt(slot)));
 
+  // A button focused by mouse or touch (Gear, then the dialog closing) must not take Space from Attack; Tab gives it back.
+  let pointerFocus = false;
+  window.addEventListener("pointerdown", () => { pointerFocus = true; }, true);
+  window.addEventListener("keydown", event => { if (event.key === "Tab") pointerFocus = false; }, true);
   window.addEventListener("keydown", event => {
     const move = codeKeys[event.code] ?? (event.key === "Shift" ? "shift" : null), key = event.key.toLowerCase();
     if (dialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -2949,7 +3126,8 @@
       event.preventDefault();
       return;
     }
-    if (key === " " && !(event.target instanceof HTMLButtonElement)) {
+    if (key === " " && (!(event.target instanceof HTMLButtonElement) || pointerFocus)) {
+      if (event.target instanceof HTMLButtonElement) event.target.blur();
       event.preventDefault();
       if (!event.repeat) strike();
       return;
@@ -3127,7 +3305,7 @@
     requestAnimationFrame(frame);
   }
 
-  $("intro-btn").textContent = read(introKey) ? "Replay introduction" : "Beginner introduction";
+  $("intro-btn").textContent = read(introKey) ? "Replay controls tutorial" : "Controls tutorial";
   const canResume = Boolean(savedText || read(backupKey));
   $("continue-btn").hidden = !canResume;
   showNewRunChoices(false);

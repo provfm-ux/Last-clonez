@@ -158,9 +158,9 @@ check("minimapa: repetições não redesenham os tiles", (m2.fillRect || 0) <= 2
   const walk = pose();
   z.x += .22;
   const step = pose();
-  z.windup = .1;
+  z.windup = .1; d.player.x = z.x + 2;                 // winding up, it turns to the survivor (here the way it was heading)
   const attack = pose();
-  z.flash = .2;
+  z.flash = .2; z.windup = 0;
   z.headingX = -1;
   const hit = pose();
   check("dark pixel: infectado anima e espelha a mesma variante",
@@ -645,6 +645,7 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
         for (const c of charIndex.characters) {
           for (const t of Object.values(c.tiers)) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
           for (const t of Object.values(c.walk ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
+          for (const t of Object.values(c.reach ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
           for (const anim of ["run", "sneak", "strike", "hurt"]) for (const t of Object.values(c[anim] ?? {}))
             if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
         }
@@ -676,6 +677,20 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       check("afterlife: o corpo espera que a folha de sprites acabe de carregar e depois aparece", whileLoading === 0 && body() > 0,
         "a carregar " + whileLoading + ", depois " + body());
     }
+    {                                                                       // afterlife: Grab or Bite raises the arms at once, walking or not
+      const dead = Sim.createControl("survival", "carer", "shelter");
+      View.prepare(dead.world);
+      const run = context.Afterlife.start(dead, .1, .6, "chardonnay");
+      const reachDrawn = () => charDraws.some(a => a[0]._s.endsWith("elderly_female_reach_game.png"));
+      View.renderAfterlife(run);                                            // first frame: the reach sheet is already asked for
+      const asked = charRequests.some(r => r.endsWith("elderly_female_reach_game.png"));
+      run.vx = 1; run.vy = 0; run.gesture = {kind: "grab", until: run.clock + 1};
+      charDraws.length = 0; View.renderAfterlife(run); View.renderAfterlife(run);
+      const walking = reachDrawn();
+      run.vx = 0; charDraws.length = 0; View.renderAfterlife(run); View.renderAfterlife(run);
+      check("afterlife: agarrar levanta os braços do protagonista, a andar ou parado, e a folha pede-se logo", asked && walking && reachDrawn(),
+        "pedida " + asked + ", a andar " + walking + ", parado " + reachDrawn());
+    }
     const cs = Sim.createControl("survival", "carer", "shelter");
     const z = cs.world.enemies[0];
     Object.assign(z, {x: cs.player.x + 1, y: cs.player.y, kind: "brute", dormant: false, moving: false, flash: 0, windup: 0, swing: 0});
@@ -689,6 +704,13 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     const nw = cellOf("protagonist_mini"), brute = cellOf("obese_");
     check("personagens 8 direções: o jogador usa a Protagonista e a direção escolhe a célula (SE=3, NW=7)", se === 3 && nw === 7, "SE " + se + ", NW " + nw);
     check("personagens 8 direções: o infetado grande ('brute') é um obeso (homem ou mulher), não o musculado", brute >= 0 && cellOf("brute_mini") < 0, "célula " + brute);
+    { // agarrar: o infetado que segura o jogador vira-se para ele e estica os braços, mesmo com o último passo virado para longe
+      Object.assign(z, {headingX: 1, headingY: 0, moving: false});
+      cs.grab = {id: z.id, t: 0}; cs.player.grabbed = 1; charDraws.length = 0; View.render(cs, .3, 1 / 60);
+      const held = charDraws.filter(a => a[0]._s.includes("_reach_mini")).at(-1), cell = held ? held[1] / held[3] : -1;
+      cs.grab = null; cs.player.grabbed = 0;
+      check("agarrar: o infetado que agarra usa os braços esticados, virado para o jogador (NW=7), não de costas", cell === 7, "célula " + cell);
+    }
     { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
       const walkerZ = cs.world.enemies[0], keep = {...walkerZ};
       Object.assign(walkerZ, {kind: "walker", moving: true, alert: 0, x: cs.player.x + 2, y: cs.player.y, stats: context.Data.infected?.walker ?? walkerZ.stats});

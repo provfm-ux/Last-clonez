@@ -2334,8 +2334,13 @@ const View = (() => {
       running ? "run" : moving ? a.stats && a.alert > 0 ? "chase" : "walk" : ready ? "ready" : "idle";
     const gesture = pose === "strike" ? a.swing > .125 ? 0 : a.swing > .06 ? 2 : 1 :
       pose === "idle" && isPlayer ? Math.floor(clock * 2) % 2 : 0;
-    const dx = ready ? state.target.x - a.x : swing?.dx ?? a.headingX ?? (a.face < 0 ? -1 : 1);
-    const dy = ready ? state.target.y - a.y : swing?.dy ?? a.headingY ?? 0;
+    // An infected winding up, striking or holding on turns to its victim: its heading is the last step it took, which after a
+    // shove, a stagger or the survivor circling round can point away, and from behind the reaching arms are hidden by the body.
+    const lunging = !isPlayer && alive && a.stats && (a.windup > 0 || a.swing > 0 || state.grab?.id === a.id);
+    const victim = lunging && a.windupTarget === "eva" && state.world?.npc ? state.world.npc : state.player;
+    const toVictim = lunging && victim && Math.hypot(victim.x - a.x, victim.y - a.y) > .05;
+    const dx = ready ? state.target.x - a.x : toVictim ? victim.x - a.x : swing?.dx ?? a.headingX ?? (a.face < 0 ? -1 : 1);
+    const dy = ready ? state.target.y - a.y : toVictim ? victim.y - a.y : swing?.dy ?? a.headingY ?? 0;
     const across = dx - dy, depth = dx + dy;
     // Convert to screen-space before selecting the eight directional poses.
     const screenX = Math.abs(across) * halfW, screenY = Math.abs(depth) * halfH;
@@ -2343,8 +2348,7 @@ const View = (() => {
     const profile = !axial && screenY <= screenX * .414;
     const direction = Number(across < 0) + 2 * Number(depth < 0 && !profile) +
       4 * Number(axial) + 8 * Number(profile);
-    const victim = state.player;
-    const reachSide = !isPlayer && alive && a.stats && (a.windup > 0 || a.swing > 0 || state.grab?.id === a.id) && victim ?
+    const reachSide = lunging && victim ?
       (Math.sign((victim.x - a.x) - (victim.y - a.y)) || 1) : 0;
     // Held weapon angle, and the baked player animation that goes with it (raised, swing, follow-through; guard or aim when ready).
     const weaponPhase = swing ? (heldId === "pistol" ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
@@ -2957,12 +2961,15 @@ const View = (() => {
     if (!charactersReady()) return false;
     const entry = charEntries.get(id), t = entry?.tiers.game;
     if (!t) return false;
-    const walk = moving && !lying ? entry.walk?.game : null, walkImg = walk && charImage(walk.file);
-    const baked = Boolean(walkImg && walkImg.complete && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
-    // Standing still, the dead keep reaching: arms come up every few seconds (or at once on a bite or grab).
-    const lift = !moving && !lying && (grab || (clock * .22 + seed) % 1 < .3);   // arms come up now and then, and stay up a while
+    // Standing still, the dead keep reaching: arms come up every few seconds. A bite or grab raises them at once, walking too.
+    // The reach and walk sheets are asked for on the first frame (the death games use the game tier, not preloaded), so the
+    // first grab already has its arms instead of waiting for the download.
+    if (entry.reach?.game) charImage(entry.reach.game.file);
+    const lift = !lying && (grab || !moving && (clock * .22 + seed) % 1 < .3);   // arms come up now and then, and stay up a while
     const reach = lift ? entry.reach?.game : null, reachImg = reach && charImage(reach.file);
     const reaching = Boolean(reachImg && reachImg.complete && reachImg.naturalWidth === reach.cell[0] * 8 && reachImg.naturalHeight === reach.cell[1]);
+    const walk = moving && !lying && !reaching ? entry.walk?.game : null, walkImg = walk && charImage(walk.file);
+    const baked = Boolean(walkImg && walkImg.complete && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
     const src = baked ? walk : reaching ? reach : t;
     let img = baked ? walkImg : reaching ? reachImg : charImage(t.file);
     if (!img.complete || img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (baked ? walk.frames : 1)) return false;
@@ -3568,7 +3575,7 @@ const View = (() => {
       microActor(a, true, st, true, px, py, 1, ck);
     }
     else if (!menu && darkLook && occluded(world, player)) {   // x-ray: a wall or tall furniture in front, so draw a faint copy on top
-      const grabber = player.grabbed > 0 ? world.enemies.find(z => z.hp > 0 && Math.hypot(z.x - player.x, z.y - player.y) < 1.3) : null;
+      const grabber = player.grabbed > 0 ? world.enemies.find(z => z.hp > 0 && z.id === state.grab?.id) : null;   // the one holding on (it reaches)
       ctx.save();
       ctx.globalAlpha = .42;
       if (grabber) { const [gx, gy] = p(grabber.x, grabber.y); microActor(grabber, false, state, true, gx, gy, actorScale(grabber), clock); }

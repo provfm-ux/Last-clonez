@@ -377,11 +377,29 @@ const Data = (() => {
       "Close the shelter door: walk to it and tap Use (or press F)."],
     walkerHp:50,
     spawnNote:"Something shuffles in the doorway. It has seen you.",
-    done:"Good. The shelter is yours for now. Pip's radio rumour starts with three torn pages in the houses around you."
+    done:"Good. The shelter is yours for now."
+  };
+  // Objective help per run (Sim.assistLevel): "guided" Easy (marker on), "standard" Story (objective, reason and a named
+  // place; Show hint asks for more: action, then location, then a temporary marker), "off" Survival (no guidance at all).
+  // firstLead is Eva's 87.6 call that turns the end of the opening, or its Skip, into one real destination.
+  const assist = {
+    levels:["guided","standard","off"],
+    markerSeconds:60,
+    firstGoal:"Find and read the first torn page",
+    firstLead:"87.6 FM · Eva here. There's a torn page at {house}, {where}. Read it. It might tell us where that signal's coming from.",
+    leadTip:"Next torn page: {house}, {where}. Read it where it lies with Use: it takes no space in your bag. Pages read: {n} of 3.",
+    readAction:"Read the page where it lies: walk up to it inside the house and press Use (F) or tap Use. You don't need to pick it up.",
+    where:"{dir} of your shelter, near the {landmark}",
+    whereShelter:"right next to your shelter",
+    inShelter:"inside your own shelter",
+    location:"{place} is about {m} m to the {dir} of you.",
+    marked:"Marked for {s} seconds: follow the arrow.",
+    noPlace:"There is no single place to mark for this step.",
+    hintButton:"Show hint"
   };
   const campaignTips = {
     idle:"The next story step will show here. Keep food, water and rest up, and explore for supplies.",
-    back:"Follow the arrow back to Cold Vale: the next step starts there.",
+    back:"Head back to Cold Vale: the next step starts there.",
     waiting:"Nothing new opens until day {day}.",
     ideas:{
       wounds:"Meanwhile: bandage your wounds, then rest while they heal.",
@@ -794,6 +812,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {assist,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

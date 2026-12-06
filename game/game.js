@@ -421,6 +421,8 @@
     applyJournal(run);
     run.difficultyOptions = Sim.difficultyOptions(run, savedAssists());
     run.pinStory = preset !== "longhaul";
+    // Objective help belongs to the run, never to the last mode played: Easy guided, Story standard, others from the toggle.
+    run.assist = preset === "longhaul" ? "guided" : preset === "campaign" || $("guide-enabled").checked ? "standard" : "off";
     run.waypoint = "";
     activate(run);
     rememberSetup();
@@ -447,6 +449,7 @@
     start();
     // First story run with guidance on: a short guided first fight before the torn pages (Data.opening).
     if (active() && !read(openingKey) && $("guide-enabled").checked && Sim.startOpening(state)) { updateHud(); save(); }
+    else if (active() && Sim.giveFirstLead(state)) { updateHud(); save(); }   // no opening: Eva's lead straight away
     if (active()) { write(startChoiceKey, "story"); $("advanced-start").open = false; } // next visit: options stay folded
   }
 
@@ -871,7 +874,7 @@
   }
 
   function guidedBat(choices) {
-    if ((state.guideStep !== 0 || !$("guide-enabled").checked) && state.opening?.step !== 0) return null;
+    if ((state.guideStep !== 0 || !$("guide-enabled").checked || Sim.assistLevel(state) === "off") && state.opening?.step !== 0) return null;
     return choices.find(o => o.kind === "drop" && !o.corpse &&
       o.loot.length === 1 && o.loot[0].id === "bat");
   }
@@ -915,8 +918,11 @@
     if (state.flags?.openingDone && !read(openingKey)) write(openingKey, "1");
     const tip = inRun ? Sim.openingHint(state) || (!state.longHaul ? Sim.campaignTip(state) : "") : "";   // campaign: always a next step, whatever the guide toggle says
     const radio = inRun ? Sim.radioChecklist(state) : "";
-    const hint = [tip || (inRun && $("guide-enabled").checked ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : ""), radio].filter(Boolean).join(" · ");
+    const guide = inRun && $("guide-enabled").checked && Sim.assistLevel(state) !== "off";   // Survival: never
+    const hint = [tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : ""), radio].filter(Boolean).join(" · ");
     $("onboarding").hidden = !goal && !hint;
+    $("opening-skip").hidden = !(inRun && state.opening);
+    $("hint-btn").hidden = !(inRun && !state.opening && goal && Sim.assistLevel(state) === "standard");
     if ($("pinned-goal").textContent !== goal) $("pinned-goal").textContent = goal;
     if ($("guide-hint").textContent !== hint) $("guide-hint").textContent = hint;
     if (afterlife) {
@@ -2235,7 +2241,8 @@
     const resume = button("Resume", "resume", false, "primary");
     show(auto ? "Paused (auto)" : "Paused", intro + (auto ? '<div class="item-actions">' + resume + button("Turn off parent mode", "auto-pause-off") + "</div>" : resume) +
       '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button(parentLabel(), "auto-pause-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
-      ((state.guideStep === undefined && !state.longHaul) || lesson ? "" : button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle")) +
+      (lesson ? "" : state.longHaul ? button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle") :
+        state.guideStep === undefined ? button("Objective help: " + (Sim.assistLevel(state) === "off" ? "off" : "on"), "assist-toggle") : "") +
       button("Options: sound, text, controls", "atmosphere-options") +
       (lesson ? "" : button(read(permadeathKey) === "1" ? "Permadeath: on" : "Permadeath: off (restart the day)", "permadeath-toggle")) +
       (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + "</div>", "pause");
@@ -2437,6 +2444,12 @@
       const setting = $("guide-enabled");
       setting.checked = !setting.checked;
       write(guideKey, setting.checked ? "1" : "0");
+      close();
+      updateHud();
+    }
+    else if (action === "assist-toggle") {
+      state.assist = Sim.assistLevel(state) === "off" ? "standard" : "off";
+      state.hint = null;
       close();
       updateHud();
     }
@@ -2885,7 +2898,9 @@
   });
 
   const handlers = {
-    "opening-btn":opening, "intro-btn":startLesson, "lesson-exit":endLesson, "afterlife-exit":endAfterlife,
+    "opening-btn":opening, "intro-btn":startLesson,
+    "opening-skip": () => { if (Sim.skipOpening(state)) { updateHud(); save(); } },
+    "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":endLesson, "afterlife-exit":endAfterlife,
     "start-btn": () => start(), "story-btn": startStory, "recommended-btn": startRecommended, "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),
@@ -2926,6 +2941,10 @@
     '" href="#pack"/></svg><span id="belt-label-' + slot + '"></span><small id="belt-info-' + slot + '"></small></button>').join("");
   Data.beltDefaults.forEach((_, slot) => $("belt-" + slot).addEventListener("click", () => useBelt(slot)));
 
+  // A button focused by mouse or touch (Gear, then the dialog closing) must not take Space from Attack; Tab gives it back.
+  let pointerFocus = false;
+  window.addEventListener("pointerdown", () => { pointerFocus = true; }, true);
+  window.addEventListener("keydown", event => { if (event.key === "Tab") pointerFocus = false; }, true);
   window.addEventListener("keydown", event => {
     const move = codeKeys[event.code] ?? (event.key === "Shift" ? "shift" : null), key = event.key.toLowerCase();
     if (dialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -2949,7 +2968,8 @@
       event.preventDefault();
       return;
     }
-    if (key === " " && !(event.target instanceof HTMLButtonElement)) {
+    if (key === " " && (!(event.target instanceof HTMLButtonElement) || pointerFocus)) {
+      if (event.target instanceof HTMLButtonElement) event.target.blur();
       event.preventDefault();
       if (!event.repeat) strike();
       return;

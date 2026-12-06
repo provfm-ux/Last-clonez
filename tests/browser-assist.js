@@ -1,6 +1,6 @@
 "use strict";
 
-// Objective help per mode in the real game (Playwright, no web server: requests are answered from game/).
+// Objective help per mode in the real game (prologue already seen: see browser-prologue.js for the first game) (Playwright, no web server: requests are answered from game/).
 // Story: the opening has Skip; Skip gives Eva's lead and one objective; no arrow until Show hint asks three times;
 // Continue keeps the step. Survival: no objective, hint, Skip or marker. Space after a mouse click on Gear attacks;
 // a button reached with Tab still takes Space. Phone upright and landscape: Skip and Show hint stay on screen.
@@ -23,6 +23,7 @@ async function open(browser, device) {
     if (!file.startsWith(dir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
     return route.fulfill({status: 200, body: fs.readFileSync(file), contentType: types[path.extname(file)] ?? "application/octet-stream"});
   });
+  await page.addInitScript(() => { if (!sessionStorage.getItem("seeded")) { localStorage.setItem("clonez-prologue-seen", "1"); sessionStorage.setItem("seeded", "1"); } });
   await page.goto("http://clonez.test/");
   return {page, errors, context};
 }

@@ -2646,6 +2646,9 @@ const Sim = (() => {
     s.world.explored[cell] = 1;
     const pin = {id:"pin" + s.serial++, x:tile.x + .5, y:tile.y + .5, name:label, kind};
     s.mapPins.push(pin);
+    // A new pin is where the player means to go, so it gets the arrow at once (Survival has no other arrow). Easy keeps
+    // its goal arrow when one is showing; Mark on the pin switches to it there.
+    if (assistLevel(s) !== "guided" || !destination(s)) s.waypoint = pin.id;
     return pin;
   }
 

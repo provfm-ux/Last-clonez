@@ -50,8 +50,9 @@
   let vibration = read(vibrationKey) !== "0";
   // Parent mode: pause after a few seconds with no input (seconds stored, "0" = off). Automated browsers (playtests) never auto-pause.
   const autoPauseKey = "clonez-auto-pause";
-  const storedAutoPause = Number(read(autoPauseKey) ?? Data.autoPause.seconds);
-  let autoPause = storedAutoPause === 0 || Data.autoPause.choices.includes(storedAutoPause) ? storedAutoPause : Data.autoPause.seconds, idleSince = 0;
+  // A delay is 0 (off) or whole seconds from min to max; older saves stored one of the old choices, which still fit.
+  const autoPauseDelay = (n, fallback = Data.autoPause.seconds) => n === 0 ? 0 : Number.isInteger(n) && n >= Data.autoPause.min && n <= Data.autoPause.max ? n : fallback;
+  let autoPause = autoPauseDelay(Number(read(autoPauseKey) ?? Data.autoPause.seconds)), idleSince = 0;
   const parentLabel = () => "Parent mode: " + (autoPause ? "pause after " + autoPause + " s idle" : "off");
   const autoPauseSupported = !navigator.webdriver;
   // Game feel: a landed blow freezes the simulation for a few hundredths of a second (hit-stop) and buzzes the phone.
@@ -1128,13 +1129,15 @@
 
   function savePinForm() {
     if (!active() || dialogView !== "map" || !pinDraft) return;
-    if (!Sim.saveMapPin(state, pinDraft, $("pin-name").value, $("pin-kind").value, pinDraft.id)) {
+    const pin = Sim.saveMapPin(state, pinDraft, $("pin-name").value, $("pin-kind").value, pinDraft.id);
+    if (!pin) {
       $("pin-status").textContent = state.mapPins.length >= Data.maxMapPins && !pinDraft.id ? "Remove a pin before adding another." : "Enter a name for this pin.";
       return;
     }
     save();
     map();
-    $("pin-status").textContent = "Pin saved.";
+    updateHud();
+    $("pin-status").textContent = Sim.destination(state)?.id === pin.id ? "Pin saved and marked: follow the arrow." : "Pin saved.";
   }
 
   // Item icons (tools/pixelforge icons): 16 x 16 pixel art per item, shown at 2x on a slot tinted by the item's group.
@@ -2237,7 +2240,7 @@
     if (dialog.open) { close(); return; }
     const intro = auto ? '<p class="auto-pause-note">Parent mode paused the game: ' + autoPause + " seconds with no touch or key, so we froze the apocalypse. " +
       "Kids? Doorbell? Something boiling over? Go. The infected will wait (they are very patient, being dead).</p>" +
-      "<p>Nothing moves until you press Resume. Playing without interruptions? Turn parent mode off here, or change its delay in Pause.</p>" : "<p>The game is paused.</p>";
+      "<p>Nothing moves until you press Resume. Playing without interruptions? Turn parent mode off here, or change its delay in Pause or Options.</p>" : "<p>The game is paused.</p>";
     const resume = button("Resume", "resume", false, "primary");
     show(auto ? "Paused (auto)" : "Paused", intro + (auto ? '<div class="item-actions">' + resume + button("Turn off parent mode", "auto-pause-off") + "</div>" : resume) +
       '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button(parentLabel(), "auto-pause-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
@@ -2263,13 +2266,17 @@
     show("Options", '<form id="atmosphere-form">' + displayHtml + '<div class="section-label">ATMOSPHERE</div><div class="rules-grid"><label>Effects<select name="effects">' +
       options + '</select></label></div><label class="onboarding-option"><input type="checkbox" name="reduce-flicker"' +
       (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><label class="onboarding-option"><input type="checkbox" name="vibration"' +
-      (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="rules-grid"><label>Parent mode (pause when idle)<select name="auto-pause">' +
-      [...Data.autoPause.choices, 0].map(n => '<option value="' + n + '"' + (n === autoPause ? " selected" : "") + '>' + (n ? "After " + n + " s" : "Off") + '</option>').join("") +
-      '</select></label></div><div class="section-label">SOUND</div><div class="rules-grid">' +
+      (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="rules-grid"><label>Parent mode (pause when idle): <output id="auto-pause-value">' + autoPauseText(autoPause) +
+      '</output><input type="range" name="auto-pause" id="auto-pause-range" min="0" max="' + Data.autoPause.max + '" step="1" value="' + autoPause +
+      '" aria-label="Parent mode delay in seconds, 0 is off"></label></div><div class="section-label">SOUND</div><div class="rules-grid">' +
       Object.entries(volumeLabels).map(([id,label]) => '<label>' + label + '<input type="range" name="vol-' + id + '" min="0" max="100" step="5" value="' +
         Math.round(soundVolumes[id] * 100) + '"></label>').join("") + '</div><div class="item-actions">' +
       '<button type="submit" class="small-button primary">Apply</button></div></form>', "atmosphere-options");
+    $("auto-pause-range").addEventListener("input", event => { $("auto-pause-value").textContent = autoPauseText(autoPauseSlider(Number(event.target.value))); });
   }
+  // Slider: far left is off; 1 and 2 s are too short to play, so they count as the minimum.
+  const autoPauseSlider = n => n <= 0 ? 0 : Math.min(Data.autoPause.max, Math.max(Data.autoPause.min, Math.round(n)));
+  const autoPauseText = n => n ? "after " + n + " s" : "off";
 
   function applyAtmosphere(event) {
     event.preventDefault();
@@ -2281,8 +2288,7 @@
     write(flickerKey, reduceFlicker ? "1" : "0");
     vibration = form.has("vibration");
     write(vibrationKey, vibration ? "1" : "0");
-    const delay = Number(form.get("auto-pause"));
-    autoPause = Data.autoPause.choices.includes(delay) ? delay : 0;
+    autoPause = autoPauseDelay(autoPauseSlider(Number(form.get("auto-pause"))), autoPause);
     write(autoPauseKey, String(autoPause));
     soundVolumes = Soundscape.setVolumes(Object.fromEntries(Object.keys(volumeLabels).map(id => [id, Number(form.get("vol-" + id)) / 100])));
     write(volumeKey, JSON.stringify(soundVolumes));
@@ -2458,7 +2464,7 @@
     else if (action === "restart-day") restartDay();
     else if (action === "auto-pause-off" || action === "auto-pause-toggle") {
       // the Pause button steps through the delays, then off, then back to the shortest
-      const choices = Data.autoPause.choices, next = choices[choices.indexOf(autoPause) + 1] ?? 0;
+      const choices = Data.autoPause.choices, next = choices.find(n => n > autoPause) ?? 0;
       autoPause = action === "auto-pause-toggle" ? (autoPause ? next : choices[0]) : 0;
       write(autoPauseKey, String(autoPause));
       close();

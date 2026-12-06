@@ -50,6 +50,7 @@ async function main() {
     // frame gap itself is not measurable here).
     const opt = await phone(browser, {});
     await opt.page.locator("#pause-btn").tap();
+    await opt.page.locator('[data-action="settings"]').tap();
     await opt.page.locator('[data-action="atmosphere-options"]').tap();
     await opt.page.locator('select[name="display-fps"]').selectOption("30");
     await opt.page.locator('#atmosphere-form button[type="submit"]').tap();

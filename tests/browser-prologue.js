@@ -91,6 +91,7 @@ async function main() {
     { // first Story game: offered, played through, hands over to Story with Eva's lead; a second Story never offers it again
       const {page, errors, context} = await open(browser);
       await page.locator("#story-btn").click();
+      await page.locator('[data-level="normal"]').click();
       await page.locator("[data-action=prologue-story]").click();
       await playThrough(page);
       assert.equal(await text(page, "lesson-exit"), "Start the game");
@@ -104,6 +105,7 @@ async function main() {
     { // replay from the title: the saved run is untouched
       const {page, errors, context} = await open(browser);
       await page.locator("#story-btn").click();
+      await page.locator('[data-level="normal"]').click();
       await page.locator("[data-action=story-direct]").click();
       await page.locator("#opening-skip").click();
       await page.evaluate(() => document.getElementById("pause-btn").click());

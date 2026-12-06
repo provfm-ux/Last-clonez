@@ -24,6 +24,7 @@
   // Tester tools (Playtest report) only show with ?playtest in the address: a paid game should not look unfinished.
   const testerTools = (() => { try { return /[?&]playtest\b/.test(location.search); } catch { return false; } })();
   const assistsKey = "clonez-new-run-assists";
+  const levelKey = "clonez-new-run-level";            // last level picked for Story or Survival (Data.difficultyLevels)
   const atmosphereKey = "clonez-visual-atmosphere";
   const flickerKey = "clonez-reduce-flicker";
   const volumeKey = "clonez-sound-volumes";
@@ -471,8 +472,9 @@
   // Replacing a saved run takes a second tap within a few seconds. No browser confirm(): embedded pages (and some
   // app views) answer it with "no" without showing it, which made New game do nothing.
   let newRunArmedUntil = 0, newRunLabelTimer = null;
+  let runLevel = null, levelMode = "story", levelConfirmed = false;
   function confirmNewRun() {
-    if ($("continue-btn").hidden) return true;
+    if ($("continue-btn").hidden || levelConfirmed) return true;
     const label = $("new-game-label");
     if (performance.now() < newRunArmedUntil) {
       newRunArmedUntil = 0; clearTimeout(newRunLabelTimer);
@@ -510,7 +512,8 @@
     const seed = enteredSeed ? Number(enteredSeed) : Math.floor(Math.random()*1000000000);
     const run = Sim.createControl(preset, role, startPoint, preset === "custom" ? customRules : undefined, {...profile,seed});
     applyJournal(run);
-    run.difficultyOptions = Sim.difficultyOptions(run, savedAssists());
+    run.difficultyOptions = Sim.difficultyOptions(run, longHaul ? savedAssists() : levelSettings());
+    runLevel = null;
     run.pinStory = preset !== "longhaul";
     // Objective help belongs to the run, never to the last mode played: Easy guided, Story standard, others from the toggle.
     run.assist = preset === "longhaul" ? "guided" : preset === "campaign" || $("guide-enabled").checked ? "standard" : "off";
@@ -558,7 +561,8 @@
     wakeSound();
     setNavigation("locations");
     const run = Sim.createRecommended(Math.floor(Math.random() * 1000000000), $("playtest-enabled").checked,
-      skip ? Number(skip) : null, savedAssists());
+      skip ? Number(skip) : null, levelSettings());
+    runLevel = null;
     Object.assign(run.player,survivorProfile("setup"));
     run.traitEffects = Data.traitLoadout(run.player.traits).effects;
     applyJournal(run);
@@ -585,6 +589,56 @@
     const needs = pip(rules.needs / 33 + (rules.weather === "rain" ? .6 : 0) + (rules.powerDays === 0 ? .4 : 0));
     $("preset-summary").textContent = (Data.modes[preset]?.desc ?? "Your saved world rules.") + " " +
       (Data.modeAdvice[preset] ?? "") + " Combat " + combat + "/5 · Scarcity " + scarcity + "/5 · Needs " + needs + "/5.";
+  }
+
+  // Story and Survival ask for one of four levels first (game-ui-ux: one focused choice, last pick focused). The picked
+  // level fills the same run options as Pause > Settings > Difficulty and assists; the advanced start keeps its own assists.
+  const levelSettings = () => Data.difficultyLevels[runLevel] ? {...Data.difficultyLevels[runLevel].settings} : savedAssists();
+  const lastLevel = () => Object.hasOwn(Data.difficultyLevels, read(levelKey)) ? read(levelKey) : "normal";
+
+  // Pixel-art level badge drawn in code: 0-3 skulls (a heart for Calm), 1px dark outline round every shape.
+  const levelSprites = {
+    skull:[".XXXXX.","XXXXXXX","XooXooX","XooXooX","XXXoXXX",".XXXXX.",".X.X.X."],
+    heart:[".XX.XX.","XXXXXXX","XXXXXXX",".XXXXX.","..XXX..","...X..."]
+  };
+  function levelIcon(level) {
+    const shapes = level.skulls ? Array(level.skulls).fill(levelSprites.skull) : [levelSprites.heart];
+    const cells = new Map();
+    shapes.forEach((rows, i) => rows.forEach((row, y) => [...row].forEach((c, x) => {
+      if (c !== ".") cells.set((1 + i * 8 + x) + "," + (1 + y), c === "o" ? "#2a1512" : level.colour);
+    })));
+    const width = shapes.length * 8 + 1, height = 9;
+    let rects = "";
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const key = x + "," + y;
+      const near = [-1,0,1].some(dy => [-1,0,1].some(dx => cells.has((x + dx) + "," + (y + dy))));
+      const fill = cells.get(key) ?? (near ? "#0b0909" : "");
+      if (fill) rects += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + fill + '"/>';
+    }
+    return '<svg class="level-icon" viewBox="0 0 ' + width + " " + height + '" width="' + width * 3 + '" height="' + height * 3 +
+      '" shape-rendering="crispEdges" aria-hidden="true">' + rects + "</svg>";
+  }
+
+  function chooseLevel(mode) {
+    if (!traitsReady() || !confirmNewRun()) return;
+    levelMode = mode;
+    const last = lastLevel();
+    show("Choose difficulty", '<p class="level-mode">' + (mode === "story" ? "Story campaign" : "Survival") + "</p>" +
+      '<div class="level-grid">' + Object.entries(Data.difficultyLevels).map(([id, level]) =>
+        '<button type="button" class="level-button' + (id === last ? " chosen" : "") + '" data-action="level-pick" data-level="' + id +
+        '" style="--level:' + level.colour + '"' + (id === last ? ' aria-current="true"' : "") + ">" + levelIcon(level) +
+        '<span class="level-name">' + level.name + '</span><span class="level-detail">' + level.detail + "</span></button>").join("") +
+      '</div><p class="level-note">You can change it later in Pause, Settings, Difficulty and assists.</p>', "level-pick");
+    body.querySelector('[data-level="' + last + '"]')?.focus({preventScroll: true});
+  }
+
+  function pickLevel(id) {
+    if (!Object.hasOwn(Data.difficultyLevels, id)) return;
+    write(levelKey, id);
+    runLevel = id;
+    close(false);
+    levelConfirmed = true;            // the saved-run warning was already answered before the picker opened
+    try { levelMode === "story" ? startStory() : startRecommended(); } finally { levelConfirmed = false; }
   }
 
   function savedAssists() {
@@ -615,7 +669,7 @@
       select("aim","Touch aim assist",{off:"Off",light:"Light",strong:"Strong"},options.aim) +
       select("director","Adaptive hordes",inRun ? {on:"On",off:"Off"} : {default:"Preset default",on:"On",off:"Off"},
         !inRun && typeof savedAssists().director !== "boolean" ? "default" : options.director ? "on" : "off") +
-      (inRun ? select("pressure","Damage, needs and horde pressure",{low:"Lower",standard:"Standard",high:"Higher"},options.pressure) : "") +
+      (inRun ? select("pressure","Damage, needs and horde pressure",{low:"Lower",standard:"Standard",high:"Higher",extreme:"Much higher"},options.pressure) : "") +
       '</div><div class="item-actions"><button type="submit" class="small-button primary">Apply</button></div></form>',
       "difficulty-options");
   }
@@ -2626,6 +2680,7 @@
     else if (action === "new-run") newRunMenu();
     else if (action === "prologue-story") { close(false); startPrologue(() => startStory(true)); }
     else if (action === "story-direct") { close(false); startStory(true); }
+    else if (action === "level-pick") pickLevel(event.target.closest("[data-level]")?.dataset.level);
     else if (action === "new") { if (lesson) endLesson(); else titleScreen(); }
     else if (action === "afterlife") startAfterlife();
     else if (action === "afterlife-skip") skipAfterlife();
@@ -3059,7 +3114,7 @@
     "opening-btn":opening, "intro-btn":startLesson,
     "opening-skip": () => { if (Sim.skipOpening(state)) { updateHud(); save(); } },
     "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
-    "start-btn": () => start(), "story-btn": startStory, "recommended-btn": startRecommended, "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
+    "start-btn": () => { runLevel = null; start(); }, "story-btn": () => chooseLevel("story"), "recommended-btn": () => chooseLevel("survival"), "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),
     "shove-btn": shoveOrBrake, "pack-btn": bag, "gear-btn": gear, "craft-btn": crafting,

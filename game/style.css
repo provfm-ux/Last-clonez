@@ -1025,3 +1025,22 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 @media (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
   .hero-logo { width:min(100%,190px); }
 }
+/* New-run difficulty picker: four levels, colour + 0-3 pixel skulls; 2x2 on phones upright, one row when wide. */
+.level-mode { margin:0 0 8px; color:var(--muted); font-size:.85rem; letter-spacing:.06em; text-transform:uppercase; }
+.level-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; }
+.level-button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-height:44px; padding:10px; text-align:left;
+  background:var(--well); border:1px solid var(--border); border-top:4px solid var(--level); border-radius:6px; }
+.level-button:focus-visible { border-color:var(--level); outline:none; box-shadow:0 0 0 2px var(--level); }
+@media (hover:hover) { .level-button:hover { border-color:var(--level); } }   /* touch keeps no sticky hover after the tap */
+.level-button.chosen { background:#1d241e; border-color:var(--level); }
+.level-icon { image-rendering:pixelated; height:27px; width:auto; }
+.level-name { font-weight:700; color:var(--level); font-size:1rem; }
+.level-detail { color:var(--muted); font-size:.8rem; line-height:1.25; }
+.level-note { margin:10px 0 0; color:var(--dim); font-size:.78rem; }
+@media (max-width:640px) { .level-grid { grid-template-columns:1fr 1fr; } }
+@media (orientation:landscape) and (max-height:500px) {
+  .level-grid { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; }
+  .level-button { padding:6px 8px; }
+  .level-detail { font-size:.72rem; }
+  .level-note { margin-top:6px; }
+}

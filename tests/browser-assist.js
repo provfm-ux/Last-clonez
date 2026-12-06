@@ -39,6 +39,7 @@ const onScreen = async (page, id) => {
 async function story(browser, device) {
   const {page, errors, context} = await open(browser, device);
   await page.locator("#story-btn").click();
+  await page.locator('[data-level="normal"]').click();
   await page.locator("#hero").waitFor({state: "hidden"});
   await page.locator("#opening-skip").waitFor();
   assert.equal(await text(page, "pinned-goal"), "First steps");
@@ -90,6 +91,7 @@ async function story(browser, device) {
 async function survival(browser, device) {
   const {page, errors, context} = await open(browser, device);
   await page.locator("#recommended-btn").click();
+  await page.locator('[data-level="normal"]').click();
   await page.locator("#hero").waitFor({state: "hidden"});
   await page.waitForTimeout(1500);
   for (const id of ["onboarding", "hint-btn", "opening-skip"]) assert.equal(await visible(page, id), false, "Survival: no " + id);

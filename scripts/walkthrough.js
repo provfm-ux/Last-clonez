@@ -33,6 +33,7 @@ let chores = 0; const serums = [], serumsOwn = [];
 async function care() {
   const did = await page.evaluate(() => { const s = window.__state, p = s.player; const use = id => { const i = p.bag.findIndex(x => x.id === id); return i >= 0 && Sim.use(s, i); };
     let n = 0;
+    if (p.wounds.some(w => !w.bandaged) && !p.bag.some(i => i.id === "bandage")) Sim.craft(s, "bandage");   // tear cloth when out of bandages
     if (p.wounds.some(w => !w.bandaged) && use("bandage")) n++;
     if (p.hunger < 45) { for (const id of ["food", "cannedbeans", "fresh", "berries", "apple", "radish"]) if (use(id)) { n++; break; } }
     if (p.hydration < 45 && use("water")) n++;
@@ -162,13 +163,14 @@ async function hitAndRun(kind, limitMs) {
   while (Date.now() - t0 < limitMs) {
     const b = await S(kind => { const s = window.__state, p = s.player, z = s.world.enemies.find(e => e.kind === kind && e.hp > 0);
       const others = s.world.enemies.filter(e => e.hp > 0 && !e.dormant && !e.docile && !e.stats?.boss && e.alert > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 6);
+      const close = others.filter(e => Math.hypot(e.x - p.x, e.y - p.y) < 3 || z && Math.hypot(e.x - z.x, e.y - z.y) < 3).length;
       const bleeding = p.wounds.some(w => !w.bandaged) && !p.bag.some(i => i.id === "bandage");
-      return {mode: s.mode, hp: p.hp, bleeding, others: others.length, grabbed: p.grabbed > 0, cd: p.cooldown,
+      return {mode: s.mode, hp: p.hp, bleeding, others: others.length, close, grabbed: p.grabbed > 0, cd: p.cooldown,
         z: z && {x: z.x, y: z.y, d: Math.hypot(z.x - p.x, z.y - p.y), guard: z.guard, broken: z.guardBroken, lured: z.lured > 0, hp: z.hp}}; }, kind);
     if (process.env.WT_DEBUG) console.log("    boss", JSON.stringify(b), JSON.stringify(await state().then(x => [x.x.toFixed(1), x.y.toFixed(1)])));
     if (b.mode !== "play" || !b.z || b.hp < 35 || b.bleeding) return b;
     if (b.grabbed) { await page.click("#shove-btn").catch(() => {}); stats.shoves++; await page.waitForTimeout(150); continue; }
-    if (b.others && Date.now() > ignoreOthers) {             // infected that never reach us (behind a fence) stop counting for a while
+    if (b.close || b.others && Date.now() > ignoreOthers) {             // infected that never reach us (behind a fence) stop counting for a while
       if (b.z.d < 5) await retreat(b.z, 9);
       if (await fight(2500)) idle = 0; else if (++idle > 8) { ignoreOthers = Date.now() + 15000; idle = 0; }
       await care(); continue;

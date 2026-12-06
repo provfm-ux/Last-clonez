@@ -482,7 +482,11 @@ const STEPS = {
       for (let i = 0; i < 30; i++) {
         const seen = await S(() => { const s = window.__state, p = s.player; return s.world.enemies.some(z => z.hp > 0 && !z.dormant && z.alert > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 14); });
         if (!seen) break;
-        await fight(2000); await care();
+        // hide: walk away from whatever noticed us (quietly) and only fight what reaches us
+        const z = await S(() => { const s = window.__state, p = s.player; return s.world.enemies.filter(z => z.hp > 0 && !z.dormant && z.alert > 0)
+          .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).map(z => ({x: z.x, y: z.y}))[0]; });
+        if (z) await retreat(z, 12);
+        await fight(2500); await care();
       }
       if ((await state()).mode !== "play") return;
     }

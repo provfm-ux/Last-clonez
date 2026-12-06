@@ -12,7 +12,7 @@ const types = {".html":"text/html", ".js":"text/javascript", ".json":"applicatio
 const log = [], issues = [];
 const note = (t) => { log.push(t); console.log(t); };
 const issue = (t) => { issues.push(t); console.log("ISSUE: " + t); };
-let page;
+let page, sneaking = false;   // sneaking: never run (Westfields)
 
 const S = (fn, arg) => page.evaluate(fn, arg);
 async function shot(name) { await page.waitForTimeout(250); await page.screenshot({path: path.join(out, "wt-" + name + ".png")}); }
@@ -95,11 +95,17 @@ async function openDoorAhead() {
 async function walk(x, y, label, limitMs = 150000) {
   const t0 = Date.now(); let last = null, still = 0;
   while (Date.now() - t0 < limitMs) {
-    const r = await page.evaluate(([x, y]) => { const s = window.__state, p = s.player;
+    const r = await page.evaluate(([x, y, sneak]) => { const s = window.__state, p = s.player;
       if (Math.hypot(p.x - x, p.y - y) < .8) return {arrived: true};
       const danger = s.world.enemies.some(z => z.hp > 0 && !z.dormant && z.alert > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 6);
-      if (!p.path.length || danger !== s.dash) Sim.walkTo(s, x, y, danger && p.stamina > 15);
-      return {arrived: false, path: p.path.length, x: p.x, y: p.y, mode: s.mode}; }, [x, y]);
+      const run = danger && p.stamina > 15 && !sneak;
+      if (!p.path.length || run !== Boolean(s.dash)) Sim.walkTo(s, x, y, run);
+      if (!p.path.length && s.world.underground) {           // in the dark the game only routes over seen ground: go step by step
+        const full = World.route(s.world, p.x, p.y, x, y, 0, true);
+        for (let k = Math.min(full.length - 1, 6); k >= 0 && !p.path.length; k--) Sim.walkTo(s, full[k].x, full[k].y, run);
+      }
+      if (sneak) s.quiet = true;
+      return {arrived: false, path: p.path.length, x: p.x, y: p.y, mode: s.mode}; }, [x, y, sneaking]);
     if (r.arrived) return true;
     if (r.mode !== "play") { issue("Run ended (" + r.mode + ") while walking to " + label); return false; }
     const fought = await fight(3000); await care();
@@ -189,32 +195,44 @@ async function hitAndRun(kind, limitMs) {
 }
 
 async function walkToObject(id, label = id) {
-  // a free spot next to the object that the game can route to (windows and doors sit in walls)
-  const spot = await page.evaluate(id => { const s = window.__state, p = s.player, o = s.world.objects.find(o => o.id === id);
-    if (!o) return null;
-    let best = null;
-    for (const r of [.75, 1, 1.3]) for (let a = 0; a < 16; a++) { const q = {x: o.x + Math.cos(a * Math.PI / 8) * r, y: o.y + Math.sin(a * Math.PI / 8) * r};
-      if (!World.clear(s.world, q.x, q.y, .2)) continue;
-      const route = World.route(s.world, p.x, p.y, q.x, q.y, 0, true);
-      const d = Math.hypot(q.x - p.x, q.y - p.y) < .3 ? 0 : route.length ? route.length : Infinity;
-      if (d < Infinity && (!best || d < best.d)) best = {x: q.x, y: q.y, d}; }
-    return best ?? {x: o.x, y: o.y}; }, id);
-  if (!spot) { issue("Object " + id + " not found in " + (await state()).region); return false; }
-  return walk(spot.x, spot.y, label);
+  // free spots next to the object that the game can route to (windows and doors sit in walls); if the game does not count
+  // the object as within reach from there (a wall corner in between), try the next spot, then the object itself
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const spot = await page.evaluate(([id, attempt]) => { const s = window.__state, p = s.player, o = s.world.objects.find(o => o.id === id);
+      if (!o) return null;
+      const spots = [];
+      for (const r of [.6, .75, 1, 1.3]) for (let a = 0; a < 16; a++) { const q = {x: o.x + Math.cos(a * Math.PI / 8) * r, y: o.y + Math.sin(a * Math.PI / 8) * r};
+        if (!World.clear(s.world, q.x, q.y, .2)) continue;
+        const route = World.route(s.world, p.x, p.y, q.x, q.y, 0, true);
+        const d = Math.hypot(q.x - p.x, q.y - p.y) < .3 ? 0 : route.length ? route.length : Infinity;
+        if (d < Infinity) spots.push({x: q.x, y: q.y, d: d + r * 3}); }
+      spots.sort((a, b) => a.d - b.d);
+      return spots[attempt * 3] ?? {x: o.x, y: o.y}; }, [id, attempt]);
+    if (!spot) { issue("Object " + id + " not found in " + (await state()).region); return false; }
+    if (!await walk(spot.x, spot.y, label)) return false;
+    if (await S(id => { const s = window.__state, o = s.world.objects.find(o => o.id === id); return !o || Sim.reachableObject(s, o); }, id)) return true;
+  }
+  return true;
 }
 
 // Press Use; pick the object from the choice list when one appears; close other panels and retry.
 async function use(id, keepOpen = false) {
+  let wrong = false;
   for (let i = 0; i < 4; i++) {
     if (!keepOpen || i) await closeDialog();
-    await page.click("#search-btn").catch(() => {});
+    if (wrong) await page.keyboard.press("k");             // the wrong panel opened: the full list of nearby actions (K)
+    else await page.click("#search-btn").catch(() => {});
     await page.waitForTimeout(300);
     const index = await page.evaluate(id => window.__state.world.objects.findIndex(o => o.id === id), id);
-    const choice = await page.$('[data-action="choose-' + index + '"]');
+    let choice = await page.$('[data-action="choose-' + index + '"]');
+    const other = !choice && await page.$('dialog[open] [data-action="interactions"]');   // a crate's inventory opened first: "Other nearby actions"
+    if (other) { await other.click({timeout: 3000}).catch(() => {}); await page.waitForTimeout(250); choice = await page.$('[data-action="choose-' + index + '"]'); }
     if (choice) { await choice.click({timeout: 3000}).catch(() => {}); await page.waitForTimeout(300); }
     const t = await page.evaluate(() => document.querySelector("dialog[open]")?.innerText ?? "");
     const done = await page.evaluate(id => { const o = window.__state.world.objects.find(o => o.id === id); return !o || o.read || o.searched || !o.active; }, id);
-    if (done || t) return t;
+    const ours = choice || await page.$('dialog[open] [data-action$="-' + index + '"]:not([data-action^="use-"]):not([data-action^="drop-"]):not([data-action^="pin-"]):not([data-action^="store-"])');
+    if (done || t && ours) return t;
+    wrong = Boolean(t);
   }
   return "";
 }
@@ -234,7 +252,8 @@ async function cross(region) {
   if (!await walkToObject("exit-" + region, "the crossing to " + region)) return false;
   await use("exit-" + region);
   const b = await page.$('[data-action^="cross-"]:not([disabled])');
-  if (!b) { const t = await page.evaluate(() => document.querySelector("dialog[open]")?.innerText ?? ""); issue("Cannot cross to " + region + ": " + t.replace(/\s+/g, " ").slice(0, 140)); await closeDialog(); return false; }
+  if (!b) { const t = await page.evaluate(() => document.querySelector("dialog[open]")?.innerText ?? ""); issue("Cannot cross to " + region + ": " + t.replace(/\s+/g, " ").slice(0, 140) + " | " + await S(id => { const s = window.__state, p = s.player, o = s.world.objects.find(o => o.id === id);
+    return o ? "exit at " + Math.hypot(o.x - p.x, o.y - p.y).toFixed(2) + " reach=" + Sim.reachableObject(s, o) + " nearby: " + Sim.nearby(s).map(o => o.id).join(" ") : "no exit"; }, "exit-" + region)); await closeDialog(); return false; }
   await b.click({timeout: 3000}).catch(() => {});
   await page.waitForFunction(r => window.__state?.world.region === r, region, {timeout: 8000}).catch(() => {});
   await page.waitForTimeout(500); await closeDialog();
@@ -426,9 +445,19 @@ const STEPS = {
     const day = Math.max(10, (await state()).day);
     await jump(day, 9);
     if (!await cross("fields")) return;
-    await S(() => { window.__state.quiet = true; });
-    if (await walkToObject("westfields-ledger", "the farmer's ledger")) await use("westfields-ledger");
-    await closeDialog();
+    await S(() => { window.__state.quiet = true; }); sneaking = true;
+    for (let tries = 0; tries < 8 && !(await state()).done.includes("westfields.stealth"); tries++) {
+      if (await walkToObject("westfields-ledger", "the farmer's ledger")) await use("westfields-ledger");
+      await closeDialog();
+      // "Eyes on you": deal quietly with whatever noticed us, then try again
+      for (let i = 0; i < 30; i++) {
+        const seen = await S(() => { const s = window.__state, p = s.player; return s.world.enemies.some(z => z.hp > 0 && !z.dormant && z.alert > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 14); });
+        if (!seen) break;
+        await fight(2000); await care();
+      }
+      if ((await state()).mode !== "play") return;
+    }
+    sneaking = false;
     const st = await state();
     note("Westfields: done=" + st.done.includes("westfields.stealth") + " alerts=" + await S(() => window.__state.campaign.fields.alerts));
     if (!st.done.includes("westfields.stealth")) issue("westfields.stealth not completed: " + st.tip);
@@ -442,7 +471,11 @@ const STEPS = {
     if (!await cross("ridge")) return;
     if (!await cross("cavern")) return;
     await S(() => { const s = window.__state, i = s.player.bag.findIndex(x => x.id === "flashlight"); const l = s.player.bag[i]; if (l && !(l.charge > 30)) l.charge = 100; if (i >= 0 && Sim.activeLight(s) !== l) Sim.use(s, i); });
-    if (await walkToObject("grotto-plate", "the surveyor's plate")) await use("grotto-plate");
+    const reached = await walkToObject("grotto-plate", "the surveyor's plate");
+    const t = reached ? await use("grotto-plate") : "";
+    note("  plate: " + await S(() => { const s = window.__state, p = s.player, o = s.world.objects.find(o => o.id === "grotto-plate"), l = s.player.bag.find(i => i.id === "flashlight");
+      return "d=" + Math.hypot(o.x - p.x, o.y - p.y).toFixed(2) + " reach=" + Sim.reachableObject(s, o) + " light=" + l?.charge + " nearby: " + Sim.nearby(s).map(o => o.id + "/" + o.action).join(" ") + " notice: " + s.notice?.text; }));
+    note("  plate reached=" + reached + " read=" + await S(() => window.__state.world.objects.find(o => o.id === "grotto-plate")?.read) + " " + t.replace(/\s+/g, " ").slice(0, 100));
     await closeDialog();
     await cross("ridge");
     const st = await state();

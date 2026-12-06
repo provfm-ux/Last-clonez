@@ -606,7 +606,7 @@ const STEPS = {
     await page.click("#continue-btn");
   } else {
     await page.click("#story-btn");
-    const level = await page.waitForSelector('[data-level="normal"]', {timeout: 1500}).catch(() => null);   // "Choose difficulty" (PR #143)
+    const level = await page.waitForSelector('[data-level="' + (process.env.WT_LEVEL || "normal") + '"]', {timeout: 1500}).catch(() => null);   // "Choose difficulty": WT_LEVEL=calm|normal|hard|brutal
     if (level) await level.click();
   }
   await page.waitForFunction(() => window.__state?.mode === "play");
@@ -616,10 +616,10 @@ const STEPS = {
     const t0 = Date.now(); note("== " + name);
     try { await recover(); await STEPS[name](); } catch (e) { issue(name + " crashed: " + e.message.split("\n")[0]); }
     const st = await state(); note("   (" + Math.round((Date.now() - t0) / 1000) + " s) day " + st.day + " " + st.hour + ":00, " + st.region + ", hp " + st.hp + ", clues " + st.clues + ", mode " + st.mode);
-    if (st.mode === "play") fs.writeFileSync(path.join(out, "wt-save-" + name + ".json"), await page.evaluate(() => JSON.stringify(Sim.snapshot(window.__state))));
+    if (st.mode === "play") fs.writeFileSync(path.join(out, "wt-save-" + (process.env.WT_LEVEL ? process.env.WT_LEVEL + "-" : "") + name + ".json"), await page.evaluate(() => JSON.stringify(Sim.snapshot(window.__state))));
     if (st.mode !== "play") { issue("Run ended at " + name + " (" + st.mode + ")"); break; }
   }
   if (errors.length) issue("Page errors: " + [...new Set(errors)].join(" | "));
-  fs.writeFileSync(path.join(out, "walkthrough.md"), "# Walkthrough run\n\n" + log.map(l => "- " + l).join("\n") + "\n\n## Issues\n\n" + (issues.map(i => "- " + i).join("\n") || "- none") + "\n\nChores (eat, drink, bandage): " + chores + ". Virus infections treated with a driver serum: " + serums.length + ", with the player's own serum: " + serumsOwn.length + ". Swings " + stats.swings + ", shoves " + stats.shoves + ", back-offs from groups " + stats.backoffs + ", doors opened " + stats.doors + ".\n");
+  fs.writeFileSync(path.join(out, "walkthrough" + (process.env.WT_LEVEL ? "-" + process.env.WT_LEVEL : "") + ".md"), "# Walkthrough run" + (process.env.WT_LEVEL ? " (" + process.env.WT_LEVEL + ")" : "") + "\n\n" + log.map(l => "- " + l).join("\n") + "\n\n## Issues\n\n" + (issues.map(i => "- " + i).join("\n") || "- none") + "\n\nChores (eat, drink, bandage): " + chores + ". Virus infections treated with a driver serum: " + serums.length + ", with the player's own serum: " + serumsOwn.length + ". Swings " + stats.swings + ", shoves " + stats.shoves + ", back-offs from groups " + stats.backoffs + ", doors opened " + stats.doors + ".\n");
   await browser.close();
 })();

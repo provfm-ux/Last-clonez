@@ -232,11 +232,16 @@ const Data = (() => {
   const assistFields = {
     windup:"Longer warning before infected attacks",
     grabs:"Shorter grabs",
-    bleed:"Less damage from bleeding",
+    bleed:"Less bleeding; open wounds slowly clot",
     reminder:"Bandage reminder",
     stamina:"Lower stamina costs"
   };
   const pressureLevels = {low:.8, standard:1, high:1.2, extreme:1.4};
+  // Per-level tuning by pressure (walkthrough bot findings, Dec 2026). virus: speed of the bite virus (1 = about 1.5 days
+  // to death; Normal 0.6 is about 2.5 days, close to Project Zomboid's 72 h). pinned: bite damage while held by another
+  // infected. Runs without difficulty options keep the old values (virus 1, pinned 1.3).
+  const levelTuning = {virus:{low:.4, standard:.6, high:1, extreme:1.2}, pinned:{low:.9, standard:1, high:1.2, extreme:1.3},
+    clotMinutes:60, clotFloor:.25};
   // New-run difficulty picker (Story and Survival): four quick presets for the same run options that Pause > Settings >
   // Difficulty and assists edits. World rules stay those of the mode; only assists, touch aim and pressure change.
   // Skulls 0-3 plus colour, so the level never depends on colour alone.
@@ -849,6 +854,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {prologue,assist,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {levelTuning,prologue,assist,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

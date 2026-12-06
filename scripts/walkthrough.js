@@ -29,7 +29,7 @@ async function state() { return page.evaluate(() => { const s = window.__state, 
   hp: Math.round(p.hp), x: p.x, y: p.y, mode: s.mode, clues: s.campaign.clues, done: [...s.campaign.completed], grabbed: p.grabbed > 0, tip: Sim.campaignTip(s), goal: Sim.pinnedGoal(s)}; }); }
 
 // Survival chores a player would do between steps: eat, drink, bandage, rest. Counted, not hidden.
-let chores = 0;
+let chores = 0; const serums = [], serumsOwn = [];
 async function care() {
   const did = await page.evaluate(() => { const s = window.__state, p = s.player; const use = id => { const i = p.bag.findIndex(x => x.id === id); return i >= 0 && Sim.use(s, i); };
     let n = 0;
@@ -38,21 +38,38 @@ async function care() {
     if (p.hydration < 45 && use("water")) n++;
     return n; });
   chores += did;
+  // a bite carries the virus: inject serum, brew one if the bag allows, else (driver) hand one over and count it
+  const virus = await page.evaluate(() => { const s = window.__state, p = s.player; if (!(p.exposure > 0) || s.mode !== "play") return null;
+    const has = () => p.bag.findIndex(x => x.id === "serum");
+    let how = "found";
+    if (has() < 0 && Sim.craft(s, "serum")) how = "brewed";
+    if (has() < 0) { p.bag.push({id: "serum", qty: 1, condition: 100, born: s.minutes}); how = "driver"; }
+    const before = Math.round(p.exposure); Sim.use(s, has()); return {how, before}; });
+  if (virus) { (virus.how === "driver" ? serums : serumsOwn).push(virus.before); note("  infected (virus " + virus.before + "%): serum " + virus.how + (virus.how === "driver" ? " (driver shortcut)" : "")); }
 }
 
 // Play like a cautious survivor: shove when grabbed, swing only when an infected is right on us, otherwise keep moving
 // (running when infected are near). Counts fights and hits taken.
-const stats = {swings: 0, shoves: 0, doors: 0, kills0: 0};
+const stats = {swings: 0, shoves: 0, doors: 0, backoffs: 0};
 async function fight(limitMs = 20000) {
   const t0 = Date.now(); let fought = false;
   while (Date.now() - t0 < limitMs) {
     const f = await page.evaluate(() => { const s = window.__state, p = s.player;
       const near = s.world.enemies.filter(z => z.hp > 0 && !z.dormant && !z.docile && Math.hypot(z.x - p.x, z.y - p.y) < 1.4);
       return {near: near.length, grabbed: p.grabbed > 0, cd: p.cooldown, mode: s.mode, target: Boolean(Sim.attackTarget(s))}; });
+    if (process.env.WT_DEBUG) console.log("    fight", JSON.stringify(await page.evaluate(() => { const s = window.__state, p = s.player;
+      return {t: Math.round(s.minutes), hp: Math.round(p.hp), st: Math.round(p.stamina), g: p.grabbed, w: Sim.weapon(s).id, rest: p.resting, sleep: p.sleeping,
+        z: s.world.enemies.filter(z => z.hp > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 5).map(z => z.kind + ":" + Math.round(z.hp) + "@" + Math.hypot(z.x - p.x, z.y - p.y).toFixed(1))}; })));
     if (f.mode !== "play" || !f.near) return fought;
     fought = true;
     await closeDialog();
     if (f.grabbed) { await page.click("#shove-btn").catch(() => {}); stats.shoves++; }
+    else if (f.near >= 2 && await S(() => { const s = window.__state, p = s.player;   // two or more on us: step back and take them one at a time
+      const near = s.world.enemies.filter(z => z.hp > 0 && !z.dormant && !z.docile && Math.hypot(z.x - p.x, z.y - p.y) < 2.5);
+      const cx = near.reduce((a, z) => a + z.x, 0) / near.length, cy = near.reduce((a, z) => a + z.y, 0) / near.length;
+      for (const k of [0, 1, -1, 2, -2]) { const a = Math.atan2(p.y - cy, p.x - cx) + k * .5, q = {x: p.x + Math.cos(a) * 3, y: p.y + Math.sin(a) * 3};
+        if (World.clear(s.world, q.x, q.y, .25) && World.route(s.world, p.x, p.y, q.x, q.y, 0, true).length) { Sim.walkTo(s, q.x, q.y, p.stamina > 15); return true; } }
+      return false; })) { stats.backoffs++; await page.waitForTimeout(450); }
     else if (f.target && f.cd <= 0) { await page.click("#attack-btn").catch(() => {}); stats.swings++; }
     await page.waitForTimeout(120);
   }
@@ -101,6 +118,74 @@ async function walk(x, y, label, limitMs = 150000) {
   return false;
 }
 
+// Back off from the closest boss to `range` tiles along the open ground (running), like a player kiting.
+async function retreat(from, range) {
+  const spot = await S(([fx, fy, range]) => { const s = window.__state, p = s.player; let best = null;
+    for (let a = 0; a < 24; a++) { const q = {x: fx + Math.cos(a * Math.PI / 12) * range, y: fy + Math.sin(a * Math.PI / 12) * range};
+      if (!World.clear(s.world, q.x, q.y, .25) || World.tileAt(s.world, q.x, q.y)?.building) continue;
+      const route = World.route(s.world, p.x, p.y, q.x, q.y, 0, true); if (!route.length) continue;
+      // away from every boss, short to reach
+      const away = Math.min(...s.world.enemies.filter(e => e.hp > 0 && e.stats?.boss && !e.docile).map(e => Math.hypot(e.x - q.x, e.y - q.y)));
+      const score = route.length - away * 2; if (!best || score < best.score) best = {x: q.x, y: q.y, score}; }
+    if (best) Sim.walkTo(s, best.x, best.y, p.stamina > 10);
+    return best; }, [from.x, from.y, range]);
+  if (spot) await page.waitForTimeout(900);
+}
+
+// Hurt in a boss fight: keep away from the bosses while bandaging and eating; wait until hp is back over 60
+async function kiteHeal() {
+  for (let i = 0; i < 25; i++) {
+    const b = await S(() => { const s = window.__state, p = s.player, z = s.world.enemies.filter(e => e.hp > 0 && e.stats?.boss && !e.docile)
+      .sort((a, c) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(c.x - p.x, c.y - p.y))[0];
+      return {hp: p.hp, mode: s.mode, z: z && {x: z.x, y: z.y, d: Math.hypot(z.x - p.x, z.y - p.y)}}; });
+    if (b.mode !== "play" || b.hp >= 60) return;
+    if (b.z && b.z.d < 9) await retreat(b.z, 14); else await page.waitForTimeout(800);
+    await fight(1000); await care();
+  }
+}
+
+// Walk to a free spot about r tiles from a point (an infected on the pier, a boss) that the game can route to
+async function walkNear(x, y, r, label) {
+  const spot = await S(([x, y, r]) => { const s = window.__state, p = s.player; let best = null;
+    for (const k of [r, r * 1.4, r * 2]) { for (let a = 0; a < 16; a++) { const q = {x: x + Math.cos(a * Math.PI / 8) * k, y: y + Math.sin(a * Math.PI / 8) * k};
+      if (!World.clear(s.world, q.x, q.y, .2)) continue;
+      const d = Math.hypot(q.x - p.x, q.y - p.y) < .3 ? 0 : World.route(s.world, p.x, p.y, q.x, q.y, 0, true).length || Infinity;
+      if (d < Infinity && (!best || d < best.d)) best = {x: q.x, y: q.y, d}; } if (best) break; }
+    return best; }, [x, y, r]);
+  return spot ? walk(spot.x, spot.y, label, 20000) : false;
+}
+
+// Boss fight like a careful player: deal with the other infected first, then step in, swing (or shove a loose guard),
+// step back out of reach and wait for the next opening. Leaves when hurt or bleeding with no bandage. Returns the boss state.
+async function hitAndRun(kind, limitMs) {
+  const t0 = Date.now(); let idle = 0, ignoreOthers = 0;
+  while (Date.now() - t0 < limitMs) {
+    const b = await S(kind => { const s = window.__state, p = s.player, z = s.world.enemies.find(e => e.kind === kind && e.hp > 0);
+      const others = s.world.enemies.filter(e => e.hp > 0 && !e.dormant && !e.docile && !e.stats?.boss && e.alert > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 6);
+      const bleeding = p.wounds.some(w => !w.bandaged) && !p.bag.some(i => i.id === "bandage");
+      return {mode: s.mode, hp: p.hp, bleeding, others: others.length, grabbed: p.grabbed > 0, cd: p.cooldown,
+        z: z && {x: z.x, y: z.y, d: Math.hypot(z.x - p.x, z.y - p.y), guard: z.guard, broken: z.guardBroken, lured: z.lured > 0, hp: z.hp}}; }, kind);
+    if (process.env.WT_DEBUG) console.log("    boss", JSON.stringify(b), JSON.stringify(await state().then(x => [x.x.toFixed(1), x.y.toFixed(1)])));
+    if (b.mode !== "play" || !b.z || b.hp < 35 || b.bleeding) return b;
+    if (b.grabbed) { await page.click("#shove-btn").catch(() => {}); stats.shoves++; await page.waitForTimeout(150); continue; }
+    if (b.others && Date.now() > ignoreOthers) {             // infected that never reach us (behind a fence) stop counting for a while
+      if (b.z.d < 5) await retreat(b.z, 9);
+      if (await fight(2500)) idle = 0; else if (++idle > 8) { ignoreOthers = Date.now() + 15000; idle = 0; }
+      await care(); continue;
+    }
+    if (kind === "david" && !b.z.guard && !b.z.lured) await S(() => { const s = window.__state, i = s.player.bag.findIndex(x => x.id === "violin"); if (i >= 0) Sim.use(s, i); });
+    if (b.z.d > 6) { await walkNear(b.z.x, b.z.y, 3, kind); continue; }
+    if (b.z.d > 1.25) {                                    // step in
+      await S(([x, y]) => Sim.walkTo(window.__state, x, y, false), [b.z.x, b.z.y]); await page.waitForTimeout(120); continue;
+    }
+    if (b.cd > 0) { await page.waitForTimeout(100); continue; }
+    await page.click(b.z.guard && b.z.broken ? "#shove-btn" : "#attack-btn").catch(() => {}); stats.swings++;
+    await page.waitForTimeout(150);
+    await retreat(b.z, 3.5); await page.waitForTimeout(500); await care();
+  }
+  return null;
+}
+
 async function walkToObject(id, label = id) {
   // a free spot next to the object that the game can route to (windows and doors sit in walls)
   const spot = await page.evaluate(id => { const s = window.__state, p = s.player, o = s.world.objects.find(o => o.id === id);
@@ -117,9 +202,9 @@ async function walkToObject(id, label = id) {
 }
 
 // Press Use; pick the object from the choice list when one appears; close other panels and retry.
-async function use(id) {
+async function use(id, keepOpen = false) {
   for (let i = 0; i < 4; i++) {
-    await closeDialog();
+    if (!keepOpen || i) await closeDialog();
     await page.click("#search-btn").catch(() => {});
     await page.waitForTimeout(300);
     const index = await page.evaluate(id => window.__state.world.objects.findIndex(o => o.id === id), id);
@@ -132,7 +217,15 @@ async function use(id) {
   return "";
 }
 
-async function takeAll() { const b = await page.$('[data-action="loot-all"]:not([disabled])'); if (b) { await b.click({timeout: 3000}).catch(() => {}); await page.waitForTimeout(250); } await closeDialog(); }
+// Take everything like a player: Take all, the supply cache, and read the note left in the container
+async function takeAll() {
+  for (const sel of ['[data-action="loot-all"]', '[data-action="collect-cache"]', '[data-action^="clue-"]']) {
+    const b = await page.$('dialog[open] ' + sel + ':not([disabled])');
+    if (b) { await b.click({timeout: 3000}).catch(() => {}); await page.waitForTimeout(250); }
+    if (!await page.$("dialog[open]")) break;
+  }
+  await closeDialog();
+}
 
 async function cross(region) {
   if ((await state()).region === region) return true;
@@ -174,6 +267,11 @@ async function shelterForNight() {
   note("  night in " + plan.name);
 }
 
+// why the run ended: the game's cause of death and the last messages it showed
+async function deathNote() {
+  return page.evaluate(() => { const s = window.__state; return (s.deathCause ?? "?") + " | " + (s.messages ?? []).slice(-6).map(m => m.text ?? m).join(" / "); });
+}
+
 async function recover() {
   const hp = (await state()).hp;
   if (hp >= 45) return;
@@ -190,7 +288,7 @@ async function recover() {
 
 async function jump(day, hour = 9) {
   await shelterForNight();
-  await page.evaluate(() => { const s = window.__state; for (const [id, n] of [["food", 2], ["water", 2], ["bandage", 1]]) s.player.bag.push({id, qty: n, condition: 100, born: s.minutes}); });
+  await page.evaluate(() => { const s = window.__state; for (const [id, n] of [["food", 2], ["water", 2], ["bandage", 3]]) s.player.bag.push({id, qty: n, condition: 100, born: s.minutes}); });
   for (let guard = 0; guard < 2000; guard++) {
     const left = await page.evaluate(([d, h]) => (d - 1) * 1440 + h * 60 - window.__state.minutes, [day, hour]);
     if (left <= 0) break;
@@ -198,7 +296,7 @@ async function jump(day, hour = 9) {
     await page.evaluate(m => { const s = window.__state; s.player.resting = true; s.player.path = [];   // stop as soon as a threat shows up
       for (let i = 0; i < Math.min(5, m) && s.mode === "play" && !Sim.threats(s).length; i++) Sim.fastForward(s, 1, {x: 0, y: 0}); }, left);
     const st = await state();
-    if (st.mode !== "play") { issue("Died while resting until day " + day + " (" + st.region + ")"); return; }
+    if (st.mode !== "play") { issue("Died while resting until day " + day + " (" + st.region + "): " + await deathNote()); return; }
     await fight(8000); await care();
   }
   await closeDialog();
@@ -209,6 +307,7 @@ const STEPS = {
     await S(() => { const s = window.__state, o = s.world.objects.find(o => o.kind === "drop" && o.loot?.some(i => i.id === "bat"));
       if (o) { Object.assign(s.player, {x: o.x - .6, y: o.y}); Sim.collect(s, o, o.loot.findIndex(i => i.id === "bat")); } });
     await page.click("#pack-btn").catch(() => {}); await page.waitForTimeout(400);
+    await page.click("#bag-carried", {timeout: 2000}).catch(() => {}); await page.waitForTimeout(200);   // the bag opens on Nearby beside a container
     const index = await S(() => window.__state.player.bag.findIndex(i => i.id === "bat"));
     const btn = await page.$('dialog[open] [data-action="use-' + index + '"]');
     if (btn) { await btn.click({timeout: 3000}).catch(() => {}); await page.waitForTimeout(300); }
@@ -272,39 +371,47 @@ const STEPS = {
     if (await walkToObject("iron-toolboard", "the line toolboard")) { await use("iron-toolboard"); await takeAll(); }
     if (await walkToObject("iron-cage", "the weapon cage")) for (let i = 0; i < 12; i++) {
       if (await S(() => window.__state.campaign.completed.includes("ironworks.barricade"))) break;
-      await use("iron-cage"); await closeDialog(); await page.waitForTimeout(200);
+      const t = await use("iron-cage", true);
+      if (process.env.WT_DEBUG) console.log("    cage", JSON.stringify(await S(() => { const s = window.__state, p = s.player, c = s.world.objects.find(o => o.id === "iron-cage");
+        return {btns: [...document.querySelectorAll("dialog[open] [data-action]")].map(b => b.dataset.action).slice(0, 12).join(","), near: Sim.nearby(s).map(o => o.id + "/" + o.action + "/" + (o.loot?.length ?? "") + (o.searched ? "s" : "")).join(" "), stage: c.stage, reach: Sim.reachableObject(s, c), d: Math.hypot(c.x - p.x, c.y - p.y).toFixed(2), threats: Sim.threats(s).length, notice: s.notice?.text}; })), t.slice(0, 120));
+      await closeDialog(); await page.waitForTimeout(200);
     }
     const st = await state(), maul = await S(() => Sim.quantity(window.__state.player.bag, "foundrymaul"));
     note("Ironworks: done=" + st.done.includes("ironworks.barricade") + " Foundry maul=" + maul);
-    if (!maul) issue("No Foundry maul after the Ironworks cage");
+    if (!maul) issue("No Foundry maul after the Ironworks cage (" + await S(() => { const s = window.__state, c = s.world.objects.find(o => o.id === "iron-cage");
+      return "cage stage " + c?.stage + ", tools " + s.player.bag.filter(i => ["hammer", "crowbar"].includes(i.id)).map(i => i.id + ":" + i.condition).join(" "); }) + "): " + await deathNote());
     await S(() => { const s = window.__state, i = s.player.bag.findIndex(x => x.id === "foundrymaul"); if (i >= 0) Sim.use(s, i); });
     await cross("coldvale");
   },
   async fathill() {
-    let day = (await state()).day; if (day < 8) day = 8; if (day % 2) day++;
-    await jump(day, 7);
-    if (!await cross("coast")) return;
-    if (await walkToObject("fathill-case", "the bandstand case")) { await use("fathill-case"); await takeAll(); }
-    // fear: stand where the woman sees, let the violin call infected, kill them
-    for (let round = 0; round < 40; round++) {
-      const w = await S(() => { const s = window.__state, z = s.world.enemies.find(e => e.kind === "pierwoman"); return z && {x: z.x, y: z.y, guard: z.guard, fear: s.campaign.fathill.fear}; });
-      if (!w || !w.guard) break;
-      await walk(w.x - 4, w.y + 1, "the woman's sight");
-      await fight(15000); await care();
-      if ((await state()).mode !== "play") return;
-    }
-    const coat = await S(() => window.__state.campaign.fathill.coat);
-    note("FatHill: the woman's coat fell=" + coat + " fear=" + await S(() => window.__state.campaign.fathill.fear));
-    // David: wear the guard down, shove, violin, finish
-    for (let round = 0; round < 80; round++) {
-      const d = await S(() => { const z = window.__state.world.enemies.find(e => e.kind === "david" && e.hp > 0); return z && {x: z.x, y: z.y, guard: z.guard, broken: z.guardBroken, hp: z.hp}; });
-      if (!d) break;
-      await walk(d.x - .9, d.y, "David");
-      if (d.guard && d.broken) await page.click("#shove-btn").catch(() => {});
-      else if (!d.guard && await S(() => !(window.__state.world.enemies.find(e => e.kind === "david").lured > 0))) {
-        await S(() => { const s = window.__state, i = s.player.bag.findIndex(x => x.id === "violin"); if (i >= 0) Sim.use(s, i); });
+    // Like a careful player: when badly hurt, leave the coast, rest at home and come back on the next low-tide day.
+    for (let visit = 0; visit < 4; visit++) {
+      let day = (await state()).day; if (day < 8) day = 8; if (visit) day++; if (day % 2) day++;
+      if ((await state()).region !== "coast") {
+        await jump(day, 7);
+        if (!await cross("coast")) return;
       }
-      await page.click("#attack-btn").catch(() => {}); await page.waitForTimeout(300); await care();
+      if (!await S(() => Sim.quantity(window.__state.player.bag, "violin")) && await walkToObject("fathill-case", "the bandstand case")) { await use("fathill-case"); await takeAll(); }
+      // fear: keep 7-15 tiles from the woman, in her sight, and kill the infected her violin calls (they come to us)
+      const t0 = Date.now();
+      while (Date.now() - t0 < 240000) {
+        const w = await S(() => { const s = window.__state, p = s.player, z = s.world.enemies.find(e => e.kind === "pierwoman" && e.hp > 0);
+          const boss = s.world.enemies.filter(e => e.hp > 0 && e.stats?.boss && !e.docile).map(e => Math.hypot(e.x - p.x, e.y - p.y));
+          return z && z.guard && {x: z.x, y: z.y, d: Math.hypot(z.x - p.x, z.y - p.y), boss: Math.min(99, ...boss), mode: s.mode, hp: p.hp}; });
+        if (!w || w.mode !== "play" || w.hp < 35) break;
+        if (w.boss < 5 || w.d < 7) await retreat(w, 11);
+        else if (w.d > 15) { const me = await state(); await walk(w.x + (me.x > w.x ? 11 : -11), w.y, "the woman's sight", 8000); }
+        await fight(1500); await care();
+      }
+      if ((await state()).mode !== "play") return;
+      const coat = await S(() => window.__state.campaign.fathill.coat);
+      note("FatHill visit " + (visit + 1) + ": the woman's coat fell=" + coat + " fear=" + await S(() => window.__state.campaign.fathill.fear) + " hp=" + (await state()).hp);
+      // David: wear the guard down, shove, violin, finish (only when fit for it)
+      if (coat && (await state()).hp >= 60 && process.env.WT_DEBUG) fs.writeFileSync(path.join(out, "wt-save-david.json"), await S(() => JSON.stringify(Sim.snapshot(window.__state))));
+      if (coat && (await state()).hp >= 60) { const r = await hitAndRun("david", 360000); if (r?.bleeding) note("  bleeding with no bandage left"); }
+      if ((await state()).done.includes("fathill.bosses")) break;
+      note("  hurt (" + (await state()).hp + " hp): leaving the coast to heal, back on the next low tide");
+      await cross("coldvale");
       if ((await state()).mode !== "play") return;
     }
     const st = await state();
@@ -421,10 +528,17 @@ const STEPS = {
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
     route.fulfill({status: 200, contentType: types[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file)});
   });
+  await page.addInitScript(() => localStorage.setItem("clonez-prologue-seen", "1"));   // the prologue has its own test
   await page.goto(origin + "index.html");
   await page.waitForFunction(() => typeof Sim !== "undefined" && document.getElementById("story-btn"));
   await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...r) => { window.__state = s; return tick(s, ...r); }; window.confirm = () => true; });
-  await page.click("#story-btn");
+  // WT_FROM=playtest-output/wt-save-<step>.json continues a saved run (each step saves one) instead of a new campaign
+  if (process.env.WT_FROM) {
+    await page.evaluate(text => { localStorage.setItem("last-shelter-control-save-v1", text); location.reload(); }, fs.readFileSync(process.env.WT_FROM, "utf8")).catch(() => {});
+    await page.waitForFunction(() => typeof Sim !== "undefined" && document.getElementById("continue-btn") && !document.getElementById("continue-btn").hidden);
+    await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...r) => { window.__state = s; return tick(s, ...r); }; window.confirm = () => true; });
+    await page.click("#continue-btn");
+  } else await page.click("#story-btn");
   await page.waitForFunction(() => window.__state?.mode === "play");
   await page.waitForTimeout(600); await closeDialog();
   const names = Object.keys(STEPS), [a, b] = [process.argv[2] ?? names[0], process.argv[3] ?? names.at(-1)];
@@ -432,9 +546,10 @@ const STEPS = {
     const t0 = Date.now(); note("== " + name);
     try { await recover(); await STEPS[name](); } catch (e) { issue(name + " crashed: " + e.message.split("\n")[0]); }
     const st = await state(); note("   (" + Math.round((Date.now() - t0) / 1000) + " s) day " + st.day + " " + st.hour + ":00, " + st.region + ", hp " + st.hp + ", clues " + st.clues + ", mode " + st.mode);
+    if (st.mode === "play") fs.writeFileSync(path.join(out, "wt-save-" + name + ".json"), await page.evaluate(() => JSON.stringify(Sim.snapshot(window.__state))));
     if (st.mode !== "play") { issue("Run ended at " + name + " (" + st.mode + ")"); break; }
   }
   if (errors.length) issue("Page errors: " + [...new Set(errors)].join(" | "));
-  fs.writeFileSync(path.join(out, "walkthrough.md"), "# Walkthrough run\n\n" + log.map(l => "- " + l).join("\n") + "\n\n## Issues\n\n" + (issues.map(i => "- " + i).join("\n") || "- none") + "\n\nChores (eat, drink, bandage): " + chores + ". Swings " + stats.swings + ", shoves " + stats.shoves + ", doors opened " + stats.doors + ".\n");
+  fs.writeFileSync(path.join(out, "walkthrough.md"), "# Walkthrough run\n\n" + log.map(l => "- " + l).join("\n") + "\n\n## Issues\n\n" + (issues.map(i => "- " + i).join("\n") || "- none") + "\n\nChores (eat, drink, bandage): " + chores + ". Swings " + stats.swings + ", shoves " + stats.shoves + ", back-offs from groups " + stats.backoffs + ", doors opened " + stats.doors + ".\n");
   await browser.close();
 })();

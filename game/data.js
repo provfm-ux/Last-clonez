@@ -379,6 +379,31 @@ const Data = (() => {
     spawnNote:"Something shuffles in the doorway. It has seen you.",
     done:"Good. The shelter is yours for now."
   };
+  // Prologue «Cold Vale, 08:42» (game.js startPrologue): a normal morning in the existing town, played in a throwaway run
+  // that never touches the saved game. One errand (battery from the shop), the street turns, the bat, home, 87.6.
+  const prologue = {
+    title:"Cold Vale, 08:42",
+    offer:"A short playable morning before it all goes wrong, about 3 to 5 minutes. Skip it any time.",
+    minutes:8 * 60 + 42,
+    radio:"Eva (radio): Morning! The clinic radio is dying. Could you pick up the spare battery from the shop?",
+    life:["Mr Hale is sweeping the step outside the grocery store. He waves with the broom.",
+      "Somewhere a kettle whistles. The radio plays the morning news: the bus depot is closed today.",
+      "A delivery van idles at the corner, then pulls away. Normal Saturday."],
+    errand:"Pick up the spare battery from the shop. The Grocery store is {dir}, about {m} m: follow the arrow (stick or WASD). Doors open with Use (F).",
+    inShop:"The battery is on the shelf by the till: walk up and press Use (F). The bandage is worth taking. The plush toy is not.",
+    turn:["The radio crackles and dies mid-sentence.", "Across the street a metal shutter slams down.",
+      "Mr Hale is in the shop doorway. Something is wrong with his face."],
+    bat:"Mr Hale is not himself. Grab the bat by the till: tap Take bat (F). It goes straight to your hands.",
+    full:"Your bag is full. Open Inventory (I) and drop the plush toy, then take the bat.",
+    reach:"He is in reach: Attack (Space). Or Shove (X) and get past him.",
+    home:"Forget the battery run. Get back to the shelter: Shove (X) pushes him off, Run (Shift) gets you clear. You don't have to fight.",
+    door:"Inside. Close the shelter door: walk up to it and press Use (F).",
+    broadcast:"87.6 FM · ...if someone who died stands up again, shut the door and stay inside. Eva will call this shelter next.",
+    done:"You're home and the door is shut.",
+    easyLead:"87.6 FM · Eva here. Stay at the shelter today. Clear the road outside it first: there's a bat by your door.",
+    skip:"Skip prologue", start:"Start the game", finish:"Finish prologue",
+    walkerHp:40
+  };
   // Objective help per run (Sim.assistLevel): "guided" Easy (marker on), "standard" Story (objective, reason and a named
   // place; Show hint asks for more: action, then location, then a temporary marker), "off" Survival (no guidance at all).
   // firstLead is Eva's 87.6 call that turns the end of the opening, or its Skip, into one real destination.
@@ -812,6 +837,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {assist,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {prologue,assist,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

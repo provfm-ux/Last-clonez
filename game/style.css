@@ -993,3 +993,9 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 /* First visit: Easy is offered above the campaign (it hides once a run has been saved). */
 .hero-setup.new-closed > :is(#easy-first-btn, #easy-first-detail) { display:none; }
 #easy-first-btn[hidden], #easy-first-detail[hidden] { display:none; }
+/* Prologue and introduction line on an upright phone: below the destination tag and zoom, never over the touch buttons. */
+@media (max-width:540px) and (orientation:portrait) { .lesson { top:64px; } }
+@media (orientation:landscape) and (max-height:500px) {
+  .lesson { top:76px; bottom:auto; max-width:min(48vw,560px); padding:.3rem .5rem; gap:.4rem; font-size:.72rem; flex-wrap:nowrap; }
+  .lesson .small-button { flex:none; }
+}

@@ -778,7 +778,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   .hud-stack { display:flex; }
   .hud-strip { flex:1 1 50%; height:28px; }
   .onboarding { flex:1 1 50%; flex-wrap:nowrap; align-items:center; min-width:0; padding:3px 8px; gap:6px; }
-  .onboarding strong { flex:none; }
+  .onboarding strong { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #guide-hint { overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
   #guide-hint:empty { display:none; }
   .viewport { --touch-inset:8px; --touch-stick:76px; --touch-action-height:44px; }

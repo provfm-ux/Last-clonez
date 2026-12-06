@@ -48,6 +48,9 @@
   applyDisplay();
   const vibrationKey = "clonez-vibration";
   let vibration = read(vibrationKey) !== "0";
+  // Objective on screen (Options): the current goal and its next step at the top of the HUD. On unless turned off.
+  const objectiveKey = "clonez-show-objective";
+  let showObjective = read(objectiveKey) !== "0";
   // Parent mode: pause after a few seconds with no input (seconds stored, "0" = off). Automated browsers (playtests) never auto-pause.
   const autoPauseKey = "clonez-auto-pause";
   // A delay is 0 (off) or whole seconds from min to max; older saves stored one of the old choices, which still fit.
@@ -1001,6 +1004,14 @@
     $(id).innerHTML = html;
   }
 
+  // The objective line: Easy names the job in hand and the day count, Story and others their pinned goal, Survival nothing.
+  function hudGoal() {
+    const run = state.longHaul;
+    if (!run) return Sim.pinnedGoal(state) ?? "";
+    const next = run.complete ? null : Sim.longHaulGoals(state).find(g => !g.done && g.text !== "Survive 30 days");
+    return (next ? next.text + " · " : "") + "Day " + run.days + "/30" + (run.complete ? " · complete" : "");
+  }
+
   function updateHud() {
     const mapName = $("map-card-name"), regionName = Regions.definitions[state.world.region].name.toUpperCase();
     if (mapName && mapName.textContent !== regionName) mapName.textContent = regionName;
@@ -1011,12 +1022,13 @@
     $("afterlife-tools").hidden = !afterlife;
     $("lesson").hidden = !lesson;
     const inRun = active() && !lesson;
-    const goal = inRun ? state.longHaul ? state.longHaul.days + "/30 days" + (state.longHaul.complete ? " · complete" : "") : Sim.pinnedGoal(state) ?? "" : "";
+    const onScreen = showObjective || Boolean(state.opening);   // the opening always shows its steps and Skip
+    const goal = inRun && onScreen ? hudGoal() : "";
     if (state.flags?.openingDone && !read(openingKey)) write(openingKey, "1");
     const tip = inRun ? Sim.openingHint(state) || (!state.longHaul ? Sim.campaignTip(state) : "") : "";   // campaign: always a next step, whatever the guide toggle says
     const radio = inRun ? Sim.radioChecklist(state) : "";
     const guide = inRun && $("guide-enabled").checked && Sim.assistLevel(state) !== "off";   // Survival: never
-    const hint = [tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : ""), radio].filter(Boolean).join(" · ");
+    const hint = [onScreen ? tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : "") : "", radio].filter(Boolean).join(" · ");
     $("onboarding").hidden = !goal && !hint;
     $("opening-skip").hidden = !(inRun && state.opening);
     $("hint-btn").hidden = !(inRun && !state.opening && goal && Sim.assistLevel(state) === "standard");
@@ -2364,7 +2376,8 @@
     show("Options", '<form id="atmosphere-form">' + displayHtml + '<div class="section-label">ATMOSPHERE</div><div class="rules-grid"><label>Effects<select name="effects">' +
       options + '</select></label></div><label class="onboarding-option"><input type="checkbox" name="reduce-flicker"' +
       (reduceFlicker ? " checked" : "") + '> Reduce flicker</label><label class="onboarding-option"><input type="checkbox" name="vibration"' +
-      (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><div class="rules-grid"><label>Parent mode (pause when idle): <output id="auto-pause-value">' + autoPauseText(autoPause) +
+      (vibration ? " checked" : "") + '> Vibrate on hits (phones)</label><label class="onboarding-option"><input type="checkbox" name="show-objective"' +
+      (showObjective ? " checked" : "") + '> Show the current objective on screen (not in Survival)</label><div class="rules-grid"><label>Parent mode (pause when idle): <output id="auto-pause-value">' + autoPauseText(autoPause) +
       '</output><input type="range" name="auto-pause" id="auto-pause-range" min="0" max="' + Data.autoPause.max + '" step="1" value="' + autoPause +
       '" aria-label="Parent mode delay in seconds, 0 is off"></label></div><div class="section-label">SOUND</div><div class="rules-grid">' +
       Object.entries(volumeLabels).map(([id,label]) => '<label>' + label + '<input type="range" name="vol-' + id + '" min="0" max="100" step="5" value="' +
@@ -2386,6 +2399,8 @@
     write(flickerKey, reduceFlicker ? "1" : "0");
     vibration = form.has("vibration");
     write(vibrationKey, vibration ? "1" : "0");
+    showObjective = form.has("show-objective");
+    write(objectiveKey, showObjective ? "1" : "0");
     autoPause = autoPauseDelay(autoPauseSlider(Number(form.get("auto-pause"))), autoPause);
     write(autoPauseKey, String(autoPause));
     soundVolumes = Soundscape.setVolumes(Object.fromEntries(Object.keys(volumeLabels).map(id => [id, Number(form.get("vol-" + id)) / 100])));

@@ -36,7 +36,7 @@ const frames = page => page.waitForTimeout(250);
 // Plays the prologue through its state: take the battery, take the bat, walk home, shut the door.
 async function playThrough(page) {
   await page.waitForFunction(() => window.__s?.difficulty === "training");
-  assert.match(await text(page, "lesson-text"), /Pick up the spare battery from the shop/);
+  assert.match(await text(page, "lesson-text"), /Get the battery from the shop/);
   assert.equal(Math.floor(await page.evaluate(() => window.__s.minutes)), 8 * 60 + 42);
   assert.match(await text(page, "destination-label"), /^Grocery store · \d+ m$/);
   await page.evaluate(() => {
@@ -45,7 +45,7 @@ async function playThrough(page) {
     Sim.collect(s, shelf, shelf.loot.findIndex(i => i.id === "battery"));
   });
   await frames(page);
-  assert.match(await text(page, "lesson-text"), /Grab the bat|in reach|Get back to the shelter/);
+  assert.match(await text(page, "lesson-text"), /Grab the bat|Attack \(Space\)|Run home/);
   assert.equal(await page.evaluate(() => window.__s.world.enemies.filter(z => z.tutorial).length), 1, "Mr Hale appears at the door");
   await page.evaluate(() => {
     const s = window.__s, pile = s.world.objects.find(o => o.kind === "drop" && o.loot?.some(i => i.id === "bat"));
@@ -77,6 +77,9 @@ async function main() {
         const box = await page.locator("#" + id).boundingBox(), view = page.viewportSize();
         assert.ok(box && box.x >= 0 && box.x + box.width <= view.width + 1 && box.y >= 0 && box.y + box.height <= view.height, id + " on screen upright");
       }
+      const box = await page.locator("#lesson").boundingBox();
+      assert.ok(box.height <= 64, "the prologue line stays short upright: " + box.height + " px");
+      assert.equal(await page.evaluate(() => { const e = document.getElementById("lesson-text"); return e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1; }), true, "no clipped text");
       assert.equal(await text(page, "lesson-exit"), "Skip prologue");
       await page.locator("#lesson-exit").click();
       await page.waitForFunction(k => JSON.parse(localStorage.getItem(k) || "null")?.difficulty === "longhaul", saveKey);

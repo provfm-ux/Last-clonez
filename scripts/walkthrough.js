@@ -219,7 +219,7 @@ async function walkToObject(id, label = id) {
 }
 
 // Press Use; pick the object from the choice list when one appears; close other panels and retry.
-async function use(id, keepOpen = false) {
+async function use(id, keepOpen = false, container = false) {
   let wrong = false;
   for (let i = 0; i < 4; i++) {
     if (!keepOpen || i) await closeDialog();
@@ -234,7 +234,7 @@ async function use(id, keepOpen = false) {
     const t = await page.evaluate(() => document.querySelector("dialog[open]")?.innerText ?? "");
     const done = await page.evaluate(id => { const o = window.__state.world.objects.find(o => o.id === id); return !o || o.read || o.searched || !o.active; }, id);
     const ours = choice || await page.$('dialog[open] [data-action$="-' + index + '"]:not([data-action^="use-"]):not([data-action^="drop-"]):not([data-action^="pin-"]):not([data-action^="store-"])');
-    if (done || t && ours) return t;
+    if (done || t && (ours || container && await page.$('dialog[open] [data-action="loot-all"]'))) return t;
     wrong = Boolean(t);
   }
   return "";
@@ -395,7 +395,7 @@ const STEPS = {
     const day = (await state()).day;
     await jump(day, 9);
     if (!await cross("ironworks")) return;
-    if (await walkToObject("iron-toolboard", "the line toolboard")) { await use("iron-toolboard"); await takeAll(); }
+    if (await walkToObject("iron-toolboard", "the line toolboard")) { const t = await use("iron-toolboard", false, true); note("  toolboard: " + t.replace(/\s+/g, " ").slice(0, 80)); await takeAll(); }
     if (await walkToObject("iron-cage", "the weapon cage")) for (let i = 0; i < 12; i++) {
       if (await S(() => window.__state.campaign.completed.includes("ironworks.barricade"))) break;
       const t = await use("iron-cage", true);
@@ -418,7 +418,7 @@ const STEPS = {
         await jump(day, 7);
         if (!await cross("coast")) return;
       }
-      if (!await S(() => Sim.quantity(window.__state.player.bag, "violin")) && await walkToObject("fathill-case", "the bandstand case")) { await use("fathill-case"); await takeAll(); }
+      if (!await S(() => Sim.quantity(window.__state.player.bag, "violin")) && await walkToObject("fathill-case", "the bandstand case")) { await use("fathill-case", false, true); await takeAll(); }
       // fear: keep 7-15 tiles from the woman, in her sight, and kill the infected her violin calls (they come to us)
       const t0 = Date.now();
       while (Date.now() - t0 < 240000) {
@@ -515,7 +515,7 @@ const STEPS = {
   },
   async viragem() {
     const key = await S(() => window.__state.world.objects.find(o => o.name === "Maintenance locker")?.id);
-    if (key && await walkToObject(key, "the pump house locker")) { await use(key); await takeAll(); }
+    if (key && await walkToObject(key, "the pump house locker")) { await use(key, false, true); await takeAll(); }
     const door = await S(() => { const s = window.__state, b = s.world.buildings.find(x => x.name === "Keeper's cottage"); return b?.door?.id; });
     if (door && await walkToObject(door, "the keeper's cottage door")) {
       await use(door); const b = await page.$('[data-action^="door-"]:not([disabled])'); if (b) { await b.click({timeout: 3000}).catch(() => {}); await page.waitForTimeout(300); } await closeDialog();
@@ -530,7 +530,7 @@ const STEPS = {
   async optional() {
     for (const [day, id] of [[22, "opt-school"]]) {
       await jump(Math.max(day, (await state()).day), 10);
-      if (await walkToObject(id, id)) { await use(id); await takeAll(); }
+      if (await walkToObject(id, id)) { await use(id, false, true); await takeAll(); }
       note("Optional " + id + ": claimed=" + await S(id => window.__state.campaign.opt.includes(id.replace("opt-", "opt.")), id));
     }
   },
@@ -542,7 +542,7 @@ const STEPS = {
         if (!await cross("ridge") || !await cross("fortress")) return;
       }
       const arm = await S(() => window.__state.world.objects.find(o => o.name === "Armoury" && !o.searched)?.id);
-      if (arm && await walkToObject(arm, "the armoury")) { await use(arm); await takeAll(); }
+      if (arm && await walkToObject(arm, "the armoury")) { await use(arm, false, true); await takeAll(); }
       const r = await hitAndRun("pip", 420000);
       if ((await state()).mode !== "play") return;
       if ((await state()).done.includes("fortress.last-boss")) break;

@@ -56,7 +56,7 @@ canvas { display: block; }
 .map-toggle { display: none; }
 
 .console { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 282px; gap: 13px; }
-.stage { min-width: 0; min-height: 0; display: grid; grid-template-rows: 38px auto minmax(0, 1fr) auto; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--panel); }
+.stage { min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 38px auto minmax(0, 1fr) auto; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--panel); }
 .stage-top { grid-row:1; justify-content: space-between; padding: 0 13px; gap: 8px; color: var(--muted); border-bottom: 1px solid #333b32; }
 .camera, .timer { gap: 9px; white-space: nowrap; }
 .stage-top .camera { min-width:0; }

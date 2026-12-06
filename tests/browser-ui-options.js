@@ -12,8 +12,8 @@ const {chromium, devices} = require(path.resolve(playwrightPath));
 const dir = path.join(__dirname, "..", "game"), url = "http://clonez.test/";
 const types = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".json": "application/json", ".svg": "image/svg+xml"};
 
-async function phone(browser, settings) {
-  const page = await browser.newPage(devices["Pixel 7 landscape"]);
+async function phone(browser, settings, device = "Pixel 7 landscape") {
+  const page = await browser.newPage(devices[device]);
   await page.route("http://clonez.test/**", route => {
     const rel = decodeURIComponent(new URL(route.request().url()).pathname).replace(/^\/+/, "") || "index.html", file = path.join(dir, rel);
     if (!file.startsWith(dir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
@@ -55,7 +55,16 @@ async function main() {
     await opt.page.locator('#atmosphere-form button[type="submit"]').tap();
     assert.equal(await opt.page.evaluate(() => localStorage.getItem("clonez-frame-rate")), "30");
     await opt.page.close();
-    console.log("phone options: 44 px targets, left-handed mirror without overlaps, larger text, 30 fps option OK");
+    // Phone held upright: a long area name (Southbank Borough · District Footpaths) must not widen the page,
+    // or the right side (Attack, Use, stats) is cut off after crossing to that area.
+    const upright = await phone(browser, {}, "Pixel 7");
+    const widths = await upright.page.evaluate(() => {
+      document.getElementById("location").textContent = "SOUTHBANK BOROUGH · DISTRICT FOOTPATHS";
+      return {page: document.documentElement.scrollWidth, screen: screen.width};
+    });
+    assert.ok(widths.page <= widths.screen, "a long area name keeps the page inside the phone screen: " + JSON.stringify(widths));
+    await upright.page.close();
+    console.log("phone options: 44 px targets, left-handed mirror without overlaps, larger text, 30 fps option, long area name upright OK");
   } finally { await browser.close(); }
 }
 

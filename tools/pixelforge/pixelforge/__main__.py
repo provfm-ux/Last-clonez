@@ -59,6 +59,31 @@ def main(argv=None):
     rc = sub.add_parser("reach", help="reaching poses (arms forward) for the infected, from the game-tier atlases")
     rc.add_argument("-o", "--out", default="out/chars")
     rc.add_argument("--only", nargs="*")
+    an = sub.add_parser("anim", help="strike / run / sneak / hurt for the player characters, from sources/clean (then run readable)")
+    an.add_argument("-o", "--out", default="out/chars")
+    an.add_argument("--only", nargs="*")
+    rd = sub.add_parser("readable", help="outline + contrast on the finished atlases (sheets -> reach -> poses -> anim -> readable -> looks)")
+    rd.add_argument("-o", "--out", default="out/chars")
+    rd.add_argument("--only", nargs="*")
+    zw = sub.add_parser("zwalk", help="infected walk atlases from Pixel Lab frames in sources/ai/<id>/walk (then looks)")
+    zw.add_argument("-o", "--out", default="out/chars")
+    zw.add_argument("--only", nargs="*")
+    bd = sub.add_parser("beard", help="beard region (mask value 128) for the bearded player character (run last, after looks)")
+    bd.add_argument("-o", "--out", default="out/chars")
+    bd.add_argument("--only", nargs="*")
+    ic = sub.add_parser("icons", help="16 x 16 item icons for every item of game/data.js (recipes in pixelforge/icons.py)")
+    ic.add_argument("-o", "--out", default=os.path.join(os.path.dirname(__file__), "..", "..", "..", "game", "assets", "icons"))
+    ic.add_argument("--data", default=os.path.join(os.path.dirname(__file__), "..", "..", "..", "game", "data.js"))
+    ic.add_argument("--sheet", help="also write a check sheet (every icon at 4x) to this PNG")
+    bs = sub.add_parser("bosses", help="boss variants: protection off (coat, vest) or locked on (helmet); run after looks")
+    bs.add_argument("-o", "--out", default="out/chars")
+    bs.add_argument("--only", nargs="*")
+    bs.add_argument("--sheet", help="also write a check sheet (original above each variant) to this PNG")
+    lk = sub.add_parser("looks", help="zombie looks: palette colour -> skin / hair / top / bottom / blood tables (run after readable)")
+    lk.add_argument("-o", "--out", default="out/chars")
+    lk.add_argument("--only", nargs="*")
+    lk.add_argument("--sheet", help="also write a check sheet (each view next to its regions) to this PNG")
+    lk.add_argument("--tier", default="mini", choices=["mini", "game"])
     a = p.parse_args(argv)
 
     if a.cmd == "styles":
@@ -68,6 +93,40 @@ def main(argv=None):
     if a.cmd == "fetch":
         for u in a.urls:
             print(fetch(u))
+        return
+    if a.cmd == "zwalk":
+        from .anim import build_infected_walk
+        build_infected_walk(a.out, a.only)
+        return
+    if a.cmd == "beard":
+        from .beard import build as build_beard
+        build_beard(a.out, a.only)
+        return
+    if a.cmd == "anim":
+        from .anim import build as build_anim
+        build_anim(a.out, a.only)
+        return
+    if a.cmd == "icons":
+        from .icons import build as build_icons, sheet as icons_sheet
+        build_icons(a.out, a.data)
+        if a.sheet:
+            print(icons_sheet(a.out, a.sheet))
+        return
+    if a.cmd == "bosses":
+        from .bosses import build as build_bosses, sheet as bosses_sheet
+        build_bosses(a.out, a.only)
+        if a.sheet:
+            print(bosses_sheet(a.out, a.sheet, a.only))
+        return
+    if a.cmd == "looks":
+        from .looks import build as build_looks, sheet as looks_sheet
+        build_looks(a.out, a.only)
+        if a.sheet:
+            print(looks_sheet(a.out, a.sheet, a.only, a.tier))
+        return
+    if a.cmd == "readable":
+        from .readable import build as build_readable
+        build_readable(a.out, a.only)
         return
     if a.cmd == "reach":
         from .reach import build as build_reach

@@ -24,6 +24,8 @@ async function open(browser) {
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
     route.fulfill({status: 200, contentType: types[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file)});
   });
+  // The first-game prologue has its own test (tests/browser-prologue.js): scenarios start as a returning player.
+  await page.addInitScript(() => localStorage.setItem("clonez-prologue-seen", "1"));
   await page.goto(origin + "index.html");
   await page.waitForFunction(() => typeof Sim !== "undefined" && document.getElementById("start-btn"));
   // Keep a handle on the live game state: the game loop calls Sim.tick(state, ...) every frame.
@@ -98,6 +100,148 @@ async function framesPerSecond(page, seconds = 3) {
 }
 
 const scenarios = {
+  async "afterlife-link"(page) { // the ?afterlife= test link opens a death game without touching the save
+    const before = await page.evaluate(() => localStorage.getItem("last-shelter-control-save-v1") ?? "");
+    await page.goto(origin + "index.html?afterlife=brains");
+    await page.waitForFunction(() => typeof Sim !== "undefined");
+    await page.waitForTimeout(1500);
+    const r = await page.evaluate(() => ({on: document.body.classList.contains("in-afterlife"), text: document.getElementById("afterlife-objective").textContent}));
+    await page.screenshot({path: path.join(out, "afterlife-link.png")});
+    // Standing still, the corpse must still move (head, arms, legs): two frames of the player area differ.
+    // Record the atlas slices drawn: each figure is drawn in bands (head, arms, legs) whose source/offsets change over time.
+    const grab = () => page.evaluate(() => new Promise(done => {
+      const draw = CanvasRenderingContext2D.prototype.drawImage, calls = [];
+      CanvasRenderingContext2D.prototype.drawImage = function (img, ...rest) {
+        if (rest.length === 8 && /assets\/characters\/.*_game\.png/.test(img.src ?? img.dataset?.atlas ?? "")) calls.push([(img.src ?? img.dataset.atlas).split("/").pop(), this.globalAlpha < 1 ? "rim" : "", ...rest.map(Math.round)].join());
+        return draw.call(this, img, ...rest);
+      };
+      requestAnimationFrame(() => requestAnimationFrame(() => { CanvasRenderingContext2D.prototype.drawImage = draw; done(calls); }));
+    }));
+    const first = await grab(); await page.waitForTimeout(700); const second = await grab();
+    const moving = first.length >= 3 && second.length >= 3 && first.join("|") !== second.join("|");
+    const outlined = first.some(call => call.split(",")[1] === "rim");   // your own body is drawn with a pale rim
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => ({title: !document.getElementById("hero").hidden, out: !document.body.classList.contains("in-afterlife"),
+      save: localStorage.getItem("last-shelter-control-save-v1") ?? ""}));
+    return {pass: r.on && /Bite/.test(r.text) && moving && outlined && after.title && after.out && after.save === before,
+      notes: "death game open: " + r.on + " (" + r.text + "), idle body animates: " + moving + ", player outlined: " + outlined + ", Escape back to title: " + after.title + ", save untouched: " + (after.save === before)};
+  },
+  async "car-pedals"(page) { // touch driving: Gas and Brake pedals instead of Attack and Use, Exit on Shove
+    const phone = await page.context().browser().newContext({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true, deviceScaleFactor: 2});
+    page = await phone.newPage();
+    await page.route(origin + "**", route => {
+      const file = path.join(root, decodeURIComponent(new URL(route.request().url()).pathname));
+      if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
+      route.fulfill({status: 200, contentType: types[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file)});
+    });
+    await page.goto(origin + "index.html");
+    await page.waitForFunction(() => typeof Sim !== "undefined" && document.getElementById("start-btn"));
+    await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...rest) => { window.__state = s; return tick(s, ...rest); }; });
+    await startCampaign(page);
+    await page.evaluate(() => { pt.calm(); const s = pt.s(), car = s.world.objects.find(o => o.kind === "car" && o.hp > 0);
+      Object.assign(s.player, {x: car.x, y: car.y, path: []}); car.fuel = 80; Sim.enterVehicle(s, car); });
+    await page.waitForTimeout(400);
+    const labels = await page.evaluate(() => ["touch-attack-label", "touch-use-label", "touch-shove-label"].map(id => document.getElementById(id).textContent).join("/"));
+    const hold = async (id, ms) => {
+      const box = await page.locator("#" + id).boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.evaluate(([id, x, y]) => document.getElementById(id).dispatchEvent(new PointerEvent("pointerdown", {pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, bubbles: true})), [id, x, y]);
+      await page.waitForTimeout(ms);
+      await page.evaluate(([id, x, y]) => document.getElementById(id).dispatchEvent(new PointerEvent("pointerup", {pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, bubbles: true})), [id, x, y]);
+    };
+    const at = () => page.evaluate(() => ({x: pt.s().player.x, y: pt.s().player.y, speed: pt.s().player.driveSpeed, car: Boolean(pt.s().player.vehicle)}));
+    const a = await at();
+    await page.waitForTimeout(600);
+    const idle = await at();
+    await hold("touch-attack", 900);
+    const b = await at();
+    await hold("touch-use", 500);
+    const c = await at();
+    await phone.close();
+    const moved = Math.hypot(b.x - a.x, b.y - a.y), parked = Math.hypot(idle.x - a.x, idle.y - a.y);
+    return {pass: labels === "Gas/Brake/Exit" && parked < .01 && moved > .4 && c.speed < .5 && c.car,
+      notes: "touch buttons in the car: " + labels + ", idle drift " + parked.toFixed(2) + ", Gas moved " + moved.toFixed(2) + " tiles, speed after Brake " + c.speed.toFixed(2)};
+  },
+  async "touch-pc-keyboard"(page) { // touchscreen PC: touch buttons show, but WASD still drives and the Run button works with WASD
+    const pc = await page.context().browser().newContext({viewport: {width: 1280, height: 800}, hasTouch: true});
+    page = await pc.newPage();
+    await page.route(origin + "**", route => {
+      const file = path.join(root, decodeURIComponent(new URL(route.request().url()).pathname));
+      if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
+      route.fulfill({status: 200, contentType: types[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file)});
+    });
+    await page.goto(origin + "index.html");
+    await page.waitForFunction(() => typeof Sim !== "undefined" && document.getElementById("start-btn"));
+    await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...rest) => { window.__state = s; return tick(s, ...rest); }; });
+    await startCampaign(page);
+    await page.evaluate(() => pt.calm());
+    const hold = async (key, ms) => {
+      const a = await page.evaluate(() => ({x: pt.s().player.x, y: pt.s().player.y}));
+      await page.keyboard.down(key); await page.waitForTimeout(ms);
+      const running = await page.evaluate(() => pt.s().running);
+      await page.keyboard.up(key);
+      const b = await page.evaluate(() => ({x: pt.s().player.x, y: pt.s().player.y}));
+      return {moved: Math.hypot(b.x - a.x, b.y - a.y), running};
+    };
+    const touch = await page.locator("#touch-run").isVisible();
+    await page.click("#touch-run");
+    const run = await hold("d", 700);
+    await page.click("#touch-run");
+    await page.evaluate(() => { pt.calm(); const s = pt.s(), car = s.world.objects.find(o => o.kind === "car" && o.hp > 0);
+      Object.assign(s.player, {x: car.x, y: car.y, path: []}); car.fuel = 80; Sim.enterVehicle(s, car); });
+    await page.waitForTimeout(300);
+    const drive = await hold("w", 1200);
+    await pc.close();
+    return {pass: touch && Boolean(run.running) && drive.moved > 1,
+      notes: "touch buttons shown: " + touch + ", Run button + D running: " + Boolean(run.running) + ", W in the car moved " + drive.moved.toFixed(2) + " tiles"};
+  },
+  async "afterlife-small-screens"(page) { // panel and touch controls never cover your body: small, landscape and rotated phones
+    const rows = [];
+    const probe = async label => {
+      const r = await page.evaluate(() => new Promise(done => {
+        const draw = CanvasRenderingContext2D.prototype.drawImage, ys = [];
+        CanvasRenderingContext2D.prototype.drawImage = function (img, ...rest) {
+          if (rest.length === 8 && this.globalAlpha < 1) ys.push(rest[5]);   // the player's rim rows: destination y, canvas CSS pixels
+          return draw.call(this, img, ...rest);
+        };
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          CanvasRenderingContext2D.prototype.drawImage = draw;
+          const box = document.querySelector("canvas").getBoundingClientRect(), mid = box.left + box.width / 2;
+          let controls = Infinity;
+          for (const id of ["move-stick", "touch-attack", "touch-use", "touch-shove"]) {
+            const el = document.getElementById(id);
+            if (!el || el.hidden || !el.offsetParent) continue;
+            const c = el.getBoundingClientRect();
+            if (c.left < mid + 30 && c.right > mid - 30) controls = Math.min(controls, c.top - box.top);
+          }
+          done({head: ys.length ? Math.min(...ys) : null, feet: ys.length ? Math.max(...ys) : null, controls,
+            panel: document.getElementById("afterlife-tools").getBoundingClientRect().bottom - box.top});
+        }));
+      }));
+      rows.push({label, ...r, ok: r.head !== null && r.head >= r.panel && r.feet < r.controls});
+    };
+    // A touch phone shows the stick and the Bite/Grab/Groan buttons: open the link in a touch context.
+    const phone = await page.context().browser().newContext({viewport: {width: 375, height: 667}, hasTouch: true, isMobile: true, deviceScaleFactor: 2});
+    page = await phone.newPage();
+    await page.route(origin + "**", route => {
+      const file = path.join(root, decodeURIComponent(new URL(route.request().url()).pathname));
+      if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
+      route.fulfill({status: 200, contentType: types[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file)});
+    });
+    for (const [w, h] of [[320, 568], [844, 390], [390, 844]]) {
+      await page.setViewportSize({width: w, height: h});
+      await page.goto(origin + "index.html?afterlife=trapped");
+      await page.waitForFunction(() => typeof Sim !== "undefined");
+      await page.waitForTimeout(1800);
+      await probe(w + "x" + h);
+      await page.setViewportSize({width: h, height: w});   // turn the phone
+      await page.waitForTimeout(700);
+      await probe(w + "x" + h + " turned");
+    }
+    await phone.close();
+    return {pass: rows.every(r => r.ok), notes: rows.map(r => r.label + ": head " + Math.round(r.head) + " / panel " + Math.round(r.panel) +
+      (r.controls < Infinity ? " / controls " + Math.round(r.controls) : "") + (r.ok ? " ok" : " COVERED")).join(", ")};
+  },
   async boot(page) {
     const title = await page.evaluate(() => document.title);
     return {pass: /Last CloneZ/i.test(title), notes: "Title: " + title};
@@ -134,12 +278,21 @@ const scenarios = {
     await page.evaluate(() => { pt.calm(); pt.beside(pt.s().world.objects.find(o => o.id === "cinema-statue")); });
     await use(page, "cinema-statue");
     const r = await page.evaluate(() => ({taken: !pt.s().world.objects.find(o => o.id === "cinema-statue").active,
-      horde: pt.s().world.enemies.filter(z => z.origin === "cinema-horde").length, sealed: pt.s().world.objects.filter(o => o.sealed).length}));
-    await page.evaluate(() => { const s = pt.s(); s.player.hp = 100; });
+      horde: pt.s().world.enemies.filter(z => z.origin === "cinema-horde").length, sealed: pt.s().world.objects.filter(o => o.sealed && o.id !== "cinema-wc").length}));
+    // The horde leaves the toilets in the back corner one by one: wait (player kept alive) until all 50 are out.
+    const started = Date.now();
+    const out = await page.evaluate(() => new Promise(done => {
+      const t0 = performance.now(), wc = pt.s().world.objects.find(o => o.id === "cinema-wc");
+      const step = () => { pt.s().player.hp = 100;
+        if (wc.released >= Data.cinemaTrap.horde || performance.now() - t0 > 40000) return done({released: wc.released, nearDoor: pt.s().world.enemies.filter(z => z.origin === "cinema-horde").length});
+        requestAnimationFrame(step); };
+      step();
+    }));
+    const seconds = (Date.now() - started) / 1000;
     const fps = await framesPerSecond(page);
-    return {pass: winner && note && r.taken && r.horde === 50 && r.sealed === 2,
-      notes: "winner walking: " + winner + ", notice read with Use: " + note + ", idol taken: " + r.taken + ", horde: " + r.horde +
-        ", doors sealed: " + r.sealed + ", frame rate with the horde: " + fps.toFixed(0) + " fps", shot: true, fps};
+    return {pass: winner && note && r.taken && r.horde >= 1 && r.horde < 50 && out.released === 50 && r.sealed === 2,
+      notes: "winner walking: " + winner + ", notice read with Use: " + note + ", idol taken: " + r.taken + ", out of the toilets at once: " + r.horde +
+        ", all " + out.released + " out after " + seconds.toFixed(0) + " s, doors sealed: " + r.sealed + ", frame rate with the horde: " + fps.toFixed(0) + " fps", shot: true, fps};
   },
   async "setup-traits"(page) {
     await page.evaluate(helpers);
@@ -174,7 +327,8 @@ const scenarios = {
   },
   async "sound-volumes"(page) {
     await startCampaign(page);
-    await page.click("#pause-btn"); // the pause menu holds the Atmosphere options
+    await page.click("#pause-btn"); // Pause > Settings holds the Atmosphere options
+    await page.click('[data-action="settings"]');
     await page.click('[data-action="atmosphere-options"]');
     await page.waitForSelector('input[name="vol-music"]', {timeout: 5000});
     const labels = await page.$$eval('#atmosphere-form input[type="range"]', inputs => inputs.map(i => i.name).join(","));
@@ -192,15 +346,33 @@ const scenarios = {
       const visible = e => e.checkVisibility ? e.checkVisibility({visibilityProperty: true}) : e.getBoundingClientRect().width > 0;
       const hero = document.getElementById("story-btn").parentElement; // the start panel only
       return {controls: [...hero.querySelectorAll("button, select, input, summary")].filter(visible).length,
-        focused: document.activeElement?.id, first: [...hero.querySelectorAll(".start-button")].filter(visible).map(b => b.textContent.trim()).join(" | ")};
+        focused: document.activeElement?.id, first: [...hero.querySelectorAll(".start-button")].filter(visible).map(b => b.textContent.trim()).join(" | "),
+        oneLead: getComputedStyle(document.getElementById("story-btn")).backgroundColor !== getComputedStyle(document.getElementById("recommended-btn")).backgroundColor};
     });
     await page.screenshot({path: require("path").join(out, "menu.png")});
     await page.evaluate(() => { window.confirm = () => true; });
     await page.click("#story-btn");
     await page.waitForFunction(() => window.__state?.mode === "play").catch(() => {});
     const mode = await page.evaluate(() => window.__state?.difficulty);
-    return {pass: r.controls <= 9 && r.focused === "story-btn" && /^Story campaign/.test(r.first) && mode === "campaign",
-      notes: r.controls + " controls visible on the title screen, focus on: " + r.focused + ", start buttons: " + r.first + ", Story campaign starts: " + mode};
+    return {pass: r.controls <= 9 && r.focused === "story-btn" && /^Story campaign/.test(r.first) && r.oneLead && mode === "campaign",
+      notes: r.controls + " controls visible on the title screen, focus on: " + r.focused + ", start buttons: " + r.first + ", Survival steps back: " + r.oneLead + ", Story campaign starts: " + mode};
+  },
+  async "new-run-with-save"(page) { // with a saved game, New game works without browser confirm() (embedded pages refuse it)
+    await page.evaluate(helpers);
+    await page.click("#story-btn");
+    await page.waitForFunction(() => window.__state?.mode === "play");
+    await page.waitForFunction(() => /SAVED/.test(document.body.innerText)).catch(() => {});
+    await page.reload(); await page.waitForFunction(() => typeof Sim !== "undefined" && !document.getElementById("continue-btn").hidden);
+    await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...rest) => { window.__state = s; return tick(s, ...rest); }; window.__state = null;
+      window.confirm = () => false; });   // what an embedded page does
+    const seed = () => page.evaluate(() => window.__state?.seed ?? null);
+    await page.click("#new-run-btn");                        // with a save the choices open from Start a new run
+    await page.click("#recommended-btn"); await page.waitForTimeout(400);
+    const once = await page.evaluate(() => ({started: window.__state?.mode === "play", warn: document.getElementById("new-game-label").textContent}));
+    await page.click("#recommended-btn");
+    const twice = await page.waitForFunction(() => window.__state?.mode === "play", null, {timeout: 5000}).then(() => true, () => false);
+    return {pass: !once.started && /Tap again/.test(once.warn) && twice,
+      notes: "one tap started a game: " + once.started + " (" + once.warn + "), second tap started: " + twice};
   },
   async "menu-continue"(page) { // with a saved game: Continue is primary and the new-game buttons sit apart (game-ui-ux)
     await page.evaluate(helpers);
@@ -210,6 +382,8 @@ const scenarios = {
     await page.waitForFunction(() => /SAVED/.test(document.body.innerText)).catch(() => {});
     await page.reload(); await page.waitForFunction(() => typeof Sim !== "undefined" && !document.getElementById("continue-btn").hidden);
     await page.waitForTimeout(300);
+    const closed = await page.evaluate(() => ({newRun: document.getElementById("new-run-btn").checkVisibility(), story: document.getElementById("story-btn").checkVisibility(), focus: document.activeElement?.id}));
+    await page.click("#new-run-btn"); await page.waitForTimeout(200);
     const r = await page.evaluate(() => {
       const box = id => document.getElementById(id).getBoundingClientRect(), style = id => getComputedStyle(document.getElementById(id)).backgroundColor;
       const buttons = ["continue-btn", "story-btn", "recommended-btn"].map(box);
@@ -224,8 +398,8 @@ const scenarios = {
       return {gap: Math.round(b("story-btn").top - b("continue-btn").bottom), height: Math.round(b("story-btn").height), fits: b("recommended-btn").right <= innerWidth}; });
     await page.screenshot({path: require("path").join(out, "menu-continue-phone.png")});
     r.gaps.push(phone.gap); r.heights.push(phone.height); r.differ = r.differ && phone.fits;
-    return {pass: r.gaps.every(g => g >= 12) && r.heights.every(h => h >= 44) && r.focus === "continue-btn" && r.label && r.differ && r.folded,
-      notes: "gaps between buttons " + r.gaps.join("/") + " px, heights " + r.heights.join("/") + " px, focus: " + r.focus +
+    return {pass: closed.newRun && !closed.story && r.gaps.every(g => g >= 12) && r.heights.every(h => h >= 44) && closed.focus === "continue-btn" && r.focus === "story-btn" && r.label && r.differ && r.folded,
+      notes: "title shows Continue + Start a new run only: " + (closed.newRun && !closed.story) + ", gaps between buttons " + r.gaps.join("/") + " px, heights " + r.heights.join("/") + " px, focus: " + r.focus +
         ", 'Start a new game' label: " + r.label + ", Continue stands out: " + r.differ + ", options folded: " + r.folded};
   },
   async "cindergrotto-plate"(page) {
@@ -407,6 +581,49 @@ const scenarios = {
     await page.screenshot({path: path.join(out, "camp-tent.png")});
     return {pass: r.sewn && r.built && r.tent, notes: "sleeping bag sewn: " + r.sewn + ", camp tent built outdoors: " + r.built};
   },
+  async "pace-buttons"(page) { // PC: Sneak and Run are both buttons in the action row; Run toggles running with WASD
+    await startCampaign(page);
+    await page.evaluate(() => { pt.calm(); pt.s().world.enemies = []; });
+    const visible = await page.evaluate(() => ["sneak-btn", "run-btn"].every(id => { const b = document.getElementById(id); return b.offsetParent && !b.disabled; }));
+    await page.click("#run-btn");
+    await page.keyboard.down("d"); await page.waitForTimeout(500);
+    const running = await page.evaluate(() => pt.s().running);
+    await page.keyboard.up("d");
+    await page.click("#sneak-btn");
+    const sneak = await page.evaluate(() => pt.s().quiet && document.getElementById("run-btn").getAttribute("aria-pressed") === "false");
+    return {pass: visible && running && sneak, notes: "both buttons shown: " + visible + ", Run + D runs: " + running + ", Sneak turns Run off: " + sneak};
+  },
+  async "new-run-from-pause"(page) { // Pause > Start a new run saves the run and opens the title at "Start a new game"
+    await startCampaign(page);
+    await page.evaluate(() => document.querySelector("dialog[open]")?.close());
+    await page.click("#pause-btn"); await page.waitForTimeout(300);
+    const shown = Boolean(await page.$('[data-action="new-run"]'));
+    if (shown) { await page.click('[data-action="new-run"]'); await page.waitForTimeout(500); }
+    const r = await page.evaluate(() => ({menu: pt.s().mode === "menu", cont: !document.getElementById("continue-btn").hidden, focus: document.activeElement?.id}));
+    return {pass: shown && r.menu && r.cont && r.focus === "story-btn", notes: "button shown: " + shown + ", title: " + r.menu + ", Continue kept: " + r.cont + ", focus: " + r.focus};
+  },
+  async "watch-clock"(page) { // the HUD shows only the part of the day without a wristwatch, the exact time with one
+    await startCampaign(page);
+    const read = () => page.evaluate(() => ({timer: document.getElementById("timer").textContent, saved: document.getElementById("save-status").textContent}));
+    await page.evaluate(() => { const s = pt.s(); s.player.bag = s.player.bag.filter(i => i.id !== "watch"); s.minutes = Math.floor(s.minutes / 1440) * 1440 + 14 * 60; });
+    await page.waitForTimeout(400); const without = await read();
+    await page.evaluate(() => pt.s().player.bag.push({id: "watch", qty: 1})); await page.waitForTimeout(400); const withWatch = await read();
+    return {pass: without.timer === "Afternoon" && /^14:\d\d · \d+h to dark$/.test(withWatch.timer) && !/\d/.test(without.saved),
+      notes: "no watch: " + without.timer + ", watch: " + withWatch.timer + ", save label: " + without.saved};
+  },
+  async "live-sleep"(page) { // sleeping plays out on screen (time runs fast, survivor in bed) until a key wakes you
+    await startCampaign(page);
+    const t0 = await page.evaluate(() => { const s = pt.s(); pt.calm(); s.world.enemies = []; s.zoom = 2.5; s.player.fatigue = 85;
+      Object.assign(Data.sleepRisk, {open: 0, closed: 0});
+      const o = s.world.objects.find(o => o.action === "bed" && o.active && pt.beside(o)); if (!o) return null; s.sleepPending = true; return s.minutes; });
+    await page.waitForTimeout(1500);
+    const mid = await page.evaluate(() => { const s = pt.s(); return {asleep: Boolean(s.sleepRun) && s.player.sleeping, minutes: s.minutes}; });
+    await page.screenshot({path: path.join(out, "live-sleep.png")});
+    await page.keyboard.press("w"); await page.waitForTimeout(300);
+    const after = await page.evaluate(() => { const s = pt.s(); return {asleep: Boolean(s.sleepRun), text: s.notice?.text ?? ""}; });
+    return {pass: t0 !== null && mid.asleep && mid.minutes - t0 >= 90 && !after.asleep && /You get up/.test(after.text),
+      notes: "asleep after 1.5 s: " + mid.asleep + ", " + Math.round(mid.minutes - t0) + " game min passed; key woke: " + !after.asleep + " (" + after.text + ")"};
+  },
   async "rest-poses"(page) { // sitting, lying on a bed, head out of a sleeping bag: each must be drawn (Pixel Lab poses)
     await startCampaign(page);
     const shots = [];
@@ -449,6 +666,57 @@ const scenarios = {
     const newGame = await page.evaluate(() => !document.getElementById("story-btn").hidden);
     return {pass: /View summary/.test(label) && newGame, notes: "Continue label after death: " + label + ", new game button visible: " + newGame};
   },
+  async "share-run"(page) { // the death summary offers Share your run: a 1200×630 card with days, kills and cause
+    await startCampaign(page);
+    await page.evaluate(() => { const s = pt.s(); s.kills = 7; s.deathCause = "a walker's bite"; s.player.hp = 0; });
+    await page.waitForFunction(() => window.__state?.mode === "dead", null, {timeout: 5000}).catch(() => {});
+    for (let i = 0; i < 20 && !(await page.$('[data-action="share-run"]')); i++) {
+      const skip = await page.$('[data-action="afterlife-skip"]');
+      if (skip) await skip.click(); else await page.waitForTimeout(300);
+    }
+    const button = await page.$('[data-action="share-run"]');
+    if (!button) return {pass: false, notes: "No Share your run button on the death summary"};
+    await page.evaluate(() => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; }); // headless: take the download path
+    const [download] = await Promise.all([page.waitForEvent("download", {timeout: 5000}).catch(() => null), button.click()]);
+    if (!download) return {pass: false, notes: "Share your run gave no image"};
+    const file = path.join(out, "share-run.png"); await download.saveAs(file);
+    const png = fs.readFileSync(file), w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+    return {pass: w === 1200 && h === 630 && png.length > 20000, notes: "card " + w + "×" + h + ", " + Math.round(png.length / 1024) + " KB, " + download.suggestedFilename() + " (see share-run.png)"};
+  },
+  async "phone-inventory"(page) { // phone held sideways: the inventory shows items without scrolling, and the close X is whole
+    await startCampaign(page);
+    await page.setViewportSize({width: 844, height: 390}); await page.waitForTimeout(300);
+    await page.evaluate(() => document.getElementById("pack-btn").click()); await page.waitForTimeout(500);
+    const r = await page.evaluate(() => {
+      const row = document.querySelector("#nearby-items > *, #inventory-items > *"), b = document.getElementById("close-dialog").getBoundingClientRect();
+      const lower = document.elementFromPoint(b.x + b.width / 2, b.y + b.height * .75);
+      return {rowTop: row ? Math.round(row.getBoundingClientRect().top) : null, closeOnTop: Boolean(lower?.closest("#close-dialog"))};
+    });
+    await page.screenshot({path: path.join(out, "phone-inventory.png")});
+    await page.setViewportSize({width: 390, height: 844}); await page.waitForTimeout(300);   // and held upright
+    const weight = await page.evaluate(() => { const w = document.getElementById("bag-weight").getBoundingClientRect(), box = document.querySelector(".dialog-inner").getBoundingClientRect();
+      return Math.round(box.right - w.right); });
+    return {pass: r.rowTop !== null && r.rowTop < 390 - 40 && r.closeOnTop && weight >= 0,
+      notes: "first item row at " + r.rowTop + " px of 390, close button uncovered: " + r.closeOnTop + ", upright: weight " + (weight >= 0 ? "inside" : "cut by " + -weight + " px") + " (see phone-inventory.png)"};
+  },
+  async "survivor-journal"(page) { // a death leaves a journal; the next story run starts with half the skill XP, shown as Inherited
+    await startCampaign(page);
+    await page.evaluate(() => { const s = pt.s(); s.player.skills.combat = Data.skillXp(4); s.player.hp = 0; });
+    await page.waitForFunction(() => window.__state?.mode === "dead", null, {timeout: 5000}).catch(() => {});
+    for (let i = 0; i < 20 && !(await page.$(".journal-note")); i++) {
+      const skip = await page.$('[data-action="afterlife-skip"]');
+      if (skip) await skip.click(); else await page.waitForTimeout(300);
+    }
+    const note = await page.evaluate(() => document.querySelector(".journal-note")?.innerText ?? "");
+    await page.click('[data-action="new"]'); await page.waitForTimeout(400);
+    for (let i = 0; i < 3 && !(await page.evaluate(() => window.__state?.mode === "play" && window.__state.player.hp === 100)); i++) {
+      await page.click("#story-btn"); await page.waitForTimeout(400);
+    }
+    const r = await page.evaluate(() => { const s = pt.s(); return {combat: Sim.level(s, "combat"), inherited: s.player.inherited?.combat > 0,
+      msg: s.messages.find(m => /journal/.test(m.text))?.text ?? "", left: localStorage.getItem("clonez-journal")}; });
+    return {pass: Boolean(note) && r.combat >= 2 && r.inherited && /Combat Lv/.test(r.msg) && !r.left,
+      notes: "death note: " + Boolean(note) + ", new run combat Lv " + r.combat + ", inherited: " + r.inherited + ", message: " + r.msg.slice(0, 90) + ", journal used up: " + !r.left};
+  },
   async "window-climb"(page) { // QA: an open window offers Climb through
     await startCampaign(page);
     const id = await page.evaluate(() => { const s = pt.s(); pt.calm(); s.world.enemies = [];
@@ -479,7 +747,7 @@ const scenarios = {
     await page.evaluate(() => document.querySelector("dialog[open]")?.close());
     await page.waitForTimeout(900);
     const hud = await page.evaluate(() => document.getElementById("guide-hint").textContent);
-    return {pass: /Radio component/.test(table) && /Fuel/.test(table) && Boolean(pin) && /Radio: still need/.test(hud), notes: "rows: " + table.slice(0, 160) + " | HUD: " + hud.slice(0, 120)};
+    return {pass: /2 Radio components/.test(table) && /Fuel/.test(table) && Boolean(pin) && /Radio: still need/.test(hud), notes: "rows: " + table.slice(0, 160) + " | HUD: " + hud.slice(0, 120)};
   },
   async "xray-outline"(page) { // QA: a wall in front of the player does not hide them
     await startCampaign(page);
@@ -560,6 +828,23 @@ const scenarios = {
       await snap("chop-" + t, {x: 380, y: 230, width: 130, height: 130}); }
     await page.evaluate(() => { window.__freeze = 0; });
     return {pass: Boolean(sat) && Boolean(shroom) && chop === "axe", notes: "seated on " + sat + " from behind, mushroom patch, axe chop. Screenshots: " + shots.join(", ")};
+  },
+  async "review-clue"(page) { // a Logbook test offers Review clue: it opens the record that unlocked it, and Back keeps the progress
+    await startCampaign(page);
+    const id = await page.evaluate(() => { const s = pt.s(), o = s.world.objects.find(o => o.record === "tilltest");
+      if (!o) return null; s.ledger.found.receipt = s.minutes; pt.calm(); pt.beside(o); return o.id; });
+    if (!id) return {pass: false, notes: "No till terminal in this Cold Vale"};
+    await use(page, id);
+    const index = await page.evaluate(id => pt.index(pt.s().world.objects.find(o => o.id === id)), id);
+    await page.click('[data-action="ledgerplay-' + index + '-0"]');
+    await page.click('[data-action="ledgerclue-' + index + '-receipt"]');
+    const clue = await page.evaluate(() => pt.dialog());
+    await page.click('[data-action="ledgerback-' + index + '"]');
+    const back = await page.evaluate(() => pt.dialog());
+    for (const choice of [1, 2]) await page.click('[data-action="ledgerplay-' + index + '-' + choice + '"]');
+    const solved = await page.evaluate(() => Chronicle.has(pt.s().ledger, "tilltest"));
+    return {pass: /06:12/.test(clue) && /R7/.test(clue) && /1 \/ 3 inputs accepted/.test(back) && solved,
+      notes: "clue shows the till roll: " + /R7/.test(clue) + ", back keeps 1/3: " + /1 \/ 3/.test(back) + ", solved after: " + solved};
   },
   async "ironworks-terminal"(page) {
     await startCampaign(page);

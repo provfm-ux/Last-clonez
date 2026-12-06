@@ -48,7 +48,25 @@ const Sim = (() => {
     const skills = s.player.skills, before = level(s, skill);
     skills[skill] = (skills[skill] ?? 0) + amount;
     const after = level(s, skill);
-    if (after > before) notify(s, Data.skills[skill].name + " reached level " + after + ".");
+    if (after > before) { notify(s, Data.skills[skill].name + " reached level " + after + "."); hear(s,"uiLevelUp",s.player); }
+  }
+  // Survivor's journal: what a dead survivor learned, at half strength (the journal is made by game.js from journalOf).
+  // A new survivor keeps whichever is higher per skill, so dying again and again never stacks past the best run.
+  const journalShare = .5;
+  function journalOf(s) {
+    return Object.fromEntries(Object.keys(Data.skills).map(k => [k, Math.floor((s.player.skills[k] ?? 0) * journalShare)]).filter(([, xp]) => xp > 0));
+  }
+  function inheritSkills(s, journal) {
+    const p = s.player, gained = {};
+    for (const k of Object.keys(Data.skills)) {
+      const xp = Number(journal?.[k]);
+      if (!Number.isFinite(xp) || xp <= (p.skills[k] ?? 0)) continue;
+      gained[k] = Math.round(xp - (p.skills[k] ?? 0)); p.skills[k] = xp;
+    }
+    p.inherited = gained;
+    const raised = Object.keys(gained).filter(k => level(s, k) > 0);
+    if (raised.length) notify(s, "Your journal from the last survivor: " + raised.map(k => Data.skills[k].name + " Lv. " + level(s, k)).join(", ") + ".");
+    return Object.keys(gained).length;
   }
   const windupTime = .5, bruteWindup = .18;
   const legacyWoundParts = new Map([["Braço", "arm"], ["Perna", "leg"]]);
@@ -426,6 +444,9 @@ const Sim = (() => {
     s.dailyHistory = history.map(copy);
   }
 
+  let legacyFieldLayout = false;                 // set while rebuilding a region saved before field revision 4
+  const isLegacyField = (data, world) => (data.fieldRevision ?? 0) < FieldStories.revision && Array.isArray(data.objects) &&
+    data.objects.some(o => FieldStories.isFixture(o) && !world.objects.some(w => w.id === o.id && w.x === o.x && w.y === o.y));
   function create(seed, difficulty = "survival", role = "carer", generator = 2, options, region = Regions.home, profile) {
     const rules = Data.worldRules(difficulty, options);
     const world = World.build(seed, difficulty, generator, rules, region);
@@ -457,6 +478,8 @@ const Sim = (() => {
         const hall = world.buildings[0], inHall = {building:hall.id, zone:hall.id, active:true};
         world.objects.push({id:"cinema-statue",kind:"statue",name:"Golden idol",action:"cinema-statue",x:11.5,y:5.5,tint:.7,solid:false,...inHall},
           {id:"cinema-tap",kind:"beertap",name:"Members' beer tap",x:6.5,y:15.5,tint:.5,solid:true,...inHall},
+          // The toilets in the back corner, by the tap: always jammed. The trap's horde comes out of here, one by one.
+          {id:"cinema-wc",kind:"door",name:"Toilets",action:"door",x:5.5,y:14.5,open:false,locked:true,sealed:true,hp:90,boards:0,solid:false,...inHall},
           {id:"cinema-note",kind:"record",action:"cinema-note",name:"Members' social notice",x:7.5,y:14.5,tint:.54,read:false,solid:false,...inHall});
         // The raffle winner always walks the hall (its own random stream, so the rest of the cinema is unchanged).
         if (!world.enemies.some(z => z.id === "cinema-winner") && rules.count) {
@@ -468,7 +491,7 @@ const Sim = (() => {
       if (world.cinema === "trophy" || !rules.count && world.cinema === "winner") {
         world.objects.push({id:"cinema-trophy",kind:"crate",name:"Abandoned prize case",x:20.5,y:7.5,
           building:world.buildings[0].id,zone:world.buildings[0].id,tint:.65,active:true,solid:false,action:"loot",searched:false,
-          loot:[{id:"raffletrophy",qty:1,condition:100}]});
+          loot:rafflePrizes(seed)});
       }
     }
     Chronicle.place(world);
@@ -486,7 +509,8 @@ const Sim = (() => {
     }
     if (difficulty === "longhaul") stockLongHaul(world,seed);
     World.sync(world);
-    FieldStories.place(world);
+    FieldStories.place(world, legacyFieldLayout);
+    if (legacyFieldLayout) world.legacyField = true;
     stockStoneMaterials(world);
     stockPantry(world,rules);
     balanceExploration(world,difficulty);
@@ -600,7 +624,7 @@ const Sim = (() => {
   const firstNightEnd = 1440 + 390;
   const assist = (s, id) => s.difficultyOptions?.assists[id] === true;
   const pressure = s => Data.pressureLevels[s.difficultyOptions?.pressure] ?? 1;
-  const firstNight = s => s.guideStep !== undefined && !s.firstSleep && s.minutes < firstNightEnd;
+  const firstNight = s => (Boolean(s.opening) || s.guideStep !== undefined && !s.firstSleep) && s.minutes < firstNightEnd;
   const regionalDamage = (s, region) => s.difficultyOptions && Object.hasOwn(Expedition.districts, region) ? 1.15 : 1;
   const infectedDamage = (s, region = s.world.region) => s.rules.damage / 100 * pressure(s) * regionalDamage(s, region) *
     (s.difficultyOptions && firstNight(s) && region === Regions.home ? .6 : 1);
@@ -648,7 +672,9 @@ const Sim = (() => {
 
   function createRecommended(seed, track = false, skipTime = null, settings = {}) {
     const s = createControl("survival", "carer", "shelter", undefined, {seed});
-    s.guideStep = 0;
+    s.guideStep = 0;                              // still tracks the first day (first-night softening), never shown
+    s.assist = "off";                             // Survival: no tutorial, hints, objective or mission marker
+    s.messages = s.messages.filter(m => !/^The shelter crate holds|^A wooden bat lies nearby/.test(m.text));
     s.difficultyOptions = difficultyOptions(s, {windup:true, grabs:true, bleed:true, reminder:true, stamina:true, ...settings});
     s.waypoint = "";
     if (track) {
@@ -700,6 +726,7 @@ const Sim = (() => {
   function campaignTarget(s, goal) {
     if (!goal || s.hideNavigation) return null;
     const find = id => s.world.objects.find(o => o.id === id) ?? null, region = s.world.region;
+    if (goal.id === "coldvale.houses") return region === Regions.home ? pageLead(s) : find("exit-" + Regions.home);
     if (goal.id === "cinema.statue") {
       if (region !== "cinema") return region === Regions.home ? find("exit-cinema") : find("exit-" + Regions.home);
       const idol = find("cinema-statue");
@@ -773,8 +800,136 @@ const Sim = (() => {
   }
 
   // The campaign tip: always one concrete next step for the current objective, so the player never feels lost. Pure text from state.
+  // Story opening: see Data.opening. Started by the main-menu Story campaign for a first-time player; null when off or done.
+  function startOpening(s) {
+    if (!isCampaign(s) || s.world.region !== Regions.home || !s.world.base) return false;
+    s.opening = {step:armed(s) ? 2 : s.player.bag.some(i => i.id === "bat") ? 1 : 0};
+    if (s.opening.step === 2) openingWalker(s);
+    return true;
+  }
+
+  const armed = s => Boolean(Data.items[s.player.weapon]?.damage);
+
+  function openingHint(s) {
+    return s.opening && s.mode === "play" ? Data.opening.hints[s.opening.step] : "";
+  }
+
+  function baseDoor(s) {
+    return s.world.base && s.world.objects.find(o => o.action === "door" && o.kind === "door" && o.building === s.world.base.id);
+  }
+
+  function openingWalker(s) {
+    const door = baseDoor(s) ?? s.world.base.door, base = s.world.base.id;
+    const spot = freeSpot(s, door.x, door.y, 5, .18, t => t && t.building !== base, 1.5);
+    if (!spot) { s.opening.step = 3; return; }
+    const z = World.infected(s.world, "opening-walker", spot.x, spot.y, "walkers", Level.seeded(11));
+    Object.assign(z, {kind:"walker", stats:Data.infected.walker, hp:Data.opening.walkerHp, dormant:false, tutorial:true,
+      alert:12, chaseX:s.player.x, chaseY:s.player.y, replan:0, cooldown:1});
+    delete z.origin;
+    s.world.enemies.push(z);
+    notify(s, Data.opening.spawnNote, true);
+  }
+
+  function advanceOpening(s) {
+    const o = s.opening;
+    if (!o) return;
+    if (o.step === 0 && s.player.bag.some(i => i.id === "bat")) o.step = 1;
+    if (o.step === 1 && armed(s)) { o.step = 2; openingWalker(s); }
+    if (o.step === 2 && !s.world.enemies.some(z => z.tutorial && z.hp > 0)) o.step = 3;
+    if (o.step === 3 && !baseDoor(s)?.open) {
+      s.opening = null; s.flags.openingDone = true;
+      notify(s, Data.opening.done);
+      giveFirstLead(s);
+    }
+  }
+
+  // Skip (or Continue) leaves the opening once: the tutorial walker goes, nothing is added, and Eva gives the same lead.
+  function skipOpening(s) {
+    if (!s.opening) return false;
+    s.world.enemies = s.world.enemies.filter(z => !z.tutorial);
+    s.opening = null; s.flags.openingDone = true;
+    recordPlaytest(s, "tutorialSkip");
+    giveFirstLead(s);
+    return true;
+  }
+
+  // Objective help for this run. Saves without `assist` keep what they had: Easy guided, Story standard, the
+  // Survival quick start (guideStep without campaign) off, other presets standard when they pinned the story.
+  function assistLevel(s) {
+    if (Data.assist.levels.includes(s.assist)) return s.assist;
+    if (s.longHaul) return "guided";
+    if (isCampaign(s)) return "standard";
+    return s.guideStep === undefined && s.pinStory ? "standard" : "off";
+  }
+
+  // The torn page to point at: unread, in this seed's world, never a fixed spot. First lead: the nearest house whose door
+  // is not locked, away from the shelter, nearest the shelter door; the same rule picks the next one after each read.
+  function pageLead(s) {
+    if (s.world.region !== Regions.home) return null;
+    const pages = s.world.objects.filter(o => o.action === "campaign-page" && o.active !== false);
+    const unread = pages.filter(o => !o.read);
+    if (!unread.length) return null;
+    const from = s.world.base?.door ?? s.world.start;
+    const building = o => s.world.buildings.find(b => b.id === o.building);
+    const locked = o => s.world.objects.some(d => d.action === "door" && d.building === o.building && d.locked);
+    const rank = o => (building(o)?.base ? 2 : 0) + (locked(o) ? 1 : 0);
+    return unread.sort((a, b) => rank(a) - rank(b) || distance(a, from) - distance(b, from) || a.page - b.page)[0];
+  }
+
+  // Where a place is, in words: the name the location bar shows inside it, and the nearest named building.
+  const compass = (from, to) => ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][
+    Math.round(((Math.atan2(to.x - from.x, -(to.y - from.y)) * 180 / Math.PI + 360) % 360) / 45) % 8];
+  function placeWords(s, o) {
+    const A = Data.assist, b = s.world.buildings.find(x => x.id === o.building), base = s.world.base;
+    const house = World.zoneAt(s.world, o.x, o.y).name ?? b?.name ?? o.name;
+    if (b?.base) return {house:"your shelter", where:A.inShelter};
+    const door = b?.door ?? o;
+    const marks = s.world.buildings.filter(x => x.type !== "home" && !x.base && x.door).sort((x, y) => distance(x.door, door) - distance(y.door, door));
+    if (base && distance(base.door, door) < 9) return {house, where:A.whereShelter};
+    const landmark = marks[0]?.name ?? "road";
+    return {house, where:A.where.replace("{dir}", base ? compass(base.door, door) : "north").replace("{landmark}", landmark)};
+  }
+
+  // Eva's 87.6 call after the opening (or its Skip, or a Story start without it): one real place, given once.
+  function giveFirstLead(s) {
+    if (!isCampaign(s) || s.flags.firstLead || s.campaign.completed.includes("coldvale.houses") || s.world.region !== Regions.home) return false;
+    const page = pageLead(s);
+    if (!page) return false;
+    s.flags.firstLead = true;
+    const {house, where} = placeWords(s, page);
+    notify(s, Data.assist.firstLead.replace("{house}", house).replace("{where}", where));
+    return true;
+  }
+
+  // Show hint (Story): first the action, then the location, then a marker for a minute. One step per press; a new
+  // objective starts again from the action. Nothing here touches difficulty, loot or the infected.
+  function askHint(s) {
+    if (s.mode !== "play" || assistLevel(s) !== "standard") return "";
+    const A = Data.assist, goal = isCampaign(s) ? campaignGoal(s) : null;
+    const target = goal ? campaignTarget(s, goal) : destinationFor(s, true);
+    const key = (goal?.id ?? pinnedGoal(s) ?? "") + ":" + (target?.id ?? "");
+    if (s.hint?.key !== key) s.hint = {key, level:0, until:0};
+    const level = Math.min(2, s.hint.level++);
+    const first = goal?.id === "coldvale.houses";
+    if (level === 0) {
+      if (first && target?.action === "campaign-page") return A.readAction;
+      const list = goal && CampaignHints.hints[goal.id];
+      return list?.at(-1) ?? (goal ? campaignTip(s) : pinnedGoal(s) ?? "");
+    }
+    if (!target) return A.noPlace + " " + (goal ? campaignTip(s) : "");
+    if (level === 1) {
+      const words = target.action === "campaign-page" ? placeWords(s, target) : null;
+      const place = words ? words.house.replace(/^./, c => c.toUpperCase()) : target.name ?? "The place";
+      return A.location.replace("{place}", place).replace("{m}", Math.max(1, Math.round(distance(s.player, target))))
+        .replace("{dir}", compass(s.player, target)) + (words && words.where !== A.inShelter ? " It's " + words.where + "." : "");
+    }
+    s.hint.until = s.elapsed + A.markerSeconds;
+    return A.marked.replace("{s}", A.markerSeconds);
+  }
+  const hintMarked = s => Boolean(s.hint && s.hint.until > s.elapsed);
+
   function campaignTip(s) {
-    if (!isCampaign(s) || s.mode === "dead") return "";
+    if (!isCampaign(s) || s.mode === "dead" || assistLevel(s) === "off") return "";
     const T = Data.campaignTips, c = s.campaign, region = s.world.region, day = runDay(s.minutes), hour = Math.floor(s.minutes % 1440 / 60);
     const goal = campaignGoal(s);
     const extra = (() => { const id = optionalToday(s); return id ? T.optional.replace("{place}", Data.optionalAreas[id].place) : ""; })();
@@ -785,7 +940,13 @@ const Sim = (() => {
     const at = {coldvale:Regions.home, cinema:"cinema", pineridge:"ridge", ironworks:"ironworks", fathill:"coast", westfields:"fields", cindergrotto:Regions.cavern, viragem:"reservoir", amigo1:"reservoir", fortress:"fortress"}[area];
     const text = T.goals[goal.id], f = c.fathill, pages = s.world.objects.filter(o => o.action === "campaign-page" && o.read).length;
     switch (goal.id) {
-      case "coldvale.houses": return region !== Regions.home ? T.back : text.replace("{n}", pages);
+      case "coldvale.houses": {
+        if (region !== Regions.home) return T.back;
+        const lead = pageLead(s);
+        if (!lead) return text.replace("{n}", pages);
+        const {house, where} = placeWords(s, lead);
+        return Data.assist.leadTip.replace("{house}", house).replace("{where}", where).replace("{n}", pages);
+      }
       case "cinema.statue": {
         if (region !== "cinema") return (closed ? closed + " " + idleIdea(s, day) : text.go);
         return s.world.objects.find(o => o.id === "cinema-statue")?.active ? text.take : text.escape;
@@ -819,8 +980,12 @@ const Sim = (() => {
   }
 
   function pinnedGoal(s) {
+    if (s.opening) return Data.opening.goal;
+    if (assistLevel(s) === "off") return null;
     if (isCampaign(s)) {
       const goal = campaignGoal(s);
+      if (goal?.id === "coldvale.houses" && !goal.opens && !s.world.objects.some(o => o.action === "campaign-page" && o.read) &&
+          s.flags.firstLead) return Data.assist.firstGoal;
       return goal ? goal.text + (goal.opens ? " · opens on day " + goal.opens : "") : "More of the campaign is on its way.";
     }
     if ((!s.pinStory && s.guideStep === undefined) || s.flags.radio) return null;
@@ -843,7 +1008,10 @@ const Sim = (() => {
     return nearby(s).filter(o => o.action === "loot").sort((a, b) => distance(s.player, a) - distance(s.player, b));
   }
 
-  const canStore = o => o.storage || o.kind === "car" || o.kind === "fridge";
+  // Dedicated storage (your crates, fridges, car boots) and any searched cupboard-like container you can put things back into.
+  const isStash = o => Boolean(o?.storage || o?.kind === "car" || o?.kind === "fridge");
+  const storeKinds = new Set(["crate", "shelf", "locker", "sideboard", "cupboard", "wardrobe", "drum", "cart", "bookcase"]);
+  const canStore = o => isStash(o) || Boolean(o?.action === "loot" && storeKinds.has(o.kind) && Array.isArray(o.loot));
   const isEquipped = (s, item) => weapon(s) === item || wornItem(s,Data.items[item.id].slot) === item ||
     item.id === "flashlight" && item.uid && item.uid === s.player.lightUid;
   const isBarrier = o => o?.kind === "fence" || o?.kind === "gate";
@@ -986,7 +1154,7 @@ const Sim = (() => {
     const qty = all ? item.qty : 1;
     if (store) {
       const target = containers(s).find(o => canStore(o) && (store === true || store === o));
-      if (!target) { notify(s, "Move closer to a crate, fridge or car boot.", true); return 0; }
+      if (!target) { notify(s, "Move closer to a crate, cupboard, locker, fridge or car boot.", true); return 0; }
       add(target.loot, item.id, qty, itemState(item));
       target.searched = true;
     } else {
@@ -1098,6 +1266,16 @@ const Sim = (() => {
       if (p.splinted) { notify(s, "Your leg is already splinted."); return false; }
       p.splinted = true;
       addXp(s, "medical", 6);
+    } else if (data.use === "serum") {
+      if (!(p.exposure > 0)) { notify(s, "You are not infected. Keep the serum for a bite."); return false; }
+      const early = p.exposure < Data.cure.clears;
+      p.exposure = early ? 0 : Math.max(1, p.exposure - Data.cure.late);
+      p.wounds.forEach(w => { if (w.type === "bite") w.infection = 0; });
+      addXp(s, "medical", 4);
+      item.qty--; if (!item.qty) p.bag.splice(index, 1);
+      notify(s, early ? "The serum burns going in. By evening the fever breaks: the virus is gone." :
+        "Too late to clear it, but the fever eases. The virus is held back for now: find or brew another dose.", true);
+      return true;
     } else if (data.use === "painkiller") {
       if (p.pain < 1) return false;
       p.medicine = 150;
@@ -1108,6 +1286,8 @@ const Sim = (() => {
     const name = itemName(s, item.id);
     item.qty--;
     if (!item.qty) p.bag.splice(index, 1);
+    const used = data.use === "food" ? data.nutrition ? "eat" : "drink" : data.use === "water" ? "drink" : data.use === "bandage" ? "bandage" : null;
+    if (used) hear(s, used, p);
     notify(s, name + " used.");
     return true;
   }
@@ -1156,12 +1336,14 @@ const Sim = (() => {
     if (p.lightUid === item.uid) {
       p.lightUid = null;
       notify(s, "Flashlight off.");
+      hear(s,"flashlight",p);
       return true;
     }
     if (!(item.charge > 0) && !replaceBattery(s, item)) return false;
     p.lightUid = item.uid;
     s.exploredAt = 0;
     notify(s, "Flashlight on.");
+    hear(s,"flashlight",p);
     return true;
   }
 
@@ -1215,6 +1397,7 @@ const Sim = (() => {
     addXp(s, "crafting", 4);
     recordDaily(s,"crafted");
     notify(s, recipe.repair || recipe.mend ? Data.items[repairItem.id].name + " repaired." : recipe.name + " completed.");
+    hear(s,"craft",s.player);
     return true;
   }
 
@@ -1283,6 +1466,7 @@ const Sim = (() => {
     }
     World.sync(s.world);
     notify(s, "Steer with the stick or tap an outdoor destination. Use Brake to stop.");
+    hear(s,"carStart",car);
     return true;
   }
 
@@ -1350,22 +1534,33 @@ const Sim = (() => {
 
   function brake(s) {
     if (!s.player.vehicle) return false;
+    if (s.player.driveSpeed > 3) hear(s,"carSkid",s.player);
     s.player.path = []; s.player.driveSpeed = 0; s.dash = false;
     s.player.velocityX = 0; s.player.velocityY = 0;
     return true;
   }
 
+  // Touch driving uses pedals: the stick only steers, Gas accelerates, Brake slows down and, held at a standstill,
+  // reverses. Keyboard and tap-to-drive keep the old controls (input.pedals is unset). Not saved: brake hold time.
+  const brakeHeld = new WeakMap(), skidding = new WeakSet();
   function updateVehicle(s, dt, input) {
     const p = s.player, car = vehicle(s);
     if (!car || car.hp <= 0) { exitVehicle(s, true); return; }
-    const manual = Boolean(input.x || input.y);
+    const pedals = Boolean(input.pedals), steer = Boolean(input.x || input.y);
+    const before = brakeHeld.get(s) ?? 0;   // keeps counting once reversing, so the car does not stop again at speed
+    const held = pedals && input.brake && (p.driveSpeed < .3 || before > .6) ? before + dt : 0;
+    if (pedals && input.brake && p.driveSpeed > 3 && !skidding.has(s)) { skidding.add(s); hear(s,"carSkid",p); }
+    if (p.driveSpeed < 1) skidding.delete(s);
+    brakeHeld.set(s, held);
+    const reverse = held > .6;
+    const manual = steer || pedals && (input.throttle || reverse);
     const moving = manual || p.path.length > 0;
     const surface = World.tileAt(s.world, p.x, p.y)?.surface;
     const footing = surface === "sand" ? .64 : surface === "field" ? .78 : 1;
-    const strength = manual ? Math.min(1, Math.hypot(input.x, input.y)) : 1;
+    const strength = pedals ? (input.throttle && !input.brake ? 1 : reverse ? .45 : 0) : manual ? Math.min(1, Math.hypot(input.x, input.y)) : 1;
     const desired = moving && car.fuel > 0 ? (input.run || s.dash ? 6.2 : 4.6) * footing * strength * (car.hp < 45 ? .7 : 1) : 0;
     const crashSpeed = p.driveSpeed;
-    p.driveSpeed += clamp(desired - p.driveSpeed, -8 * dt, 4.5 * dt);
+    p.driveSpeed += clamp(desired - p.driveSpeed, (pedals && input.brake && !reverse ? -16 : -8) * dt, 4.5 * dt);
     const beforeX = p.x, beforeY = p.y;
     let wantsToMove = car.fuel > 0 && moving;
     if (car.fuel <= 0) {
@@ -1374,10 +1569,11 @@ const Sim = (() => {
       p.moving = false;
     } else if (manual) {
       p.path = [];
-      const target = Math.atan2(input.y - input.x * .5, input.x * .5 + input.y);
       const heading = car.heading ?? (car.axis === "x" ? Math.PI : -Math.PI / 2);
+      // Pedals without the stick keep the current heading (forward on Gas, straight back on a held Brake).
+      const target = steer ? Math.atan2(input.y - input.x * .5, input.x * .5 + input.y) : heading + (reverse ? Math.PI : 0);
       const delta = Math.atan2(Math.sin(target - heading), Math.cos(target - heading));
-      const backing = Math.abs(delta) > Math.PI * .55;
+      const backing = reverse || Math.abs(delta) > Math.PI * .55;
       const turn = backing ? delta - Math.sign(delta) * Math.PI : delta;
       // Turn radius is tied to wheel travel, including while reversing.
       const traction = Math.max(.4, Math.cos(turn));
@@ -1398,7 +1594,7 @@ const Sim = (() => {
         const damage = Math.round(crashSpeed * 5);
         car.hp = Math.max(0, car.hp - damage); p.driveSpeed = 0;
         noise(s, p.x, p.y, 14);
-        hear(s,"crash",p);
+        hear(s,"crash",p,1,0,"metal");
         if (damage >= 25 && !(p.fracture > 0) && s.world.rng() < .25) breakLeg(s, "The crash broke your leg.");
         s.effects.push({x: p.x, y: p.y, text: "CRASH −" + damage, color: "#e3a289", life: 1});
         if (car.hp > 0 && car.hp < 45 && !car.warnedSmoke) { car.warnedSmoke = true; notify(s, "The engine is smoking. Repair the vehicle soon.", true); }
@@ -1499,8 +1695,14 @@ const Sim = (() => {
   }
 
   function destination(s) {
+    return destinationFor(s, false);
+  }
+  // The arrow: the player's own mark first; then, by objective help, the goal's place (Easy always, Story only after
+  // Show hint asks for the marker, Survival never). `peek` returns the goal's place whatever the level (Show hint).
+  function destinationFor(s, peek) {
     if (s.hideNavigation) return null;
-    const goal = s.world.region === Regions.home && pinnedGoal(s);
+    const level = assistLevel(s), auto = peek || level === "guided" || level === "standard" && hintMarked(s);
+    const goal = auto && s.world.region === Regions.home && pinnedGoal(s);
     const run = s.longHaul;
     if (run && !s.waypoint && !run.complete) {
       if (s.world.region === Regions.home && !run.cleared) return shelterRoad;
@@ -1509,10 +1711,11 @@ const Sim = (() => {
       if (s.world.region === Regions.home) return {...s.world.start,name:"Shelter"};
     }
     if (isCampaign(s) && !s.waypoint) {
+      if (!auto) return null;
       const target = campaignTarget(s, campaignGoal(s));
       return target ? {...target, name:target.name} : null;
     }
-    const id = s.waypoint || (goal ? (s.flags.rescued || s.world.npc.mode === "dead" ? "base" : "clinic") : "");
+    const id = (peek ? "" : s.waypoint) || (goal ? (s.flags.rescued || s.world.npc.mode === "dead" ? "base" : "clinic") : "");
     if (!id) return null;
     if (id.startsWith("pin")) return s.mapPins.find(pin => pin.id === id) || null;
     if (id.startsWith("built") || utilityIds.has(id)) return s.world.objects.find(o => o.id === id && isStation(o)) || null;
@@ -1621,17 +1824,20 @@ const Sim = (() => {
       if (World.tileAt(s.world,x,y)?.building === hall.id && World.clear(s.world,point.x,point.y,.18) && distance(point,s.player) > 3.5) spots.push(point);
     }
     // The members' social was by the beer tap: the horde comes out of that corner.
-    const tap = s.world.objects.find(o => o.id === "cinema-tap") ?? statue;
-    spots.sort((a,b) => distance(a,tap) - distance(b,tap) || a.y - b.y || a.x - b.x);
-    for (let i = 0; i < Data.cinemaTrap.horde; i++) {
-      const z = newInfected(s, spots[i % spots.length], "cinema-horde", rng);
-      Object.assign(z,{alert:1, chaseX:s.player.x, chaseY:s.player.y, replan:i * .03}); // first routes spread over 1.5 s
+    const tap = s.world.objects.find(o => o.id === "cinema-tap") ?? statue, toilets = s.world.objects.find(o => o.id === "cinema-wc");
+    if (toilets) { toilets.released = 0; releaseFromToilets(s, toilets); }
+    else { // visits saved before the toilets existed: the whole horde stands up in the tap corner at once
+      spots.sort((a,b) => distance(a,tap) - distance(b,tap) || a.y - b.y || a.x - b.x);
+      for (let i = 0; i < Data.cinemaTrap.horde; i++) {
+        const z = newInfected(s, spots[i % spots.length], "cinema-horde", rng);
+        Object.assign(z,{alert:1, chaseX:s.player.x, chaseY:s.player.y, replan:i * .03}); // first routes spread over 1.5 s
+      }
     }
     s.atmosphere.awake = true;
     s.effects.push({x: statue.x, y: statue.y, text: "CLICK", color: "#e8c25e", life: 1.2, impact: .8});
     // Sound sequence (docs/audio/cinema-trap.md): click, both doors slam, the social stirs by the tap, tension under it all.
     hear(s, "idolClick", statue);
-    for (const [i, door] of s.world.objects.filter(o => o.sealed).entries()) {
+    for (const [i, door] of s.world.objects.filter(o => o.sealed && o.id !== "cinema-wc").entries()) {
       hear(s, "doorSlam", door, 1, .35 + i * .25);
       s.effects.push({x: door.x, y: door.y, text: "SLAM", color: "#e3a289", life: 1});
     }
@@ -1643,15 +1849,42 @@ const Sim = (() => {
     return true;
   }
 
+  // The El Gordo raffle prize bag: always a ticket stub, then two or three random horror sweets and souvenirs.
+  // Its own random stream from the seed, so world generation and the shared rng are untouched.
+  function rafflePrizes(seed) {
+    const rng = Level.seeded((seed ^ 0x6a77e) >>> 0), pool = ["slashedtee", "eyeballchocs", "gummyfingers", "brainjelly", "cinematicket"];
+    const loot = [{id: "cinematicket", qty: 1, condition: 100}];
+    for (let i = 0, n = 2 + Math.floor(rng() * 2); i < n; i++) {
+      const id = pool[Math.floor(rng() * pool.length)], held = loot.find(entry => entry.id === id);
+      if (held) held.qty++; else loot.push({id, qty: 1, condition: 100});
+    }
+    return loot;
+  }
+
+  // The trap's horde leaves the toilets one at a time: the next one steps out once the doorway is clear.
+  // toilets.released counts them (saved with the door), so removing infected never brings more.
+  function releaseFromToilets(s, toilets) {
+    if (!Number.isInteger(toilets.released) || toilets.released >= Data.cinemaTrap.horde) return;
+    // The doorway first, then the spots just past it as the queue spills into the corner.
+    const out = [[1,0],[1,-.6],[1.7,-.3],[1.6,.4],[2.3,-.8],[2.4,0]].map(([dx,dy]) => ({x: toilets.x + dx, y: toilets.y + dy}))
+      .find(p => World.clear(s.world, p.x, p.y, .18) && !s.world.enemies.some(z => z.hp > 0 && distance(z, p) < .55));
+    if (!out) return;
+    const z = newInfected(s, out, "cinema-horde", Level.seeded((s.seed ^ 0x51a7e ^ (toilets.released + 1) * 7919) >>> 0));
+    Object.assign(z, {alert:1, chaseX:s.player.x, chaseY:s.player.y, replan:0});
+    toilets.released++;
+  }
+
   function updateCinemaTrap(s) {
     if (s.world.region !== "cinema" || s.campaign.completed.includes("cinema.statue")) return;
     const statue = s.world.objects.find(o => o.id === "cinema-statue"), hall = s.world.buildings.find(b => b.type === "cinema");
     if (!statue || statue.active) return;
     if (World.tileAt(s.world,s.player.x,s.player.y)?.building === hall.id) {
+      const toilets = s.world.objects.find(o => o.id === "cinema-wc");
+      if (toilets) releaseFromToilets(s, toilets);
       if (s.elapsed >= (s.nextTension ?? 0)) { hear(s, "tension", s.player); s.nextTension = s.elapsed + Data.cinemaTrap.tensionEvery; }
       return;
     }
-    for (const o of s.world.objects) if (o.sealed) o.sealed = false;
+    for (const o of s.world.objects) if (o.sealed && o.id !== "cinema-wc") o.sealed = false;
     s.campaign.completed.push("cinema.statue");
     CampaignHints.track(s.campaign.hints, "pineridge.two-nights", s.minutes);
     s.campaign.buffUntil = (runDay(s.minutes) + Data.cinemaTrap.buffNights - 1) * 1440 + 390;
@@ -1699,7 +1932,7 @@ const Sim = (() => {
   }
 
   // Campaign objects added after campaign saves already existed: older saves get them back on load.
-  const campaignFixtures = new Set(["cinema-statue", "campaign-page-0", "campaign-page-1", "campaign-page-2", "cinema-tap", "cinema-note", "eva-diary", "iron-cage", "iron-toolboard", "iron-terminal-0", "iron-terminal-1", "iron-terminal-2", "grotto-plate", "westfields-ledger", "fathill-case", "ai-terminal", "vic-diary", ...Object.keys(Data.optionalAreas).map(id => id.replace("opt.", "opt-")),
+  const campaignFixtures = new Set(["cinema-statue", "campaign-page-0", "campaign-page-1", "campaign-page-2", "cinema-tap", "cinema-note", "cinema-wc", "eva-diary", "iron-cage", "iron-toolboard", "iron-terminal-0", "iron-terminal-1", "iron-terminal-2", "grotto-plate", "westfields-ledger", "fathill-case", "ai-terminal", "vic-diary", ...Object.keys(Data.optionalAreas).map(id => id.replace("opt.", "opt-")),
     ...["w", "e"].flatMap(side => [0, 1, 2, 3, 4].map(i => "fortress-gate-" + side + "-" + i))]);
 
   // ironworks.barricade: a barricaded weapon cage and a toolboard in the machine shop, and three line-computer terminals.
@@ -1742,7 +1975,7 @@ const Sim = (() => {
     tool.condition = (tool.condition ?? 100) - rule.wear;
     cage.stage++;
     noise(s, cage.x, cage.y, 9);
-    hear(s, "hammer", cage);
+    hear(s, "hammer", cage, 1, 0, "metal");
     s.effects.push({x:cage.x, y:cage.y, text:cage.stage < rule.stages.length ? "CLANG" : "OPEN", color:"#c9d6ae", life:.8, impact:.3});
     notify(s, stage.done);
     if (cage.stage < rule.stages.length) return true;
@@ -1890,6 +2123,7 @@ const Sim = (() => {
     }
     if (david.guard) { notify(s, Data.campaignText.violinGuarded, true); return true; }
     david.lured = Data.fatHill.lureSeconds; david.docile = false;
+    hear(s, "violin", s.player);
     hear(s, "near", david);
     notify(s, Data.campaignText.violinPlayed, true);
     return true;
@@ -2097,6 +2331,7 @@ const Sim = (() => {
     remove(p.bag, "molotov", 1);
     (s.fires ??= []).push({x, y, until: s.elapsed + R.seconds});
     s.effects.push({x, y, text:"FIRE", color:"#ef9a3a", life:1.2, impact:.3});
+    hear(s, "molotov", {x, y});
     noise(s, x, y, R.noise);
     notify(s, "The bottle bursts into flames.", true);
     return true;
@@ -2299,13 +2534,10 @@ const Sim = (() => {
     if (read < Data.campaignText.pages.length) {
       notify(s, "Torn pages found: " + read + " of " + Data.campaignText.pages.length + ".");
       // A geographic lead to the nearest unread page (the map points north, -y): which house, and roughly where.
-      const next = s.world.objects.filter(o => o.action === "campaign-page" && !o.read).sort((a,b) => distance(a, s.player) - distance(b, s.player))[0];
-      const house = next && s.world.buildings.find(b => b.id === next.building);
-      if (house) {
-        const dx = next.x - s.player.x, dy = next.y - s.player.y, a = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
-        const dir = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][Math.round(a / 45) % 8];
-        notify(s, "The page mentions another house: " + house.name + ", to the " + dir + ".");
-      }
+      const next = pageLead(s);
+      const house = next && placeWords(s, next).house, dir = next && compass(s.player, next);
+      if (next && assistLevel(s) !== "off") notify(s, house === "your shelter" ? "The page points back to your own shelter, to the " + dir + "." :
+        "The page mentions another house: " + house + ", to the " + dir + ".");
       return true;
     }
     if (!s.campaign.completed.includes("coldvale.houses")) {
@@ -2414,6 +2646,9 @@ const Sim = (() => {
     s.world.explored[cell] = 1;
     const pin = {id:"pin" + s.serial++, x:tile.x + .5, y:tile.y + .5, name:label, kind};
     s.mapPins.push(pin);
+    // A new pin is where the player means to go, so it gets the arrow at once (Survival has no other arrow). Easy keeps
+    // its goal arrow when one is showing; Mark on the pin switches to it there.
+    if (assistLevel(s) !== "guided" || !destination(s)) s.waypoint = pin.id;
     return pin;
   }
 
@@ -2452,11 +2687,25 @@ const Sim = (() => {
     }
   }
 
-  function hear(s, kind, point, intensity = 1, delay = 0) {
+  function hear(s, kind, point, intensity = 1, delay = 0, material = "") {
     const zombieVoice = kind === "near" || kind === "distant" || kind === "horde";
-    s.sounds.push({kind,x:point.x,y:point.y,muffled:!lineOfSight(s,s.player,point),zombieVoice,intensity,...(delay ? {delay} : {})});
+    s.sounds.push({kind,x:point.x,y:point.y,muffled:!lineOfSight(s,s.player,point),zombieVoice,intensity,
+      ...(delay ? {delay} : {}),...(material ? {material} : {})});
     if (s.sounds.length > 5) s.sounds.shift();
   }
+
+  // What a struck object is made of, for the sound only (never saved).
+  const surfaceOf = o => o.material === "stone" ? "stone" : o.kind === "gate" ? "metal" : "wood";
+  // Edged weapons cut (a wet chop); everything else lands as a meaty thud.
+  const cutting = new Set(["axe","hatchet","machete","knife","flintknife","spear","carvedspear","harpoon"]);
+
+  // Which footstep texture a ground surface plays (sound only, never saved). Hard ground holds puddles in the rain.
+  const stepSurfaces = {grass:"grass",field:"grass",sand:"sand",path:"gravel",rock:"gravel",cave:"gravel",
+    asphalt:"concrete",concrete:"concrete",rail:"concrete",tile:"floor",bridge:"wood",water:"water"};
+  const stepSurface = (s, surface) => {
+    const step = stepSurfaces[surface] ?? "concrete";
+    return step === "concrete" && s.weather === "Rain" ? "puddle" : step;
+  };
 
   const zombieVoices = new WeakMap();
 
@@ -2536,6 +2785,7 @@ const Sim = (() => {
     const pending = s.atmosphere.pending;
     const route = Atmosphere.arrivals[s.world.region][pending.route];
     hear(s,"horde",Atmosphere.marker(...route.entry));
+    hear(s,"danger",s.player);
     notify(s,"Shuffling steps from " + route.name + ". A horde is approaching.",true);
   }
 
@@ -2656,7 +2906,7 @@ const Sim = (() => {
       } else if (s.world.cinema === "guest" && p.x >= 17.5 && p.y >= 17.5) {
         a.awake = true;
         s.cinemaGuestUntil = s.elapsed + 7;
-        notify(s,"A figure ducks behind the concessions counter. ‘Keep the trophy,’ they whisper.");
+        notify(s,"A figure ducks behind the concessions counter. ‘Keep the sweets,’ they whisper.");
       }
     }
     if (!a.awake && World.tileAt(s.world,p.x,p.y)?.tendril) wakeNest(s);
@@ -2926,7 +3176,7 @@ const Sim = (() => {
     o.open = !o.open;
     World.sync(s.world);
     noise(s, o.x, o.y, auto ? 1.2 : 2);
-    hear(s,o.kind === "window" ? "windowSlide" : o.open ? "doorOpen" : "doorClose",o,auto ? .75 : 1);
+    hear(s,o.kind === "window" ? "windowSlide" : o.open ? "doorOpen" : "doorClose",o,auto ? .75 : 1,0,surfaceOf(o));
     return true;
   }
 
@@ -2941,7 +3191,7 @@ const Sim = (() => {
     addXp(s, "crafting", 5);
     World.sync(s.world);
     noise(s, o.x, o.y, 5);
-    hear(s,"hammer",o);
+    hear(s,"hammer",o,1,0,"wood");
     notify(s, "Barricade reinforced. The noise may attract the infected.");
     return true;
   }
@@ -2984,6 +3234,13 @@ const Sim = (() => {
   const gridPower = s => gridOnline(s, s.rules.powerDays);
   const mainsWater = s => gridOnline(s, s.rules.waterDays);
   const isNight = s => s.minutes % 1440 < 390 || s.minutes % 1440 >= 1200;
+  // What the wristwatch tells you: the time and how long until dark (20:00) or until first light (06:30).
+  function watchReading(s) {
+    const m = Math.floor(s.minutes % 1440), clock = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+    const night = isNight(s), left = night ? (390 - m + 1440) % 1440 : 1200 - m;
+    const span = (left >= 60 ? Math.floor(left / 60) + " h " : "") + (left % 60) + " min";
+    return {clock, night, left, text: clock + " · " + span + (night ? " until first light" : " until dark")};
+  }
   const shelterGenerator = s => s.world.objects.find(o => o.id === "shelter-generator");
   const generatorReaches = (o, gen) => gen?.active && distance(o, gen) <= Data.utilities.generatorRange;
   const hasPower = (s, o) => {
@@ -3002,7 +3259,7 @@ const Sim = (() => {
     const p = s.player, inside = World.tileAt(s.world, p.x, p.y)?.building;
     const dark = isNight(s) && !(inside && hasPower(s, p));
     const fires = (s.world.underground || dark) ? s.world.objects.filter(o => o.active && o.kind === "campfire" && distance(p,o) <= 5) : null;
-    return {radius:(s.world.underground ? 1.25 : dark ? .65 + moonlight(s) * 4.55 : 8.5) * trait(s,"sight"), lamp:activeLight(s),fires};
+    return {radius:(s.world.underground ? 1.25 : dark ? Data.nightSight.base + moonlight(s) * Data.nightSight.moon : 8.5) * trait(s,"sight"), lamp:activeLight(s),fires};
   }
 
   function canSee(s, x, y, optics = sight(s)) {
@@ -3039,6 +3296,7 @@ const Sim = (() => {
       p.hydration = Math.min(100, p.hydration + 45);
     }
     if (!mains) tap.reserve--;
+    hear(s, "tapRun", tap);
     notify(s, fill ? "Filled one bottle with clean water." : "Drank from the tap.");
     return true;
   }
@@ -3054,6 +3312,7 @@ const Sim = (() => {
     } else {
       if (!gen.fuel) { notify(s, "The generator needs fuel.", true); return false; }
       gen.running = !gen.running;
+      hear(s, gen.running ? "generatorStart" : "generatorStop", gen);
       if (gen.running) {
         noise(s, gen.x, gen.y, 15);
         gen.nextNoise = s.minutes + config.noiseInterval;
@@ -3443,7 +3702,7 @@ const Sim = (() => {
     if (o.action === "door") return door(s, o);
     if (o.action === "bed") {
       if (threats(s).length) { notify(s, "Infected are nearby. Find a safer place to rest.", true); return false; }
-      if (!p.resting && p.fatigue >= 35) {
+      if (!p.resting && sleepReady(s)) {
         if (!startSleep(s)) return false;
         s.sleepGear = o.kind === "tent" ? "tent" : "bed";
         s.sleepPending = true; p.path = [];
@@ -3457,6 +3716,7 @@ const Sim = (() => {
       s.world.objects.push({id: "built" + s.serial++, x: o.x, y: o.y, kind: "drop", active: true, solid: false,
         name: "Chopped wood", action: "loot", searched: true, loot: [{id: "wood", qty: 4}]});
       noise(s, o.x, o.y, 9);
+      for (const [i, at] of [0, .55, 1.05, 1.6].entries()) hear(s, "chopWood", o, i === 3 ? 1.2 : 1, at);   // three chops, then the split
     } else if (o.action === "radio") {
       if (s.flags.radio) {
         if (s.supplyRun === "return") {
@@ -3510,7 +3770,7 @@ const Sim = (() => {
   function damageFactor(s) {
     const p = s.player;
     return (p.stamina < 15 ? .5 : p.stamina < 35 ? .72 : 1) *
-      (p.fatigue > 80 ? .65 : p.fatigue > 60 ? .85 : 1) * (p.pain > 40 && !p.medicine ? .8 : 1) *
+      (p.fatigue > 90 ? .55 : p.fatigue > 75 ? .7 : p.fatigue > 60 ? .85 : 1) * (p.pain > 40 && !p.medicine ? .8 : 1) *
       (p.hunger < 15 || p.hydration < 15 ? .8 : 1) * (1 + level(s, "combat") * .04);
   }
 
@@ -3598,13 +3858,50 @@ const Sim = (() => {
     if (enemy.kind === "vic") vicFinale(s);
     if (enemy.kind === "pip") pipFinale(s);
     hearZombie(s,"death",enemy);
+    if (enemy.kind === "bloater") burstGas(s, enemy);
     const winner = enemy.origin === "cinema-winner";
-    const item = winner ? "raffletrophy" : Data.outfits[enemy.outfit]?.item, supply = winner ? null : carriedSupply(s, enemy);
-    const loot = item ? [{id: item, qty: 1, condition: Data.items[item].damage ? 60 : 100}] : [];
+    const item = winner ? null : Data.outfits[enemy.outfit]?.item, supply = winner ? null : carriedSupply(s, enemy);
+    const loot = winner ? rafflePrizes(s.seed) : item ? [{id: item, qty: 1, condition: Data.items[item].damage ? 60 : 100}] : [];
     if (supply) loot.push({id: supply, qty: 1, condition: 100});
     s.world.objects.push({id: "built" + s.serial++, x: enemy.x, y: enemy.y, kind: "drop",
       name: winner ? "The El Gordo Winner" : "Fallen infected", active: true, solid: false, action: "loot", searched: !loot.length, corpse: !winner, died: s.minutes,
       loot});
+  }
+
+  // Bloater gas (transient, not saved): a cloud that hurts, sickens and tires the survivor standing in it.
+  function burstGas(s, at) {
+    const G = Data.specialInfected.gas;
+    (s.gasClouds ??= []).push({x: at.x, y: at.y, until: s.elapsed + G.seconds});
+    s.effects.push({x: at.x, y: at.y, text: "BURST", color: "#b8c46a", life: 1, impact: .3});
+    hear(s, "crash", at);
+  }
+
+  function updateGas(s, dt) {
+    if (!s.gasClouds?.length) return;
+    s.gasClouds = s.gasClouds.filter(c => c.until > s.elapsed);
+    const G = Data.specialInfected.gas, p = s.player;
+    if (p.vehicle || !s.gasClouds.some(c => distance(c, p) < G.radius)) return;
+    p.hp = Math.max(0, p.hp - G.hp * dt); s.harm = "bloater gas";
+    p.sick = clamp((p.sick ?? 0) + G.sick * dt, 0, 100);
+    p.stamina = Math.max(0, p.stamina - G.stamina * dt);
+    s.gasCough = (s.gasCough ?? 0) - dt;
+    if (s.gasCough <= 0) { s.gasCough = 1.6; hear(s, "cough", p); notify(s, "The gas burns your throat. Get out of the cloud.", true); }
+  }
+
+  // Screamer: when it sees the survivor it screams (every `every` s), calling every infected within `radius`, and backs away.
+  function screamerTurn(s, z, d) {
+    const S = Data.specialInfected.scream, p = s.player;
+    if ((z.screamAt ?? 0) <= s.elapsed) {
+      z.screamAt = s.elapsed + S.every;
+      noise(s, z.x, z.y, S.radius);
+      hear(s, "alarm", z);
+      s.effects.push({x: z.x, y: z.y - .3, text: "SCREAM", color: "#ffb08f", life: 1.1, impact: .25});
+    }
+    if (d < S.keepAway) {
+      const away = Math.max(d, .01);
+      z.chaseX = z.x + (z.x - p.x) / away * 3; z.chaseY = z.y + (z.y - p.y) / away * 3;
+      if (!World.clear(s.world, z.chaseX, z.chaseY)) { z.chaseX = z.x; z.chaseY = z.y; }
+    }
   }
 
   function attack(s, z) {
@@ -3612,6 +3909,7 @@ const Sim = (() => {
     if (p.vehicle || p.cooldown > 0 || !inAttackRange(s, z, w.range)) return false;
     const problem = weaponProblem(s, item);
     if (problem) {
+      if (problem === "No ammo") hear(s, "dryFire", p);
       notify(s, problem + (item.condition <= 0 ? ". Equip another weapon or repair it." : "."), true);
       if (s.target === z) endPursuit(s);
       return false;
@@ -3632,10 +3930,12 @@ const Sim = (() => {
     else if (conditionBefore >= 20 && item.condition < 20) notify(s, "Your " + Data.items[item.id].name + " is nearly worn out. Repair it or switch weapons.", true);
     noise(s, p.x, p.y, w.noise);
     const hit = !w.firearm || s.world.rng() < aimChance(s, z);
-    hear(s,w.firearm ? "shot" : "strike",w.firearm ? p : z);
-    const matchup = Data.combatStyles[w.combat].damage[z.kind] ?? 1;
+    hear(s,w.firearm ? "shot" : "swing",p);                 // the swing whooshes; the impact below is flesh, not the weapon ringing
+    const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
+    const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
     const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1)) : 0;
     const counter = hit && (z.exposed ?? 0) > s.elapsed;  // a freshly shaken-off infected takes a counter hit
+    if (hit && !w.firearm) hear(s, cutting.has(item.id) ? "hitBlade" : "hitBlunt", z, z.hp - amount <= 0 ? 1.15 : 1, .03);
     const dealt = bossDamage(s, z, counter ? Math.round(amount * Data.grab.counterMult) : amount);
     z.hp = Math.max(0, z.hp - dealt);
     if (counter) { z.exposed = 0; s.effects.push({x: z.x, y: z.y - .3, text: "COUNTER", color: "#f0d27a", life: .8, impact: .35}); }
@@ -3656,9 +3956,11 @@ const Sim = (() => {
         z.stagger = Math.max(z.stagger, z.kind === "runner" && w.combat === "reach" ? .48 : .28);
         z.swing = 0;
         endWindup(z);
+        if (!z.stats.boss) knockBack(s, z, p, Data.hitFeel[w.combat]?.push ?? 0);   // bosses hold their ground
       }
     }
-    s.effects.push({x: z.x, y: z.y, text: hit ? (matchup < 1 ? "RESISTED " : matchup > 1 ? "STRONG " : "") + (z.guard ? "GUARDED " : "") + "−" + dealt : "MISS", color: hit ? "#efc785" : "#d2cfb6", life: .8});
+    if (hit) hitFeel(s, z, p, w, z.hp <= 0);
+    s.effects.push({x: z.x, y: z.y, text: hit ? (down ? "EXPOSED " : matchup < 1 ? "RESISTED " : matchup > 1 ? "STRONG " : "") + (z.guard ? "GUARDED " : "") + "−" + dealt : "MISS", color: hit ? "#efc785" : "#d2cfb6", life: .8});
     addXp(s, "combat", hit ? 1.5 : .2);
     if (hit && family) addXp(s,family,1.5);
     if (w.wear > 0) addXp(s,"maintenance",.25);
@@ -3687,6 +3989,23 @@ const Sim = (() => {
       if (near.guardBroken) removeGuard(s, near);
       else notify(s, near.kind === "vic" ? Data.campaignText.vicBraced : Data.campaignText.fathillBraced, true);
     }
+    if (near.kind === "crawler") {                         // too low to push away: it only lets go
+      s.effects.push({x: near.x, y: near.y, text: "TOO LOW", color: "#c9d6ae", life: .65});
+      hear(s, "effort", p);
+      if (p.grabbed > 0 && s.grab?.id === near.id) {       // it stays put, but loses its grip on your leg: stamp on it now
+        releaseGrab(s, false, "It is too low to push away, but it lets go of your leg. Stamp on it!");
+        near.exposed = s.elapsed + Data.grab.counter;
+      }
+      return true;
+    }
+    if (near.kind === "armored") {                         // the shove topples it: open to any weapon while it is down
+      near.downUntil = s.elapsed + Data.specialInfected.armored.down;
+      near.stagger = Math.max(near.stagger, Data.specialInfected.armored.down);
+      near.swing = 0; endWindup(near);
+      s.effects.push({x: near.x, y: near.y, text: "KNOCKED DOWN", color: "#f0d27a", life: .8, impact: .2});
+      hear(s, "effort", p);
+      return true;
+    }
     const brute = near.kind === "brute" || near.stats.boss;
     if (!brute || near.windup <= 0) {
       near.stagger = Math.max(near.stagger, brute ? .25 : 1.1);
@@ -3697,6 +4016,7 @@ const Sim = (() => {
     const push = brute ? .18 : .6;
     if (World.clear(s.world, near.x + dx * push, near.y + dy * push)) { near.x += dx * push; near.y += dy * push; }
     s.effects.push({x: near.x, y: near.y, text: brute ? "BRACED" : "SHOVED", color: "#c9d6ae", life: .65});
+    hear(s, "effort", p);
     if (p.grabbed > 0) releaseGrab(s, true, "You shove it off and break free. Hit it now!");
     noise(s, p.x, p.y, 3);
     return true;
@@ -3720,7 +4040,7 @@ const Sim = (() => {
   function pinnedBite(s, z) {
     const p = s.player, G = Data.grab;
     const amount = z.stats.damage * infectedDamage(s) * G.pinnedDamage;
-    p.hp = Math.max(0, p.hp - amount); p.flash = .4; p.resting = false;
+    p.hp = Math.max(0, p.hp - amount); p.flash = .4; p.resting = false; splat(s, p.x, p.y, 1.2);
     const infected = s.world.rng() < Math.min(.9, (s.rules.bite ?? 6) / 100 * G.biteWound);
     if (p.wounds.length < 6) p.wounds.push({part: "arm", type: infected ? "bite" : "cut", bleed: .2, bandaged: false, clean: false, infection: 0, age: 0});
     if (!p.hp) s.deathCause = "infected that held you down";
@@ -3730,13 +4050,40 @@ const Sim = (() => {
   }
 
   // Instead of a blow, an infected sometimes reaches out and grabs: no damage yet, but it bites if you do not break free.
+  // Game feel of a landed blow (no effect on the outcome): a short knock back, a hit-stop and a phone buzz read by game.js,
+  // screen shake and a spray of particles drawn by view.js. Values per weapon family in Data.hitFeel.
+  function knockBack(s, z, from, amount) {
+    const d = distance(z, from);
+    if (!(amount > 0) || d < 1e-3) return;
+    const face = z.face;
+    move(s, z, (z.x - from.x) / d * amount, (z.y - from.y) / d * amount);
+    z.face = face;
+  }
+
+  // Blood on the ground where blows land and where the survivor is hurt. Kept on the world (gone when you leave the
+  // region), never saved, capped at Data.splats.cap; the spread comes from a hash, not from the world rng.
+  function splat(s, x, y, size = 1) {
+    const list = s.world.splats ??= [], n = (s.world.splatCount = (s.world.splatCount ?? 0) + 1), h = (n * 2654435761 + Math.floor(x * 7 + y * 13)) >>> 0;
+    list.push({x: x + ((h & 255) / 255 - .5) * .35, y: y + (((h >> 8) & 255) / 255 - .5) * .35, seed: h % 97, size});
+    if (list.length > Data.splats.cap) list.splice(0, list.length - Data.splats.cap);
+  }
+
+  function hitFeel(s, z, from, w, kill) {
+    splat(s, z.x, z.y, kill ? 1.4 : 1);
+    const feel = Data.hitFeel[w.combat] ?? Data.hitFeel.blunt, d = Math.max(1e-3, distance(z, from)), k = kill ? Data.hitFeel.kill : null;
+    s.effects.push({x: z.x, y: z.y, text: "", life: feel.life, span: feel.life, burst: feel.burst + (k?.burst ?? 0),
+      dx: (z.x - from.x) / d, dy: (z.y - from.y) / d, color: feel.color, seed: s.serial % 97,
+      impact: feel.impact + (k?.impact ?? 0), stop: feel.stop + (k?.stop ?? 0), buzz: k?.buzz ?? feel.buzz});
+  }
+
   function tryGrab(s, z) {
     const p = s.player, G = Data.grab;
-    if (p.grabbed > 0 || p.grabCool > 0 || p.vehicle || z.stats.boss || s.world.rng() >= (G.chance[z.kind] ?? G.chance.walker)) return false;
+    if (p.grabbed > 0 || p.grabCool > 0 || p.vehicle || z.stats.boss || z.tutorial || (z.regrabAt ?? 0) > s.elapsed || s.world.rng() >= (G.chance[z.kind] ?? G.chance.walker)) return false;
     p.grabbed = assistHold(s) ? G.assistHold : G.hold;
     s.grab = {id: z.id, t: 0};
     p.resting = false; p.path = [];
     s.effects.push({x: p.x, y: p.y, text: "GRABBED", color: "#e3a289", life: 1, impact: .4});
+    hear(s, "grabbed", p);
     notify(s, "An infected grabs you! Shove it, hit it or pull away before it bites.", true);
     return true;
   }
@@ -3744,6 +4091,7 @@ const Sim = (() => {
   function releaseGrab(s, broke, text) {
     const p = s.player, G = Data.grab, z = s.grab && s.world.enemies.find(e => e.id === s.grab.id);
     p.grabbed = 0; p.grabCool = G.cool; s.grab = null;
+    if (z) z.regrabAt = s.elapsed + G.regrab;                  // the same infected does not grab again straight away
     if (broke && z && z.hp > 0) {
       z.stagger = Math.max(z.stagger, G.stagger); z.exposed = s.elapsed + G.counter; endWindup(z);
       s.effects.push({x: z.x, y: z.y, text: "FREE", color: "#c9d6ae", life: .7});
@@ -3754,13 +4102,16 @@ const Sim = (() => {
   function bite(s, z) {
     const p = s.player, G = Data.grab;
     const amount = z.stats.damage * infectedDamage(s) * G.biteDamage;
-    p.hp = Math.max(0, p.hp - amount); p.flash = .75; p.resting = false;
+    p.hp = Math.max(0, p.hp - amount); p.flash = .75; p.resting = false; splat(s, p.x, p.y, 1.2);
     const infected = s.world.rng() < Math.min(.9, (s.rules.bite ?? 6) / 100 * G.biteWound);
     if (p.wounds.length < 6) p.wounds.push({part: "arm", type: infected ? "bite" : "cut", bleed: .2, bandaged: false, clean: false, infection: 0, age: 0});
     if (!p.hp) s.deathCause = "a " + z.stats.name.toLowerCase() + "'s bite";
     s.effects.push({x: p.x, y: p.y, text: "BITTEN −" + Math.round(amount), color: "#e07a6a", life: 1.1, impact: .7});
+    hear(s, "bitten", p);
     hearZombie(s, "attack", z);
     s.grab = null; p.grabbed = 0; p.grabCool = G.cool;
+    z.regrabAt = s.elapsed + G.regrab; z.stagger = Math.max(z.stagger, G.chew); endWindup(z);   // it lets go and chews
+    knockBack(s, z, p, .35);
     notify(s, infected ? "It bites down. The wound looks bad: clean and bandage it." : "It sinks its teeth in, but only tears your sleeve and skin.", true);
   }
 
@@ -3797,6 +4148,8 @@ const Sim = (() => {
     const absorbed = guard > 0 && s.world.rng() < guard * .9;
     const pack = s.world.enemies.filter(e => e.hp > 0 && !e.dormant && distance(e, p) < 1.5).length;   // surrounded: less time to recover
     p.hp = Math.max(0, p.hp - amount); p.flash = pack >= 2 ? Data.grab.packFlash : .75; p.resting = false;
+    if (!absorbed) splat(s, p.x, p.y, amount < 8 ? .7 : 1);
+    hear(s, amount < 8 ? "painLight" : amount < 18 ? "painHard" : "painHeavy", p);
     if (!p.hp) s.deathCause = "a " + z.stats.name.toLowerCase();
     if (absorbed) notify(s, "Your clothing absorbs the worst of it.", true);
     else {
@@ -3804,10 +4157,10 @@ const Sim = (() => {
       const infected = type === "bite" ? s.rules.infection !== "off" :
         s.rules.infection === "wounds" && s.world.rng() < (type === "cut" ? .25 : .07);
       if (infected) p.exposure = Math.max(1, p.exposure);
-      notify(s, infected ? "The " + type + " transmitted the virus. Treat the wound." :
+      notify(s, infected ? "The " + type + " transmitted the virus. Treat the wound, then find antiviral serum (village clinic) or brew one (Craft: bitterfold, disinfectant, painkiller)." :
         (part === "arm" ? "Arm " : "Leg ") + type + ". Apply a bandage.", true);
     }
-    s.effects.push({x: p.x, y: p.y, text: "−" + Math.round(amount), color: "#ff9778", life: .7});
+    s.effects.push({x: p.x, y: p.y, text: "−" + Math.round(amount), color: "#ff9778", life: .7, impact: Math.min(.35, .1 + amount / 80), buzz: 40});
   }
 
   function move(s, actor, dx, dy) {
@@ -3982,13 +4335,16 @@ const Sim = (() => {
         if (!s.sounds.length) {
           const soft = surface === "grass" || surface === "sand" || surface === "field";
           hear(s,soft ? "stepSoft" : "stepHard",p,s.quiet ? .38 : s.running ? 1.22 : .78);
+          s.sounds.at(-1).surface = stepSurface(s,surface);
         }
       }
       audibleStride.set(p,remaining);
     }
     const fit = (1 + level(s, "fitness") * .05) * trait(s,"fitness");
     if (s.running && p.moving) {
+      const winded = p.stamina >= 12;
       p.stamina = Math.max(0, p.stamina - 13 * dt * staminaCost(s) / (Data.roles[s.role].fitness * fit * (1 + level(s,"running") * .035)));
+      if (winded && p.stamina < 12) hear(s, "breathless", p);
       p.staminaDelay = .4;
       addXp(s, "fitness", dt * .5);
       addXp(s,"running",travelled * .15);
@@ -4095,6 +4451,10 @@ const Sim = (() => {
       if (seen || npcSeen) {
         z.alert = 8; z.chaseX = victim.x; z.chaseY = victim.y;
       }
+      if (seen && Data.specialInfected.firstSeen[z.kind] && !s.flags["seen_" + z.kind]) {
+        s.flags["seen_" + z.kind] = true; notify(s, Data.specialInfected.firstSeen[z.kind], true);
+      }
+      if (z.kind === "screamer" && seen && z.stagger <= 0) screamerTurn(s, z, d);
       if (z.stagger > 0) { z.moving = false; endWindup(z); continue; }
       if (z.windup > 0) {
         if (!z.windupTarget) z.windupTarget = victim === npc ? "eva" : "player";
@@ -4138,7 +4498,7 @@ const Sim = (() => {
             if (o.hp <= 0) {
               Object.assign(o, {boards:0, open:true, hp:0, locked:false, latched:false, broken:true});
               World.sync(s.world);
-              hear(s,o.kind === "window" ? "glassSmash" : "crash",o);
+              hear(s,o.kind === "window" ? "glassSmash" : "crash",o,1,0,surfaceOf(o));
               z.bash = null;
               notify(s, o.name + " gave way.", true);
             }
@@ -4232,18 +4592,21 @@ const Sim = (() => {
 
   function updateNeeds(s, dt) {
     // Needs follow game time on clocks slower than the default 2 (1.6 campaign, 0.4 Realistic), so a day costs the same food,
-    // water and sleep at any of those paces. Clocks 2-4 are unchanged.
+    // water and sleep at any of those paces. Clocks 2-4 are unchanged. Slow processes (healing, starving, the virus) use
+    // the same pace, so an hour asleep or waiting heals or harms the same at every clock up to 2.
+    // Fatigue: about 3 per hour awake on foot (16 h -> ~50, Drowsy after ~20 h), 7.5 per hour asleep in a bed (a night of
+    // 6-8 h clears a day), and only 3 per hour sitting or lying awake: resting eases the body, sleep clears tiredness.
     const pace = Math.min(1, s.rules.clock / 2);
     const p = s.player, rate = s.rules.needs / 100 * pressure(s) * pace, gradual = s.rules.care === "gradual";
     const inDanger = threats(s).length > 0;
     const floor = Data.modes[s.difficulty]?.noStarve ? 8 : 0;
     p.hunger = Math.max(floor, p.hunger - dt * .07 * rate * trait(s,"hunger") * (p.sleeping ? .5 : 1));
     p.hydration = Math.max(floor, p.hydration - dt * (s.running ? .15 : .1) * rate * trait(s,"thirst") * (p.sleeping ? .5 : 1));
-    p.fatigue = clamp(p.fatigue + dt * (p.sleeping ? -.45 * pace * sleepRest(s) : p.resting ? -1.6 * pace : (s.running ? .075 : .04) * rate * trait(s,"fatigue")), 0, 100);
+    p.fatigue = clamp(p.fatigue + dt * (p.sleeping ? -.25 * pace * sleepRest(s) : p.resting ? -.1 * pace : (s.running ? .17 : .1) * rate * trait(s,"fatigue")), 0, 100);
     if (p.resting) {
       if (inDanger) { p.resting = false; notify(s, "Danger interrupted your rest.", true); }
       else if (p.hunger > 25 && p.hydration > 25 && (!gradual || !p.wounds.some(w => !w.bandaged))) {
-        p.hp = Math.min(100, p.hp + dt * (gradual ? .38 : .12) * (p.sleeping ? .5 : 1));
+        p.hp = Math.min(100, p.hp + dt * pace * (gradual ? .38 : .12) * (p.sleeping ? sleepRest(s) : .6));
       }
     }
     p.panic = clamp(p.panic + dt * (inDanger ? 6 * trait(s,"panic") * (cinemaBuff(s) ? Data.cinemaTrap.panicRate : 1) : -9), 0, 100);
@@ -4251,18 +4614,20 @@ const Sim = (() => {
     for (const w of p.wounds) {
       w.age += dt;
       if (!w.bandaged) { p.hp -= w.bleed * dt * trait(s,"bleeding") * (assist(s, "bleed") ? .55 : 1); s.harm = "blood loss"; }
-      if (!w.clean) w.infection = Math.min(100, w.infection + dt * (gradual ? w.bandaged ? .04 : .24 : .018));
-      if (gradual && w.infection >= 40) { p.hp -= dt * .08; s.harm = "a wound infection"; }
+      if (!w.clean) w.infection = Math.min(100, w.infection + dt * pace * (gradual ? w.bandaged ? .04 : .24 : .018));
+      if (gradual && w.infection >= 40) { p.hp -= dt * pace * .08; s.harm = "a wound infection"; }
       if (gradual && w.bandaged) {
-        const progress = (p.resting ? 1.8 : 1) * (w.clean ? 1 : .5) * Data.roles[s.role].medical * trait(s,"heal");
-        w.healing = (w.healing ?? 0) + dt * progress;
+        const progress = (p.sleeping ? 2.2 : p.resting ? 1.8 : 1) * (w.clean ? 1 : .5) * Data.roles[s.role].medical * trait(s,"heal");
+        w.healing = (w.healing ?? 0) + dt * pace * progress;
       }
       pain += (w.bandaged ? 6 : 14) + w.infection * .1;
     }
-    p.wounds = p.wounds.filter(w => gradual ? (w.healing ?? 0) < healTime(w) : !(w.bandaged && w.clean && w.age > 300));
+    p.wounds = p.wounds.filter(w => gradual ? (w.healing ?? 0) < healTime(w) : !(w.bandaged && w.clean && w.age > 300 / pace));
     p.pain = clamp(pain, 0, 100);
-    if (p.exposure) { p.exposure = Math.min(100, p.exposure + dt * .045); if (p.exposure >= 100) { p.hp -= dt * 2; s.harm = "the virus"; } }
-    if (!p.hunger || !p.hydration) { p.hp -= dt * .2; s.harm = p.hydration ? "hunger" : p.hunger ? "thirst" : "thirst and hunger"; }
+    if (p.exposure) { p.exposure = Math.min(100, p.exposure + dt * pace * .045); if (p.exposure >= 100) { p.hp -= dt * 2; s.harm = "the virus"; } }
+    // At zero, thirst kills in about 17 game hours and hunger in about 33 (both together faster): like The Long Dark,
+    // where dehydration kills in 2 days and starvation in 4, water is the tighter clock.
+    if (!p.hunger || !p.hydration) { p.hp -= dt * pace * ((p.hunger ? 0 : .1) + (p.hydration ? 0 : .2)); s.harm = p.hydration ? "hunger" : p.hunger ? "thirst" : "thirst and hunger"; }
     p.hp = clamp(p.hp, 0, 100);
   }
 
@@ -4281,6 +4646,8 @@ const Sim = (() => {
     drainLight(s, minutes);
     healFracture(s, minutes);
     updateDoorLure(s, dt);
+    updateGas(s, dt);
+    advanceOpening(s);
     updateFungalAlert(s);
     updateEnemies(s, dt);
     if (!s.flags.packWarned && s.mode === "play") {          // once per game: the first time a group comes for you
@@ -4328,17 +4695,22 @@ const Sim = (() => {
       s.player.path = [];
       notify(s, "Your story ended in " + Regions.definitions[s.world.region].name + ".", true);
     }
-    if (s.sleepPending && s.mode === "play") { s.sleepPending = false; fastSleep(s); }
+    if (s.sleepPending && s.mode === "play") { s.sleepPending = false; if (s.liveSleep) beginSleep(s); else fastSleep(s); }
   }
 
   // Open doors invite the dead in. Wandering infected near an open door sometimes drift inside, and
   // when the survivor is inside a house with an open door, infected nearby notice and come.
   function updateDoorLure(s, dt) {
     s.lureCheck = (s.lureCheck ?? 0) - dt;
-    if (s.lureCheck > 0) return;
+    if (s.lureCheck > 0 || s.opening) return;            // the story opening brings one walker of its own
     s.lureCheck = 1.5;
     const world = s.world, p = s.player, here = World.tileAt(world, p.x, p.y)?.building;
-    const doors = world.objects.filter(o => o.action === "door" && o.kind === "door" && o.open && o.building);
+    // Only doors to the street count: an open bedroom or interior door lets nothing in from outside.
+    const outward = o => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+      const t = World.tileAt(world, o.x + dx, o.y + dy);
+      return t && !t.solid && t.building !== o.building;
+    });
+    const doors = world.objects.filter(o => o.action === "door" && o.kind === "door" && o.open && o.building && outward(o));
     if (!doors.length) return;
     let lured = 0;
     for (const z of world.enemies) {
@@ -4397,6 +4769,8 @@ const Sim = (() => {
     if (before < 20 && p.sick >= 20) notify(s, near >= 2 ? "The smell of the dead is making you queasy. Move away from the bodies." : "You are catching a chill. Dry off and warm up.", true);
     if (p.sick >= 40) p.fatigue = clamp(p.fatigue + dt * .02 * (p.sick / 100), 0, 100);
     if (p.sick > 70) { p.hp -= dt * .03 * (p.sick - 70) / 30; s.harm = "illness"; }
+    s.coughIn = (s.coughIn ?? 20) - dt;
+    if (s.coughIn <= 0) { s.coughIn = 25 + 30 * (1 - p.sick / 100); if (p.sick >= 30 && !p.sleeping) hear(s, "cough", p); }
   }
 
   // Nearest standable point around (x, y). `accept` can add terrain rules (e.g. drivable).
@@ -4430,26 +4804,66 @@ const Sim = (() => {
     return true;
   }
 
+  // A bed offers Sleep when you are tired (35), or at night from a little tiredness (20): a night in bed skips to morning.
+  // Slower needs (Easy, Relaxed, Training) build less tiredness by night, so the night bar drops with them (Easy: 8).
+  const nightSleepNeed = s => { const f = (s.rules?.needs ?? 100) / 100 * pressure(s); return f >= 1 ? 20 : Math.max(5, 16 * f); };
+  const sleepReady = s => s.player.fatigue >= 35 || isNight(s) && s.player.fatigue >= nightSleepNeed(s);
+
   function startSleep(s) {
     const p = s.player;
     if (s.mode !== "play" || p.vehicle) return false;
     if (threats(s).length) { notify(s, "Infected are nearby. Find a safer place to sleep.", true); return false; }
-    if (p.fatigue < 20) { notify(s, "You are not tired enough to sleep."); return false; }
+    if (p.fatigue < (isNight(s) ? Math.min(20, nightSleepNeed(s)) : 20)) { notify(s, "You are not tired enough to sleep."); return false; }
     if (p.hunger < 12 || p.hydration < 12) { notify(s, "You are too hungry or thirsty to sleep.", true); return false; }
     return true;
   }
 
-  // Fast-forwards the normal simulation while the survivor sleeps. Danger, pain or morning ends it.
-  function fastSleep(s) {
-    const p = s.player, start = s.minutes, hp0 = p.hp;
-    let cause = "";
-    p.resting = true; p.sleeping = true; s.quiet = false; s.dash = false;
-    for (let i = 0; i < 6000 && s.mode === "play"; i++) {
+  // Sleep runs in steps so the screen can show the night passing (game.js runs enough steps per frame for
+  // Data.sleepSpeed game minutes per real second; moving wakes you).
+  // Hunger and thirst keep dropping through the normal ticks. Danger, pain, a forced door or morning ends it.
+  function beginSleep(s) {
+    const p = s.player;
+    p.resting = true; p.sleeping = true; s.quiet = false; s.dash = false; p.path = [];
+    // Sleep lasts up to 10 h, and a night's sleep at least until first light (06:30; a 20:00 bedtime no longer wakes at 06:00).
+    const end = isNight(s) ? Math.min(Math.max(waitTarget(s, "dawn"), s.minutes + 600), s.minutes + 720) : s.minutes + 600;
+    s.sleepRun = {start: s.minutes, end, hp0: p.hp, hour: Math.floor(s.minutes / 60)};
+    if (s.liveSleep) notify(s, "You fall asleep. Time passes quickly: move or tap to wake up.");
+  }
+  function sleepStep(s, ticks) {                         // true while still asleep
+    const r = s.sleepRun, p = s.player;
+    if (!r) return false;
+    for (let i = 0; i < ticks && s.mode === "play"; i++) {
       tick(s, .25);
-      if (p.hp < hp0 - .05) { cause = "Pain woke you. "; break; }
-      if (!p.resting) { cause = "Something woke you. "; break; }
-      if (p.fatigue <= 4 || s.minutes - start >= 600) break;
+      if (p.hp < r.hp0 - .05) return wake(s, "Pain woke you. ");
+      if (!p.resting) return wake(s, "Something woke you. ");
+      if (p.fatigue <= 4 && !isNight(s) || s.minutes >= (r.end ?? r.start + 600)) return wake(s, "");   // a night's sleep lasts until morning
+      const hour = Math.floor(s.minutes / 60);
+      if (hour !== r.hour) { r.hour = hour; if (sleepIntruder(s)) return wake(s, "A crash at the door woke you: something forced it open! Board doors before you sleep. "); }
     }
+    if (s.mode !== "play") { s.sleepRun = null; p.sleeping = false; return false; }
+    return true;
+  }
+  // Each hour asleep, a door to the outside that is open or not boarded can let an infected in.
+  function sleepIntruder(s) {
+    const p = s.player, world = s.world, building = World.tileAt(world, p.x, p.y)?.building;
+    if (!building || world.underground) return false;
+    const outside = o => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => World.tileAt(world, o.x + dx, o.y + dy))
+      .find(t => t && !t.solid && t.building !== o.building);
+    const doors = world.objects.filter(o => o.active !== false && o.action === "door" && o.kind === "door" && o.building === building && !(o.boards > 0) && outside(o));
+    const door = doors.find(o => o.open || o.broken) ?? doors[0];
+    if (!door) return false;
+    const R = Data.sleepRisk, chance = door.open || door.broken ? R.open : R.closed;
+    if (world.rng() >= chance) return false;
+    const t = outside(door), z = World.infected(world, "sleep-intruder-" + Math.round(s.minutes), t.x + .5, t.y + .5, "walkers", world.rng, "intruder");
+    Object.assign(z, {dormant: false, alert: 30});
+    world.enemies.push(z);
+    if (!door.open) { door.open = true; door.locked = false; }
+    noise(s, door.x, door.y, 6);
+    return true;
+  }
+  function wake(s, cause = "") {
+    const p = s.player, start = s.sleepRun?.start ?? s.minutes;
+    s.sleepRun = null;
     p.sleeping = false; p.resting = false;
     const gear = s.sleepGear; s.sleepGear = null;
     if (s.mode === "play" && s.minutes - start >= 30) s.wakePose = {gear: gear ?? "bed", x: p.x, y: p.y, until: s.elapsed + 2.5};
@@ -4464,6 +4878,64 @@ const Sim = (() => {
     }
     if (s.guideStep !== undefined && s.mode === "play" && s.minutes - start >= 60) s.firstSleep = true;
     if (s.mode === "play") { const h = Math.round((s.minutes - start) / 6) / 10; notify(s, cause + "You slept " + h + (h === 1 ? " hour." : " hours.")); }
+    return false;
+  }
+  // Waiting without sleep: sit on a seat or lie on a bed and let time run fast (like sleep, but awake: no tiredness is
+  // needed and it clears little). Ends at the chosen time, on danger, pain, moving, or when hunger or thirst run low.
+  const isRestSpot = o => Boolean(o && (isSeat(o) || o.action === "bed" && o.kind !== "tent"));
+  function waitTarget(s, until) {                      // "dawn" (06:30) or "dusk" (20:00), whichever comes next
+    const day = s.minutes % 1440, at = until === "dawn" ? 390 : 1200;
+    return s.minutes + ((at - day + 1440) % 1440 || 1440);
+  }
+  // Auto-pause when idle: only in live play, never while sleeping or waiting (time is meant to run then), nor while the
+  // survivor still walks a tapped path or heads for something to use. `idle` is real seconds without any input,
+  // `limit` the player's chosen delay (0 = parent mode off).
+  function autoPauseDue(s, idle, limit = Data.autoPause.seconds) {
+    return s.mode === "play" && limit > 0 && idle >= limit && !s.sleepRun && !s.waitRun &&
+      !s.player.path?.length && !s.interaction;
+  }
+
+  function waitProblem(s, o) {
+    const p = s.player;
+    if (s.mode !== "play" || p.vehicle || p.sleeping) return "Find a safe place on foot before waiting.";
+    if (!isRestSpot(o) || !reachableObject(s, o)) return "Sit on a chair or sofa, or lie on a bed, to wait.";
+    if (threats(s).length) return "Infected are nearby. Find a safer place to wait.";
+    if (Math.min(p.hunger, p.hydration) < 15) return "You are too hungry or thirsty to sit and wait.";
+    return "";
+  }
+  function beginWait(s, o, length) {                   // length: minutes, or "dawn" / "dusk"
+    const problem = waitProblem(s, o);
+    if (problem) { notify(s, problem, true); return false; }
+    const p = s.player, end = typeof length === "string" ? waitTarget(s, length) : s.minutes + Math.max(15, Math.min(720, Number(length) || 60));
+    endPursuit(s);
+    p.resting = true; p.path = []; s.target = null; s.interaction = null; s.dash = false;
+    s.waitRun = {start: s.minutes, end: Math.min(end, s.minutes + 720), hp0: p.hp};
+    notify(s, "You " + (isSeat(o) ? "sit" : "lie down") + " and wait. Time passes quickly: move or tap to stop.");
+    return true;
+  }
+  function waitStep(s, ticks) {                         // true while still waiting
+    const r = s.waitRun, p = s.player;
+    if (!r) return false;
+    for (let i = 0; i < ticks && s.mode === "play"; i++) {
+      tick(s, Math.min(.25, (r.end - s.minutes) / s.rules.clock));
+      if (p.hp < r.hp0 - .05) return endWait(s, "Pain stopped you waiting. ");
+      if (!p.resting || threats(s).length) return endWait(s, "Something disturbed you. ");
+      if (Math.min(p.hunger, p.hydration) < 15) return endWait(s, "You are getting too hungry or thirsty to keep waiting. ");
+      if (r.end - s.minutes <= .000001) return endWait(s, "");
+    }
+    if (s.mode !== "play") { s.waitRun = null; return false; }
+    return true;
+  }
+  function endWait(s, cause = "") {
+    const start = s.waitRun?.start ?? s.minutes;
+    s.waitRun = null;
+    if (s.mode === "play") { const h = Math.round((s.minutes - start) / 6) / 10; notify(s, cause + "You waited " + h + (h === 1 ? " hour." : " hours.")); }
+    return false;
+  }
+
+  function fastSleep(s) {
+    beginSleep(s);
+    if (sleepStep(s, 6000)) wake(s, "");
   }
 
   function sleep(s) {
@@ -4503,7 +4975,7 @@ const Sim = (() => {
 
   function snapshotZone(s) {
     const a = s.atmosphere;
-    return {booksStocked:s.world.booksStocked, coverage:s.world.coverage, routeCoverage:s.world.routeCoverage, mapRevision:Regions.mapRevision,ledgerRevision:Chronicle.revision,fieldRevision:FieldStories.revision,atmosphere:{...a,pending:a.pending?{...a.pending}:null,alarm:a.alarm?{...a.alarm}:null},
+    return {booksStocked:s.world.booksStocked, coverage:s.world.coverage, routeCoverage:s.world.routeCoverage, mapRevision:Regions.mapRevision,ledgerRevision:Chronicle.revision,fieldRevision:s.world.legacyField ? 3 : FieldStories.revision,atmosphere:{...a,pending:a.pending?{...a.pending}:null,alarm:a.alarm?{...a.alarm}:null},
       tracks:(s.world.tracks ?? []).filter(t => s.minutes-t.minute<=trackLifetime).map(t=>({...t})),
       waypoint:s.waypoint,mapPins:s.mapPins.map(pin => ({...pin})),npc:{...s.world.npc,path:[],moving:false},
       objects:s.world.objects,enemies:s.world.enemies.map(({stats,path,...enemy}) => ({...enemy,path:[]})),
@@ -4517,7 +4989,7 @@ const Sim = (() => {
       elapsed: s.elapsed, minutes: s.minutes, mode: s.mode, quiet: s.quiet, kills: s.kills, serial: s.serial, controlStart: s.controlStart,
       daily:s.daily?.day === runDay(s.minutes) ? {...s.daily} : undefined,
       dailyHistory:s.dailyHistory.map(entry=>({...entry})),
-      guideStep:s.guideStep, firstSleep:s.firstSleep, pinStory:s.pinStory, playtest:s.playtest,
+      guideStep:s.guideStep, opening:s.opening ? {...s.opening} : null, firstSleep:s.firstSleep, pinStory:s.pinStory, assist:s.assist, playtest:s.playtest,
       fungalAlert:s.fungalAlert ? {...s.fungalAlert} : null, nextFungalAlert:s.nextFungalAlert,
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
@@ -4540,7 +5012,7 @@ const Sim = (() => {
     return data && Object.hasOwn(Regions.definitions, region) && supportedMap &&
       (data.coverage === undefined || typeof data.coverage === "boolean") &&
       (data.routeCoverage === undefined || typeof data.routeCoverage === "boolean") &&
-      (data.fieldRevision === undefined || [1,2,FieldStories.revision].includes(data.fieldRevision)) &&
+      (data.fieldRevision === undefined || [1,2,3,FieldStories.revision].includes(data.fieldRevision)) &&
       (data.ledgerRevision === undefined || [1,2,3,4,Chronicle.revision].includes(data.ledgerRevision)) &&
       Array.isArray(data.objects) && data.objects.length <= 1000 &&
       Array.isArray(data.enemies) && data.enemies.length <= 200 && Array.isArray(data.explored) && data.explored.length === mapSize &&
@@ -4571,7 +5043,12 @@ const Sim = (() => {
     const oldMap = data.mapRevision === undefined;
     const rules = Data.worldRules(data.difficulty, legacy ? Data.legacyRules : data.rules);
     if (!legacy && Object.keys(rules).some(key => rules[key] !== data.rules?.[key] && !((key === "afterlifeChance" || Object.hasOwn(Data.sandboxTuning,key)) && data.rules[key] === undefined) && !(oldMap && key === "hordes" && data.rules.hordes === undefined))) throw new Error("Invalid world rules.");
-    const s = crossing?.template ?? create(data.seed, data.difficulty, data.role, data.generator, rules, region), p = data.player;
+    let built = crossing?.template ?? create(data.seed, data.difficulty, data.role, data.generator, rules, region);
+    if (isLegacyField(data, built.world)) {             // saved before notes moved off doorsteps: rebuild with the old note spots
+      legacyFieldLayout = true;
+      try { built = create(data.seed, data.difficulty, data.role, data.generator, rules, region); } finally { legacyFieldLayout = false; }
+    }
+    const s = built, p = data.player;
     s.regionStates = {...regionStates};
     s.ledger = Chronicle.restore(data.ledger,data.minutes);
     s.world.coverage = data.coverage === true;
@@ -4698,6 +5175,7 @@ const Sim = (() => {
       (o.alarmArmed === undefined || typeof o.alarmArmed === "boolean" && (!o.alarmArmed || original?.alarmArmed)) &&
       (o.sealed === undefined || typeof o.sealed === "boolean" && (!o.sealed || !o.open)) &&
       (o.reinforced === undefined || Number.isInteger(o.reinforced) && o.reinforced >= 0 && o.reinforced <= Data.cinemaTrap.windowHits) &&
+      (o.released === undefined || Number.isInteger(o.released) && o.released >= 0 && o.released <= Data.cinemaTrap.horde) &&
       (o.broken === undefined || typeof o.broken === "boolean" && (!o.broken || (o.boards > 0 ? !o.open : o.open && o.hp === 0)));
     const foreignCar = o => o.kind === "car" && o.action === "loot" && o.active && !o.away && o.homeRegion !== region &&
       (o.homeRegion === Regions.home ? /^o\d{1,3}$/.test(o.id) : Object.hasOwn(Regions.vehicleNames, o.id) && o.id.startsWith(o.homeRegion + "-"));
@@ -4739,7 +5217,8 @@ const Sim = (() => {
     }
     s.player = {...s.player, ...p, ...Data.character(p), bag:p.bag.map(item => ({...item})), skills: {...s.player.skills, ...p.skills}, gear, wounds, pinned:[...new Set(p.pinned ?? [])],
       belt:[...(p.belt ?? Data.beltDefaults)], headingX:validHeading ? p.headingX / heading : 0, headingY:validHeading ? p.headingY / heading : 1,
-      lightUid:null, path:[], moving:false, resting:false, grabbed:0, grabCool:0};
+      lightUid:null, path:[], moving:false, resting:false, grabbed:0, grabCool:0,
+      inherited:Object.fromEntries(Object.entries(p.inherited ?? {}).filter(([k, xp]) => Data.skills[k] && Number.isFinite(xp) && xp > 0))};
     s.traitEffects = Data.traitLoadout(s.player.traits).effects;
     s.player.weapon = p.weapon;
     s.player.weaponUid = p.weaponUid;
@@ -4838,6 +5317,11 @@ const Sim = (() => {
       if (!Number.isInteger(data.guideStep) || data.guideStep < 0 || data.guideStep > 6) throw new Error("Invalid beginner guide step.");
       s.guideStep = data.guideStep;
     }
+    if (data.opening !== undefined && data.opening !== null) {
+      if (!s.campaign || !Number.isInteger(data.opening.step) || data.opening.step < 0 || data.opening.step >= Data.opening.hints.length)
+        throw new Error("Invalid story opening state.");
+      s.opening = {step:data.opening.step};
+    }
     if (data.firstSleep !== undefined) {
       if (s.guideStep === undefined || typeof data.firstSleep !== "boolean") throw new Error("Invalid first sleep state.");
       s.firstSleep = data.firstSleep;
@@ -4845,6 +5329,10 @@ const Sim = (() => {
     if (data.pinStory !== undefined) {
       if (typeof data.pinStory !== "boolean") throw new Error("Invalid pinned story state.");
       s.pinStory = data.pinStory;
+    }
+    if (data.assist !== undefined) {
+      if (!Data.assist.levels.includes(data.assist)) throw new Error("Invalid objective help.");
+      s.assist = data.assist;
     }
     if (data.playtest !== undefined) {
       if (!data.playtest || typeof data.playtest !== "object" || Array.isArray(data.playtest) ||
@@ -4887,12 +5375,12 @@ const Sim = (() => {
     return s;
   }
 
-  return {create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
-    canStore, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
+  return {assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+    canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,
     weapon, unequipWeapon, weaponData, weaponProblem, damageFactor, aimChance, attackTarget, touchAttackTarget, inAttackRange,
-    threats, notify, level, addXp, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
+    threats, notify, level, addXp, journalOf, inheritSkills, splat, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
     vehicle, enterVehicle, exitVehicle, refuel, repairVehicle, vehicleRepairProblem, vehicleRepairAmount, brake, canListen, listenAtDoor,
     destination, markDestination, markStation, exploredTile, saveMapPin, markPin, removePin,
     travel, travelProblem, nearbyTrack, inspectTrack, knownMushrooms, isMushroom, itemName, mushroomProblem, harvestMushroom, readFieldNote, wildProblem, useWild, sceneProblem, resolveScene, dispatchProblem, sendDispatch, readDispatchReport, touchFungus, inspectCrib, armWatch, waitWithWatch, isFurniture, dismantleFurniture, moonlight,

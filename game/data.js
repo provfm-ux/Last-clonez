@@ -10,6 +10,17 @@ const Data = (() => {
       detail:"Her handwriting gets smaller near the end. Every page is about the fortress."},
     goldstatue:{name:"Golden idol",group:"Equipment",weight:1.2,icon:"badge",
       detail:"Left on the cinema altar by two regulars. The rumour ties it to the fortress."},
+    // The El Gordo raffle prizes: a ticket stub and Shocktober horror sweets and souvenirs (the old trophy stays for old saves).
+    cinematicket:{name:"Night Reel ticket stub",group:"Equipment",weight:.01,icon:"badge",
+      detail:"SHOCKTOBER · ADMIT ONE · Seat F13. On the back, in red biro: raffle no. 00666."},
+    slashedtee:{name:"Slashed Shocktober T-shirt",group:"Equipment",weight:.2,icon:"pack",
+      detail:"Event shirt, one size fits nobody. Three long cuts run straight through the print. Not from a costume."},
+    eyeballchocs:{name:"Eyeball chocolates",group:"Food",weight:.08,use:"food",nutrition:12,icon:"food",
+      detail:"Foil-wrapped chocolate eyeballs with a strawberry centre. A couple of them are looking at you."},
+    gummyfingers:{name:"Severed gummy fingers",group:"Food",weight:.06,use:"food",nutrition:9,icon:"food",
+      detail:"Jelly fingers with candy fingernails and a red sugar stump. Shocktober special."},
+    brainjelly:{name:"Brain jellies",group:"Food",weight:.08,use:"food",nutrition:10,icon:"food",
+      detail:"Pink, wobbly, brain-shaped jellies. Raspberry, says the bag. You hope."},
     raffletrophy:{name:"Golden Raffle Trophy",group:"Equipment",weight:.35,icon:"badge",
       detail:"Congratulations. You survived the raffle. The winner didn't."},
     bat: {combat:"blunt", name:"Wooden bat", group:"Weapons", weight:1.4, damage:25, range:1.4, delay:.55, effort:6, noise:3, wear:.6, icon:"bat"},
@@ -40,6 +51,7 @@ const Data = (() => {
     disinfectant: {name:"Disinfectant", group:"Medical", weight:.2, use:"disinfectant", icon:"cross"},
     splint: {name:"Splint", group:"Medical", weight:.3, use:"splint", icon:"cross"},
     painkiller: {name:"Painkiller", group:"Medical", weight:.05, use:"painkiller", icon:"cross"},
+    serum: {name:"Antiviral serum", group:"Medical", weight:.05, use:"serum", icon:"cross"},
     food: {name:"Canned food", group:"Food", weight:.4, use:"food", nutrition:32, icon:"food"},
     fresh: {name:"Fresh food", group:"Food", weight:.25, use:"food", nutrition:24, perish:2, icon:"food"},
     berries: {name:"Blackberries", group:"Food", weight:.15, use:"food", nutrition:9, perish:1.1, icon:"food"},
@@ -130,6 +142,8 @@ const Data = (() => {
     {id:"bandage",name:"Tear cloth",out:"bandage",qty:2,inputs:{cloth:1},desc:"Makes two clean bandages."},
     {id:"torch",name:"Make a torch",out:"torch",qty:1,inputs:{wood:1,cloth:1},desc:"A burning brand. Sets infected alight; the mutation at the fortress fears it."},
     {id:"molotov",name:"Make a Molotov cocktail",out:"molotov",qty:1,inputs:{emptybottle:1,cloth:1,fuel:1},desc:"A bottle of fuel with a rag fuse. Throw it to start a fire on the ground."},
+    {id:"serum",name:"Brew antiviral serum",out:"serum",qty:1,inputs:{bitterfold:2,disinfectant:1,painkiller:1},
+      desc:"The clinic's last notes: bitterfold toxin stalls the virus. Clears an early infection; late, it only buys time."},
     {id:"splint",name:"Make a splint",out:"splint",qty:1,inputs:{wood:1,cloth:1},desc:"A rigid brace that helps a broken leg heal."},
     {id:"spear",name:"Improvised spear",out:"spear",qty:1,inputs:{wood:1,tape:1},desc:"Longer reach with faster wear."},
     {id:"carvedspear",name:"Carve a spear",out:"carvedspear",qty:1,inputs:{wood:1},tool:"knife",skill:"carving",
@@ -151,21 +165,21 @@ const Data = (() => {
     {id:"mend",name:"Mend worn clothing",mend:true,inputs:{cloth:1,tape:1},desc:"Restores condition to damaged clothing from Equipment."}
   ];
   const combatStyles = {
-    unarmed:{name:"Unarmed", damage:{brute:.6}},
-    quick:{name:"Quick", damage:{runner:1.2, brute:.72}},
-    blunt:{name:"Blunt", damage:{walker:1.12, brute:.78}},
-    reach:{name:"Reach", damage:{runner:1.12, brute:.87}},
-    heavy:{name:"Heavy", damage:{runner:.9, brute:1.15}},
-    firearm:{name:"Firearm", damage:{}}
+    unarmed:{name:"Unarmed", damage:{brute:.6, armored:.3}},
+    quick:{name:"Quick", damage:{runner:1.2, brute:.72, armored:.35, screamer:1.2}},
+    blunt:{name:"Blunt", damage:{walker:1.12, brute:.78, crawler:1.25, armored:.5}},
+    reach:{name:"Reach", damage:{runner:1.12, brute:.87, screamer:1.15, bloater:1.1, armored:.55}},
+    heavy:{name:"Heavy", damage:{runner:.9, brute:1.15, crawler:1.2, armored:1.1}},
+    firearm:{name:"Firearm", damage:{armored:.6, bloater:1.2}}
   };
 
   const baseline = {count:65, mix:"mixed", hordes:"normal", damage:100, loot:100, needs:100, clock:2, startHour:8,
-    weather:"cycle", infection:"bites", care:"gradual", exposure:"on", powerDays:3, waterDays:2, afterlifeChance:60};
+    weather:"cycle", infection:"bites", care:"gradual", exposure:"on", powerDays:3, waterDays:2, afterlifeChance:95};
   const modes = {
     campaign:{...baseline, name:"Campaign · 30 Days", desc:"Follow the radio rumour across the region, one area and one clue at a time. Areas open on set days.", clock:1.6},
     survival:{...baseline, name:"Survival", desc:"The standard Cold Vale outbreak."},
     longhaul:{name:"Easy · 30 Days", desc:"Hold the Cold Vale shelter for 30 days with guided objectives and slower needs.",
-      count:18, mix:"walkers", damage:45, loot:150, needs:25, clock:4, weather:"showers",
+      count:18, mix:"walkers", damage:45, loot:150, needs:50, clock:4, weather:"showers",
       infection:"off", care:"quick", exposure:"off", powerDays:4, waterDays:3, afterlifeChance:0},
     relaxed:{name:"Relaxed", desc:"Fewer infected, more supplies and slower needs.", count:35, mix:"walkers", damage:60, needs:65, loot:140, powerDays:6, waterDays:5},
     harsh:{name:"Harsh", desc:"More infected, including runners, and fewer supplies.", count:95, mix:"runners", damage:130, needs:130, loot:80, powerDays:1, waterDays:1},
@@ -191,7 +205,7 @@ const Data = (() => {
     damage:{label:"Infected damage (%)", min:40, max:175, step:5},
     loot:{label:"Loot quantity (%)", min:40, max:180, step:5},
     needs:{label:"Hunger, thirst and fatigue rate (%)", min:25, max:175, step:5},
-    clock:{label:"Game minutes per real second", choices:{0.4:"0.4 · 60 minutes per day (Realistic)", 1:"1 · 24 minutes per day", 1.6:"1.6 · 15 minutes per day (Mobile)", 2:"2 · 12 minutes per day", 3:"3 · 8 minutes per day", 4:"4 · 6 minutes per day"}, numeric:true},
+    clock:{label:"Game minutes per real second", choices:{0.4:"0.4 · 60 minutes per day (Realistic)", 1:"1 · 24 minutes per day", 1.6:"1.6 · 15 minutes per day (Mobile)", 2:"2 · 12 minutes per day", 3:"3 · 8 minutes per day (needs slower per day)", 4:"4 · 6 minutes per day (needs slower per day)"}, numeric:true},
     startHour:{label:"Starting hour (0–23)", min:0, max:23, step:1},
     weather:{label:"Weather", choices:{cycle:"Passing rain", showers:"Frequent showers", rain:"Steady rain", dry:"Dry"}},
     infection:{label:"Viral transmission", choices:{bites:"Bites only", wounds:"Bites, cuts and scratches", off:"Off"}},
@@ -340,9 +354,75 @@ const Data = (() => {
       done:"The fortress is yours", doneDetail:"Stay as long as you like. Garden, cook, collect water and hold the gates."}
   ];
   // Campaign tips (Sim.campaignTip): always one concrete next step, shown under the pinned goal.
+  // Story opening (first campaign run): a short guided first fight before the torn pages. Step 0 take the bat, 1 equip a
+  // weapon, 2 one lone walker comes in through the shelter door (no grab, low health), 3 close the door. Hints say both the
+  // touch button and the key.
+  const splats = {cap:80};
+  // At night your eyes adjust: shapes are visible about 3 tiles away even on a moonless night (more under a bright moon).
+  const nightSight = {base:3, moon:2.5};
+  // Chance per hour asleep that an infected forces a door of your building: open/broken door, or closed but not boarded.
+  const sleepRisk = {open:.3, closed:.04};
+  // Asleep in live play, time runs at this many game minutes per real second (a night of 8 h in about 5 s).
+  const sleepSpeed = 100;
+  // Parent mode, for players who get interrupted: with no input for `seconds` real seconds the game pauses itself.
+  // The player sets the delay with a slider in Options (`min`..`max` seconds, 0 = off); the Pause button steps through
+  // `choices`. Held keys, buttons and touch count as input.
+  const autoPause = {seconds:10, min:3, max:60, choices:[3,5,10,30]};
+  // Antiviral serum: below `clears` % virus it cures you; above, it only knocks the virus back by `late`.
+  const cure = {clears:75, late:40};                                // blood left where blows land (transient, see Sim splat)
+  const opening = {
+    goal:"First steps",
+    hints:["Pick up the wooden bat next to you: tap Take bat (or press F).",
+      "Equip it: Inventory → Backpack → Equip (or press I).",
+      "One of them is coming in through the door. Hit it when it is close: Attack (Space). If it grabs you, Shove (X).",
+      "Close the shelter door: walk to it and tap Use (or press F)."],
+    walkerHp:50,
+    spawnNote:"Something shuffles in the doorway. It has seen you.",
+    done:"Good. The shelter is yours for now."
+  };
+  // Prologue «Cold Vale, 08:42» (game.js startPrologue): a normal morning in the existing town, played in a throwaway run
+  // that never touches the saved game. One errand (battery from the shop), the street turns, the bat, home, 87.6.
+  const prologue = {
+    title:"Cold Vale, 08:42",
+    offer:"A short playable morning before it all goes wrong, about 3 to 5 minutes. Skip it any time.",
+    minutes:8 * 60 + 42,
+    radio:"Eva (radio): Morning! Can you get the spare battery from the shop?",
+    life:["Mr Hale sweeps outside the shop. He waves.", "A kettle whistles. The radio plays the news.", "A van pulls away. Normal Saturday."],
+    errand:"Get the battery from the shop: {dir}, {m} m. Follow the arrow.",
+    inShop:"Battery on the shelf by the till: Use (F). Take the bandage, leave the toy.",
+    turn:["The radio dies mid-sentence.", "A shutter slams down.", "Mr Hale is at the shop door. His face is wrong."],
+    bat:"Grab the bat by the till: Take bat (F).",
+    full:"Bag full: drop the toy in Inventory (I).",
+    reach:"Attack (Space), or Shove (X) and go.",
+    home:"Run home. Shove (X), Run (Shift). No need to fight.",
+    door:"Close the shelter door: Use (F).",
+    broadcast:"87.6 FM · If the dead stand up, shut the door and stay in. Eva will call you.",
+    done:"Home. Door shut.",
+    easyLead:"87.6 FM · Eva here. Stay at the shelter today. Clear the road outside it first: there's a bat by your door.",
+    skip:"Skip prologue", start:"Start the game", finish:"Finish prologue",
+    walkerHp:40
+  };
+  // Objective help per run (Sim.assistLevel): "guided" Easy (marker on), "standard" Story (objective, reason and a named
+  // place; Show hint asks for more: action, then location, then a temporary marker), "off" Survival (no guidance at all).
+  // firstLead is Eva's 87.6 call that turns the end of the opening, or its Skip, into one real destination.
+  const assist = {
+    levels:["guided","standard","off"],
+    markerSeconds:60,
+    firstGoal:"Find and read the first torn page",
+    firstLead:"87.6 FM · Eva here. There's a torn page at {house}, {where}. Read it. It might tell us where that signal's coming from.",
+    leadTip:"Next torn page: {house}, {where}. Read it where it lies with Use: it takes no space in your bag. Pages read: {n} of 3.",
+    readAction:"Read the page where it lies: walk up to it inside the house and press Use (F) or tap Use. You don't need to pick it up.",
+    where:"{dir} of your shelter, near the {landmark}",
+    whereShelter:"right next to your shelter",
+    inShelter:"inside your own shelter",
+    location:"{place} is about {m} m to the {dir} of you.",
+    marked:"Marked for {s} seconds: follow the arrow.",
+    noPlace:"There is no single place to mark for this step.",
+    hintButton:"Show hint"
+  };
   const campaignTips = {
     idle:"The next story step will show here. Keep food, water and rest up, and explore for supplies.",
-    back:"Follow the arrow back to Cold Vale: the next step starts there.",
+    back:"Head back to Cold Vale: the next step starts there.",
     waiting:"Nothing new opens until day {day}.",
     ideas:{
       wounds:"Meanwhile: bandage your wounds, then rest while they heal.",
@@ -416,7 +496,7 @@ const Data = (() => {
   // Optional areas (docs/HISTORIA.md section 9): one supply cache each, in a named place. Never a clue. guards = infected placed around it.
   const optionalAreas = {
     "opt.fuel":{region:"coldvale", place:"the petrol station", cache:"Forecourt tank hatch", loot:{fuel:3, food:2, emptybottle:2}, guards:0},
-    "opt.clinic":{region:"coldvale", place:"the village clinic", cache:"Waiting room cabinet", loot:{bandage:4, painkiller:2, disinfectant:2, splint:1}, guards:3},
+    "opt.clinic":{region:"coldvale", place:"the village clinic", cache:"Waiting room cabinet", loot:{bandage:4, painkiller:2, disinfectant:2, splint:1, serum:1}, guards:3},
     "opt.market":{region:"coldvale", place:"the market", cache:"Back-shelf crates", loot:{food:4, water:4, cannedbeans:2}, guards:0},
     "opt.farm":{region:"fields", place:"the Orchard farmhouse in Westfields", cache:"Kitchen garden basket", building:"Orchard farmhouse", loot:{radishseed:2, strawberryseed:1, fresh:4, potato:3}, guards:2},
     "opt.marina":{region:"coast", place:"the net shed on the Bracken pier", cache:"Marina tackle box", building:"Net shed", loot:{rowboat:1, bait:3, tape:2, cloth:2}, guards:0},
@@ -442,11 +522,40 @@ const Data = (() => {
       {name:"Child's school bag", kind:"crate", stories:["A drawing of a house with a red door and five stick people. One is crossed out.", "Spelling homework: shelter, water, brave."]}
     ]
   };
+  // Game feel per weapon family (view and controller only): knock back in tiles, hit-stop in seconds, shake trauma, phone buzz in ms,
+  // particles in the spray. A kill adds `kill` on top.
+  const hitFeel = {
+    unarmed:{push:.06, stop:.025, impact:.03, buzz:8, burst:3, life:.35, color:"#8f2a1f"},
+    quick:{push:.08, stop:.03, impact:.05, buzz:10, burst:5, life:.4, color:"#8f2a1f"},
+    blunt:{push:.2, stop:.055, impact:.12, buzz:16, burst:7, life:.45, color:"#7e3526"},
+    reach:{push:.26, stop:.045, impact:.08, buzz:14, burst:5, life:.45, color:"#8f2a1f"},
+    heavy:{push:.24, stop:.075, impact:.18, buzz:22, burst:9, life:.5, color:"#9b2b1f"},
+    firearm:{push:.14, stop:.035, impact:.2, buzz:20, burst:6, life:.35, color:"#9b2b1f"},
+    kill:{stop:.05, impact:.15, buzz:30, burst:6}
+  };
   // Grabs: an infected that lands a hit may hold on. Break free before biteAt (seconds) by shoving, by attacking (each swing
   // struggles `struggle` seconds off the hold) or by pulling away (moving struggles at `pull` x time); a freed infected is
   // staggered and open to a counter (x counterMult damage for `counter` s). Held too long, it bites (x biteDamage, bite wound likelier).
-  const grab = {packFlash:.3, pinnedWindup:.6, pinnedDamage:1.3, crowdDrag:.6, pushThrough:.45, chance:{walker:.32, runner:.15, brute:.4}, hold:2.6, assistHold:1.3, biteAt:1.9, struggle:.6, pull:.6, counter:1.6, counterMult:1.5,
-    biteDamage:1.4, biteWound:3, stagger:1.1, cool:3};
+  // Special infected (new worlds and hordes): a share of would-be walkers, picked from the spawn phase (no extra rng() calls).
+  // Crawler: low and slow, hard to see until close, grabs your legs, too low to shove, stamp it with blunt or heavy weapons.
+  // Screamer: keeps its distance and screams when it sees you, calling every infected in `radius`; kill it first or from range.
+  // Bloater: bursts into a gas cloud when it dies; standing in it hurts, sickens and tires you. Kill it from range or step back.
+  // Riot infected: armour shrugs off light hits; shove it over and hit it while it is down (x `exposed`), or use a heavy weapon.
+  const specialInfected = {
+    share:{crawler:.05, screamer:.03, bloater:.04, armored:.04}, calm:["crawler"],
+    hideRange:3,
+    scream:{radius:14, every:12, keepAway:5},
+    gas:{radius:1.5, seconds:9, hp:1.6, sick:7, stamina:8},
+    armored:{down:2.4, exposed:1.8},
+    firstSeen:{
+      crawler:"A crawler drags itself through the debris. It grabs at legs and is too low to shove: stamp on it.",
+      screamer:"A screamer! It calls every infected nearby. Kill it first, or from range.",
+      bloater:"A bloater. When it bursts the gas makes you sick: kill it from range or step back after the blow.",
+      armored:"Riot gear: light hits glance off. Shove it over and hit it while it is down, or use a heavy weapon."
+    }
+  };
+  const grab = {packFlash:.3, pinnedWindup:.6, pinnedDamage:1.3, crowdDrag:.6, pushThrough:.45, chance:{walker:.32, runner:.15, brute:.4, crawler:.55, screamer:0, bloater:.2, armored:.25}, hold:2.6, assistHold:1.3, biteAt:1.9, struggle:.6, pull:.6, counter:1.6, counterMult:1.5,
+    biteDamage:1.4, biteWound:3, stagger:1.1, cool:3, regrab:12, chew:1.2};
   // Shelter radio repair (external QA): what it needs, why, and where to look. Same amounts as the radio action in sim.js.
   const radioNeeds = [
     {id:"part", qty:2, why:"replace the burnt-out radio board", where:"the drawer marked MISC in the workshop, or the police station"},
@@ -615,6 +724,9 @@ const Data = (() => {
       brown:{label:"Brown",color:"#634735"}, blond:{label:"Blond",color:"#aa8a55"},
       auburn:{label:"Auburn",color:"#884c3a"}, grey:{label:"Grey",color:"#92928a"}
     }},
+    beard:{label:"Beard", options:{
+      default:{label:"By appearance"}, full:{label:"Beard"}, none:{label:"Clean-shaven"}
+    }},
     jacketColor:{label:"Jacket colour", options:{
       sage:{label:"Sage",color:"#748d7a"}, blue:{label:"Slate blue",color:"#566d86"},
       burgundy:{label:"Burgundy",color:"#865762"}, charcoal:{label:"Charcoal",color:"#52585b"},
@@ -640,6 +752,10 @@ const Data = (() => {
     walker:{name:"Walker",speed:.9,hp:60,damage:11,color:"#8b8e6b"},
     runner:{name:"Runner",speed:1.55,hp:34,damage:9,color:"#a17a61"},
     brute:{name:"Brute",speed:.68,hp:88,damage:19,color:"#777e68"},
+    crawler:{name:"Crawler",speed:.42,hp:32,damage:8,color:"#6f735a"},
+    screamer:{name:"Screamer",speed:1.25,hp:28,damage:4,color:"#9a8a7a"},
+    bloater:{name:"Bloater",speed:.55,hp:46,damage:10,color:"#7d8a55"},
+    armored:{name:"Riot infected",speed:.8,hp:70,damage:13,color:"#5d6470"},
     pierwoman:{name:"The woman on the pier",speed:.72,hp:100,damage:12,color:"#8a7d70",boss:true},
     david:{name:"David",speed:.62,hp:130,damage:17,color:"#75806f",boss:true},
     pip:{name:"Pip",speed:.74,hp:320,damage:24,color:"#7a6a58",boss:true},
@@ -719,6 +835,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {randomFinds,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {prologue,assist,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

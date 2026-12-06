@@ -3,7 +3,7 @@
 const Homes = (() => {
   const plots = {
     coldvale:[
-      [63,4,"Cemetery Road farmhouse"], [63,13,"The Winchester cottage"], [63,23,"Raccoon Rise no. 1"],
+      [63,4,"Cemetery Road farmhouse"], [63,13,"The Pinchester cottage"], [63,23,"Raccoon Rise no. 1"],
       [63,34,"Raccoon Rise no. 2"], [63,43,"Raccoon Rise no. 4"], [64,55,"Spencer Row no. 6"],
       [5,62,"Willard Close no. 1"], [14,62,"Willard Close no. 3"], [20,62,"Willard Close no. 5"],
       [36,62,"Day Twenty-Eight bungalow"], [45,62,"Uneeda Row no. 10"], [54,62,"Uneeda Row no. 12"], [63,64,"Monroe Court no. 7"],
@@ -29,7 +29,7 @@ const Homes = (() => {
     fields:[["apple",1],["food",1],["emptybottle",1],["seedpotato",1],["radishseed",2]]
   };
   const cottageNames = {1:"Fido's Lawn no. 1", 3:"Bub's bungalow", 7:"Hilltop Lane cottage", 9:"Alexandria Row no. 9",
-    11:"Shaun's Close no. 11", 12:"Ed's garden cottage", 13:"Dead Rising Close no. 13", 14:"Z Nation Row no. 14"};
+    11:"Shaun's Close no. 11", 12:"Ed's garden cottage", 13:"Dead Rinsing Close no. 13", 14:"Zed Notion Row no. 14"};
   const wardrobe = [["beanie",1],["gloves",1],["wintercoat",1],["jeans",1],["boots",1],["splint",1]];
   // Clothing and splints replace some cupboard items. The roll uses the lot position, not the shared RNG,
   // so adding items never shifts the world generation that older saves depend on.

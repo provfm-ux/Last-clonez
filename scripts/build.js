@@ -11,11 +11,14 @@ html = html.replace(/<script src="[a-z-]+\.js[^"]*"[^>]*><\/script>\s*/g, "");
 const mime = {wav:"audio/wav",mp3:"audio/mpeg",ogg:"audio/ogg"};
 const manifest = fs.readFileSync(path.join(game,"recordings.js"),"utf8");
 const recordings = vm.runInNewContext(manifest+"\nRecordings");
-const embedded = Object.fromEntries(Object.entries(recordings).map(([id,name]) => {
+const embedFile = (id,name) => {
   const match = /^audio\/[a-z0-9-]+\.(wav|mp3|ogg)$/.exec(name);
   if (!match) throw new Error("Invalid recorded cue path for " + id);
-  return [id,"data:"+mime[match[1]]+";base64,"+fs.readFileSync(path.join(game,name)).toString("base64")];
-}));
+  return "data:"+mime[match[1]]+";base64,"+fs.readFileSync(path.join(game,name)).toString("base64");
+};
+// A cue may list several recordings; the game picks one each time.
+const embedded = Object.fromEntries(Object.entries(recordings).map(([id,name]) =>
+  [id,Array.isArray(name) ? name.map(file => embedFile(id,file)) : embedFile(id,name)]));
 const zombieEvents = JSON.parse(fs.readFileSync(path.join(game,"catalogo/eventos.json"),"utf8")).events;
 function embedZombie(name,ext) {
   if (!new RegExp("^assets/audio/zombies/lcz_zombie_[0-9]{2}\\."+ext+"$").test(name)) {
@@ -36,7 +39,9 @@ const blocks = names.map(n => {
 });
 html = html.replace("</body>", () => blocks.join("") + "</body>");
 const icon = "data:image/svg+xml;base64," + fs.readFileSync(path.join(game, "icon.svg")).toString("base64");
-html = html.replace(/(<link rel="icon"[^>]*href=")icon\.svg(")/, (m, a, b) => a + icon + b);
+html = html.replace(/(<link rel="icon"[^>]*href=")icon\.svg(?:\?v=[^"]*)?(")/, (m, a, b) => a + icon + b);
+const brandLogo = "data:image/png;base64," + fs.readFileSync(path.join(game,"assets/brand/last-clonez-logo.png")).toString("base64");
+html = html.replaceAll("assets/brand/last-clonez-logo.png", brandLogo);
 const atlas = "data:image/png;base64," + fs.readFileSync(path.join(game, "micro-zombies.png")).toString("base64");
 html = html.replace(/(<link id="micro-zombie-atlas"[^>]*href=")micro-zombies\.png(?:\?v=[^"]*)?(")/, (_, prefix, suffix) => prefix + atlas + suffix);
 fs.writeFileSync(path.join(dist, "single.html"), html);

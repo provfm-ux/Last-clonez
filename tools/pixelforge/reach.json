@@ -1,0 +1,227 @@
+{
+ "_help": "Arm geometry for `pixelforge reach` where the silhouette reading of reach.auto_arms is not enough. Per character and view (N, S need none): near / far arm = {s: shoulder [x, y], h: hand [x, y], w: width} in HD idle-cell pixels (the cell as in <id>_hd.png, 160 px tall), or null for an arm that is not there. Keys left out keep the automatic value. params: droop, drop, far_dark, far_off, contour (see reach.PARAMS).",
+ "default": {},
+ "characters": {
+  "pip": {
+   "E": {
+    "near": {
+     "s": [
+      44,
+      44
+     ],
+     "h": [
+      44,
+      103
+     ],
+     "w": 26
+    }
+   },
+   "W": {
+    "near": {
+     "s": [
+      61,
+      44
+     ],
+     "h": [
+      58,
+      103
+     ],
+     "w": 28
+    }
+   }
+  },
+  "david": {
+   "_note": "idle already reaches with one arm: only the hanging arm is lifted (W: that arm is hidden, nothing to do)",
+   "E": {
+    "near": {
+     "s": [
+      45,
+      60
+     ],
+     "h": [
+      45,
+      106
+     ],
+     "w": 14
+    },
+    "far": null
+   },
+   "SE": {
+    "near": {
+     "s": [
+      30,
+      62
+     ],
+     "h": [
+      28,
+      106
+     ],
+     "w": 14
+    },
+    "far": null
+   },
+   "NE": {
+    "near": null,
+    "far": {
+     "s": [
+      16,
+      64
+     ],
+     "h": [
+      14,
+      104
+     ],
+     "w": 13
+    }
+   },
+   "W": {
+    "near": null,
+    "far": null
+   },
+   "SW": {
+    "near": null,
+    "far": {
+     "s": [
+      30,
+      62
+     ],
+     "h": [
+      27,
+      104
+     ],
+     "w": 13
+    }
+   },
+   "NW": {
+    "near": null,
+    "far": {
+     "s": [
+      84,
+      66
+     ],
+     "h": [
+      88,
+      104
+     ],
+     "w": 13
+    }
+   }
+  },
+  "brute": {
+   "idle": true,
+   "_note": "arms as thick as the torso already hang forward: the idle pose is the reach"
+  },
+  "obese_male": {
+   "params": {
+    "arm_w": 1.75,
+    "arm_s": 0.3,
+    "arm_h": 0.71
+   }
+  },
+  "obese_female": {
+   "params": {
+    "arm_w": 1.4,
+    "arm_s": 0.31,
+    "arm_h": 0.68,
+    "far_dark": 0.88
+   },
+   "_note": "the far arm of the front views sits behind the belly: only its sleeve and hand are on the silhouette edge",
+   "SE": {
+    "far": {
+     "s": [
+      115,
+      70
+     ],
+     "e": [
+      121,
+      92
+     ],
+     "h": [
+      127,
+      128
+     ],
+     "w": 13
+    }
+   },
+   "SW": {
+    "far": {
+     "s": [
+      38,
+      70
+     ],
+     "e": [
+      33,
+      94
+     ],
+     "h": [
+      28,
+      128
+     ],
+     "w": 13
+    }
+   },
+   "NE": {
+    "near": {
+     "s": [
+      90,
+      68
+     ],
+     "e": [
+      96,
+      92
+     ],
+     "h": [
+      106,
+      126
+     ],
+     "w": 22
+    }
+   },
+   "NW": {
+    "near": {
+     "s": [
+      51,
+      68
+     ],
+     "e": [
+      46,
+      92
+     ],
+     "h": [
+      37,
+      126
+     ],
+     "w": 22
+    }
+   }
+  },
+  "missing_right_forearm": {
+   "params": {
+    "arm_h": 0.82
+   },
+   "_note": "the sleeve has the colour of the jacket: in profile only the capsule of the arm is lifted (wide 1), not everything that looks like it",
+   "E": {
+    "near": {
+     "wide": 1.0
+    }
+   },
+   "W": {
+    "near": {
+     "wide": 1.0
+    }
+   }
+  },
+  "runner": {
+   "idle": true,
+   "_note": "bent, long arms already hang forward with the claws out: the idle pose is the reach"
+  },
+  "elderly_female": {
+   "idle": true,
+   "_note": "idle already holds both hands out in front, bent at the elbows"
+  },
+  "woman": {
+   "idle": true,
+   "_note": "she holds the violin in both hands, arms bent in front of her chest: the idle pose is the reach (the arms are the same colour as the coat, nothing to lift)"
+  }
+ }
+}

@@ -4,30 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#141a14">
-<meta name="description" content="Survive the Cold Vale outbreak. Pick a world preset, set your own rules and scavenge for supplies.">
-<title>Last CloneZ</title>
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="description" content="Grim isometric zombie survival you play free in the browser. Scavenge, barricade and follow the radio rumour through a 30-day story, on phone or PC.">
+<title>Last CloneZ · Zombie survival in your browser</title>
+<link rel="icon" href="icon.svg?v=branding-1" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/share/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Last CloneZ">
+<meta property="og:title" content="Last CloneZ · Zombie survival in your browser">
+<meta property="og:description" content="Scavenge, barricade and outlast the dead in a grim isometric survival game. Free, no install, phone or PC.">
+<meta property="og:url" content="https://last-clonez.pro-vfm.workers.dev/">
+<meta property="og:image" content="https://last-clonez.pro-vfm.workers.dev/assets/share/share-card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Survivors and infected on a dark isometric street, with the Last CloneZ title">
+<meta name="twitter:card" content="summary_large_image">
 <link id="micro-zombie-atlas" rel="preload" as="image" href="micro-zombies.png?v=0.34">
-<link rel="stylesheet" href="style.css?v=menu-4">
-<script src="data.js?v=story-21" defer></script>
-<script src="research.js?v=logbook-1" defer></script>
+<link rel="stylesheet" href="style.css?v=branding-2">
+<script src="data.js?v=seta-pais-2" defer></script>
 <script src="legacy-level.js?v=0.33" defer></script>
 <script src="level.js?v=0.33" defer></script>
 <script src="expedition.js?v=0.33" defer></script>
-<script src="regions.js?v=fortress-4" defer></script>
-<script src="homes.js?v=0.33" defer></script>
-<script src="chronicle.js?v=origins-3" defer></script>
-<script src="world.js?v=difficulty-2" defer></script>
+<script src="regions.js?v=clean-1" defer></script>
+<script src="homes.js?v=names-1" defer></script>
+<script src="chronicle.js?v=names-1" defer></script>
+<script src="world.js?v=infected-1" defer></script>
 <script src="atmosphere.js?v=0.34" defer></script>
-<script src="recordings.js?v=zombie-bank" defer></script>
-<script src="soundscape.js?v=volume-1" defer></script>
-<script src="afterlife.js?v=0.33-sprites" defer></script>
-<script src="field-stories.js?v=3" defer></script>
+<script src="recordings.js?v=cc0-1" defer></script>
+<script src="soundscape.js?v=fb-10" defer></script>
+<script src="afterlife.js?v=fb-9" defer></script>
+<script src="field-stories.js?v=fb-3" defer></script>
 <script src="campaign-hints.js?v=story-5" defer></script>
-<script src="campaign.js?v=campaign-4" defer></script>
-<script src="sim.js?v=story-24" defer></script>
-<script src="view.js?v=chars-18" defer></script>
-<script src="game.js?v=story-14" defer></script>
+<script src="campaign.js?v=fb-6" defer></script>
+<script src="sim.js?v=seta-pais-2" defer></script>
+<script src="view.js?v=grab-arms-1" defer></script>
+<script src="game.js?v=objetivo-2" defer></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -69,7 +82,7 @@
 
 <div class="app" id="game-app">
 <header class="mast">
-  <div class="brand"><div class="brand-mark"><svg class="icon"><use href="#home"/></svg></div><div><div class="brand-name">LAST CLONEZ</div><div class="brand-sub">COLD VALE</div></div></div>
+  <div class="brand"><img class="brand-logo" src="assets/brand/last-clonez-logo.png" width="1774" height="887" alt="Last CloneZ"><div class="brand-sub">COLD VALE</div></div>
   <button id="save-btn" class="save-state" title="Save now"><span class="save-dot"></span><span id="save-status">VERSION 0.34</span></button>
   <nav class="nav" aria-label="Controls">
     <button class="icon-button" id="map-btn" aria-label="Map" title="Map · M"><svg class="icon"><use href="#map"/></svg></button>
@@ -93,6 +106,8 @@
       <div class="onboarding" id="onboarding" hidden>
         <strong id="pinned-goal" role="status"></strong>
         <span id="guide-hint" role="status"></span>
+        <button type="button" class="small-button hud-help" id="hint-btn" hidden>Show hint</button>
+        <button type="button" class="small-button hud-help" id="opening-skip" hidden>Skip</button>
       </div>
     </div>
     <div class="viewport">
@@ -104,7 +119,7 @@
       <div class="world-tools" id="world-tools" hidden><button id="zoom-out" aria-label="Zoom out">−</button><span id="zoom-label">1×</span><button id="zoom-in" aria-label="Zoom in">+</button><button id="roof-toggle" aria-pressed="false" aria-label="Hide roofs" title="Roofs · T"><svg class="icon"><use href="#home"/></svg><span>Roofs</span></button></div>
       <div id="move-stick" class="move-stick" role="group" aria-label="Drag to move" hidden><span class="stick-guide">MOVE</span><span id="stick-knob" class="stick-knob"></span></div>
       <div class="touch-controls" id="touch-controls" role="group" aria-label="Touch actions" hidden>
-        <button type="button" id="touch-attack" hidden><svg class="icon" aria-hidden="true"><use href="#aim"/></svg><span id="touch-attack-label">Attack</span></button>
+        <button type="button" id="touch-attack" hidden><svg class="icon" aria-hidden="true"><use id="touch-attack-icon" href="#aim"/></svg><span id="touch-attack-label">Attack</span></button>
         <button type="button" id="touch-use"><svg class="icon" aria-hidden="true"><use id="touch-use-icon" href="#search"/></svg><span id="touch-use-label">Use</span></button>
         <button type="button" id="touch-shove"><svg class="icon" aria-hidden="true"><use id="touch-shove-icon" href="#shove"/></svg><span id="touch-shove-label">Shove</span></button>
         <button type="button" id="touch-run" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#bolt"/></svg>Run</button>
@@ -115,17 +130,20 @@
         <div class="hero-inner">
           <div class="hero-copy">
             <div class="eyebrow"><span></span> COLD VALE · 87.6 FM</div>
-            <h1>Last <br><strong>Clone<i>Z</i></strong></h1>
+            <h1 class="logo-heading" aria-label="Last CloneZ"><img class="hero-logo" src="assets/brand/last-clonez-logo.png" width="1774" height="887" alt=""></h1>
             <p>Pip and Vic tried to clone a zombie game. Their AI made a real virus and put them in Survival Mode.</p>
             <p>Search abandoned towns, scavenge supplies and stay alive. Every building might contain something useful, something terrible, or something deeply stupid.</p>
           </div>
           <div class="hero-setup">
             <button class="start-button" id="continue-btn" hidden><svg class="icon"><use href="#play"/></svg> Continue <svg class="icon end-icon"><use href="#arrow"/></svg></button>
+            <button class="start-button" id="new-run-btn" type="button" hidden><svg class="icon"><use href="#play"/></svg> Start a new run <svg class="icon end-icon"><use href="#arrow"/></svg></button>
             <p class="setup-divider" id="new-game-label">Start a new game</p>
+            <button class="start-button easy-first" id="easy-first-btn" type="button" hidden><svg class="icon"><use href="#play"/></svg> Easy · 30 Days (guided) <svg class="icon end-icon"><use href="#arrow"/></svg></button>
+            <p class="recommended-detail easy-first-detail" id="easy-first-detail" hidden>New to survival games? Start here: fewer infected, slower hunger and thirst, goals that guide you.</p>
             <button class="start-button primary-start" id="story-btn" type="button"><svg class="icon"><use href="#play"/></svg> Story campaign <svg class="icon end-icon"><use href="#arrow"/></svg></button>
             <p class="recommended-detail">30 days · Follow the radio rumour · About 15 minutes per day</p>
             <button class="start-button" id="recommended-btn" type="button"><svg class="icon"><use href="#play"/></svg> Survival <svg class="icon end-icon"><use href="#arrow"/></svg></button>
-            <p class="recommended-detail">Same world and villains · No calendar · Marked map</p>
+            <p class="recommended-detail">Same world and villains · No calendar · No hints</p>
             <details id="advanced-start" class="advanced-start">
               <summary>More modes and options</summary>
               <button class="small-button" id="longhaul-btn" type="button">Easy · 30 Days (guided)</button>
@@ -164,8 +182,12 @@
               </details>
               <button class="start-button" id="start-btn"><svg class="icon"><use href="#play"/></svg> Start with these options <svg class="icon end-icon"><use href="#arrow"/></svg></button>
             </details>
-            <button class="small-button" id="opening-btn" type="button">Replay opening</button>
-            <button class="small-button" id="intro-btn" type="button">Beginner introduction</button>
+            <p class="learn-label" id="learn-label">Learn and replay</p>
+            <div class="learn-buttons" role="group" aria-labelledby="learn-label">
+              <button class="small-button" id="prologue-btn" type="button" title="Play the morning before it all went wrong. Never saved.">Prologue · Cold Vale, 08:42</button>
+              <button class="small-button" id="opening-btn" type="button" title="Watch the opening story again.">Opening story</button>
+              <button class="small-button" id="intro-btn" type="button" title="Practise moving, looting and fighting.">Controls tutorial</button>
+            </div>
             <div class="hero-foot"><span><svg class="icon"><use href="#save"/></svg> AUTOSAVE</span></div>
           </div>
         </div>
@@ -188,7 +210,8 @@
         <button id="search-btn" disabled><svg class="icon"><use href="#search"/></svg><span id="context-label">Use</span><kbd>F</kbd></button>
         <button id="attack-btn" title="Attack an infected target in range" disabled><svg class="icon"><use href="#aim"/></svg><span>Attack</span><kbd>␣</kbd></button>
         <button id="shove-btn" disabled><svg class="icon"><use href="#shove"/></svg><span id="shove-label">Shove</span><kbd>X</kbd></button>
-        <button id="sneak-btn" disabled aria-pressed="false"><svg class="icon"><use href="#sneak"/></svg><span>Sneak</span><kbd>C</kbd></button>
+        <button id="sneak-btn" disabled aria-pressed="false" title="Sneak: slow and quiet, infected notice you less (C)"><svg class="icon"><use href="#sneak"/></svg><span>Sneak</span><kbd>C</kbd></button>
+        <button id="run-btn" disabled aria-pressed="false" title="Run: fast and loud, uses stamina (toggle here, or hold Shift)"><svg class="icon"><use href="#bolt"/></svg><span>Run</span><kbd>⇧</kbd></button>
         <button id="pack-btn" disabled><svg class="icon"><use href="#pack"/></svg><span>Inventory</span><kbd>I</kbd></button>
       </div>
       <div class="quick-belt" id="quick-belt" role="group" aria-label="Quick belt" hidden></div>

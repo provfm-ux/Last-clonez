@@ -2,17 +2,64 @@
 
 const Soundscape = (() => {
   const buffers = new WeakMap(), playing = new WeakMap(), sampleRate = 16000, tau = 2 * Math.PI;
-  const recordings = new WeakMap(), zombieBanks = new WeakMap();
-  const maxVoices = 10;
+  // Sharp transients (glass, steps, hits) are baked at a higher rate so their crack and air survive; drones stay at 16 kHz.
+  const crispRate = 32000;
+  const crisp = new Set(["twig","tin","wings","glass","doorOpen","doorClose","windowSlide","glassSmash","pry","hammer",
+    "stepSoft","stepHard","strike","shot","crash","idolClick","doorSlam","tapSocial","swing","hitBlunt","hitBlade","chopWood"]);
+  // Cues heard over and over get several baked takes (same recipe, different noise seed) so repeats stop sounding identical.
+  const takes = {stepSoft:4,stepHard:4,strike:4,shot:3,crash:3,hammer:3,pry:3,glassSmash:3,doorOpen:3,doorClose:3,
+    windowSlide:3,twig:3,swing:4,hitBlunt:4,hitBlade:4,chopWood:4};
+  const lastTake = new WeakMap();
+  // Modal impacts: a struck object rings at a few inharmonic resonances [Hz, level, decay per second].
+  // Wood thocks and dies fast, metal clangs and rings, stone is a dull short knock.
+  const materials = {
+    wood:{modes:[[190,1,24],[431,.62,31],[707,.41,42],[1183,.24,58]],ring:0},
+    metal:{modes:[[523,1,5],[1372,.72,6.5],[2251,.5,8],[3483,.34,10],[4912,.2,13]],ring:.55},
+    stone:{modes:[[262,1,42],[613,.48,58],[1489,.27,75]],ring:0}
+  };
+  // When each recipe strikes, how much of the final sound is the object's own ring, and how fast that ring dies
+  // (damp multiplies every decay; playtest: only the hammer may ring long, the rest stays dry).
+  const strikes = {crash:{at:[.02,.041,.112,.201],mix:.55,damp:2}, hammer:{at:[.012,.145,.331],mix:.55,damp:1},
+    doorClose:{at:[.048],mix:.3,damp:2.4}, doorSlam:{at:[.02],mix:.5,damp:2}, strike:{at:[.027],mix:.35,damp:2.4},
+    chopWood:{at:[.004],mix:.45,damp:1.3}};
+  const modal = (material,hits,t,detune,damp = 1) => {
+    let sum = 0;
+    for (let h = 0; h < hits.length; h++) {
+      if (t < hits[h]) break;
+      const since = t-hits[h], level = h ? .7 ** h : 1;
+      for (const [hz,amp,decay] of material.modes) sum += level*amp*Math.exp(-decay*damp*since)*Math.sin(tau*hz*detune*since);
+    }
+    return sum;
+  };
+  const materialFor = (kind,name) => Object.hasOwn(strikes,kind) && Object.hasOwn(materials,name ?? "") ? name : "";
+  const recordings = new WeakMap(), zombieBanks = new WeakMap(), singles = new WeakMap();
+  // Keep the mix sparse (playtest: too crowded near infected): few voices at once, and each kind of voice spaced out.
+  const maxVoices = 7, infectedVoices = {idle:2, chase:2, other:3};
+  const voiceGaps = {idle:2.5, notice:1, chase:2, attack:.7, hit:.5, death:.4};      // seconds between two of the same role
+  const playerVoices = new Set(["painLight","painHard","painHeavy","effort","bitten","grabbed","breathless","cough"]);
+  const lastAt = new WeakMap(), voicesNow = new WeakMap();
+  function spaced(ctx, key, gap) {
+    let times = lastAt.get(ctx);
+    if (!times) { times = new Map(); lastAt.set(ctx,times); }
+    const now = performance.now();
+    if (now - (times.get(key) ?? -1e9) < gap * 1000) return false;
+    times.set(key,now);
+    return true;
+  }
+  function voicesFor(ctx) {
+    if (!voicesNow.has(ctx)) voicesNow.set(ctx,{infected:new Set(), player:new Set()});
+    return voicesNow.get(ctx);
+  }
   // Volume groups (audio-design): one 0..1 slider per group, applied squared so the whole slider travel is audible; 0 is silence.
   const volumes = {music:1, effects:1, infected:1};
-  const group = cue => cue.kind === "tension" ? "music" :
+  const group = cue => ["tension","danger","violin"].includes(cue.kind) ? "music" :
     cue.kind.startsWith("zombie.") || cue.zombieVoice || ["near","distant","horde","tapSocial"].includes(cue.kind) ? "infected" : "effects";
   function setVolumes(values) {
     for (const key of Object.keys(volumes)) if (Number.isFinite(values?.[key])) volumes[key] = Math.min(1, Math.max(0, values[key]));
     return {...volumes};
   }
   const zombieGains = {idle:.19,notice:.29,chase:.22,attack:.37,hit:.33,death:.40};
+  const outdoor = .25;
   const configs = {
     distant:{seconds:2.4,gain:.27,cut:560}, near:{seconds:1.28,gain:.34,cut:1800},
     horde:{seconds:3.2,gain:.43,cut:990}, twig:{seconds:.57,gain:.37,cut:2500},
@@ -20,30 +67,68 @@ const Soundscape = (() => {
     crib:{seconds:1.45,gain:.24,cut:1700}, alarm:{seconds:1.9,gain:.32,cut:2200},
     wings:{seconds:.65,gain:.3,cut:2600}, heartbeat:{seconds:.8,gain:.36,cut:340},
     footsteps:{seconds:.85,gain:.29,cut:1250}, glass:{seconds:.65,gain:.24,cut:3000},
-    stone:{seconds:1.65,gain:.25,cut:1400},
+    stone:{seconds:.8,gain:.25,cut:1400},
     doorOpen:{seconds:.38,gain:.16,cut:3100}, doorClose:{seconds:.23,gain:.18,cut:2200},
     windowSlide:{seconds:.28,gain:.14,cut:3600}, glassSmash:{seconds:.53,gain:.21,cut:5900},
     pry:{seconds:.29,gain:.17,cut:3300}, hammer:{seconds:.45,gain:.17,cut:2800},
     stepSoft:{seconds:.14,gain:.026,cut:1350}, stepHard:{seconds:.15,gain:.030,cut:2300},
     strike:{seconds:.15,gain:.18,cut:2400}, shot:{seconds:.42,gain:.26,cut:4700},
+    // Melee (listening notes: every weapon should sound the same family and satisfying): a whoosh, then flesh.
+    swing:{seconds:.2,gain:.09,cut:5200}, hitBlunt:{seconds:.24,gain:.3,cut:3200}, hitBlade:{seconds:.28,gain:.27,cut:5600},
+    chopWood:{seconds:.42,gain:.26,cut:4800},
     crash:{seconds:.49,gain:.23,cut:2700},
     idolClick:{seconds:.9,gain:.24,cut:2600}, doorSlam:{seconds:.75,gain:.3,cut:1900}, tension:{seconds:6.5,gain:.2,cut:700},
-    tapSocial:{seconds:2.6,gain:.3,cut:3800}
+    tapSocial:{seconds:2.6,gain:.3,cut:3800},
+    // Recorded cues made by tools/sounds/generate.js (file:true = no synth fallback; lazy = load on first use, not at start).
+    // Loops play on the ambience channel (Soundscape.ambience); flat = heard at the listener (no distance or pan).
+    // Outdoor weather and night sit at a quarter of their first level (playtest: they were too present).
+    ...Object.fromEntries([
+      ["rainLight",.35*outdoor],["rainHeavy",.4*outdoor],["rainIndoor",.16*outdoor],["windBreeze",.5*outdoor],["night",.35*outdoor],["fire",.45],["engine",.35,{native:true}],["generatorRun",.3],["drip",.3]
+    ].map(([id,gain,extra]) => [id,{seconds:0,gain,cut:20000,file:true,lazy:true,loop:true,...extra}])),
+    ...Object.fromEntries([
+      ["thunderNear",.5*outdoor,{flat:true,lazy:true}],["thunderFar",.45*outdoor,{flat:true,lazy:true}],["windHowl",.6*outdoor,{flat:true,lazy:true}],
+      ["effort",.28,{flat:true}],["molotov",.4],["carStart",.35],["carSkid",.35],
+      ["generatorStart",.3],["generatorStop",.3],["tapRun",.3],["painLight",.3,{flat:true}],["painHard",.3,{flat:true}],
+      ["painHeavy",.3,{flat:true}],["bitten",.35,{flat:true}],["grabbed",.3,{flat:true}],["breathless",.22,{flat:true,lazy:true,single:true}],
+      ["cough",.28,{flat:true}],["eat",.25,{flat:true}],["drink",.25,{flat:true}],["bandage",.25,{flat:true}],["craft",.25,{flat:true}],
+      ["zip",.22,{flat:true}],["flashlight",.18,{flat:true}],["dryFire",.25,{flat:true}],
+      ...["Click","Open","Close","Confirm","Error","Notify","LevelUp"].map(n => ["ui" + n,.12,{flat:true}]),
+      ["danger",.25,{flat:true,lazy:true,single:true}],["violin",.3,{lazy:true,single:true}]
+    ].map(([id,gain,extra]) => [id,{seconds:0,gain,cut:20000,file:true,...extra}])),
+    // Recorded footsteps for a surface (played through stepSoft/stepHard, so these gains are never used).
+    stepConcrete:{seconds:0,gain:0,cut:20000,file:true}, stepFloor:{seconds:0,gain:0,cut:20000,file:true}
   };
+  // The recorded tension music is a 30 s piece: it replaces the synth drone and never stacks on itself.
+  configs.tension = {...configs.tension, lazy:true, single:true};
+  // Room reverb (approved in the listening review): how much of each cue goes to the room, and each room's sound.
+  for (const [kinds,room] of [[["shot","doorSlam","doorOpen","doorClose","crash","glassSmash","hammer","pry","strike","windowSlide","hitBlunt","hitBlade","chopWood"],1],
+    [["stepSoft","stepHard"],.5]]) for (const kind of kinds) configs[kind].room = room;
+  const rooms = {"small-room":{rt:.35,wet:.3,early:[.004,.009,.013],bright:6000,dark:1500},
+    house:{rt:.75,wet:.35,early:[.007,.012,.019,.027],bright:5000,dark:900},
+    "cinema-hall":{rt:2.2,wet:.45,early:[.021,.034,.052,.071],bright:4500,dark:700},
+    cave:{rt:3.4,wet:.5,early:[.031,.063,.094,.141,.188],bright:8000,dark:2200},
+    outdoors:{rt:0,wet:.3,slap:[[.13,.25],[.29,.12]]}};
 
   const tone = (hz,t) => Math.sin(tau*hz*t);
   const tap = (t,at,decay) => t < at ? 0 : Math.exp(-(t-at)*decay);
   const breath = (t,length,rate) => Math.sin(Math.PI*Math.min(1,t/length)) ** 1.5 * (.69+.31*Math.sin(rate*t)**2);
 
-  function makeBuffer(ctx, kind) {
-    const config = configs[kind], buffer = ctx.createBuffer(1,Math.ceil(config.seconds*sampleRate),sampleRate);
+  function makeBuffer(ctx, kind, take = 0, materialName = "") {
+    const material = materials[materialName], impact = material && strikes[kind];
+    const config = configs[kind], rate = crisp.has(kind) ? crispRate : sampleRate;
+    // Metal keeps ringing after the recipe ends, so its buffer is longer.
+    const seconds = config.seconds + (material?.ring ?? 0) / (impact?.damp ?? 1);
+    const detune = 1 + (Level.seeded(take*911+kind.length)()-.5)*.06;
+    const buffer = ctx.createBuffer(1,Math.ceil(seconds*rate),rate);
     const output = buffer.getChannelData(0);
-    const rng = Level.seeded(kind.length * 137 + config.cut);
+    const rng = Level.seeded(kind.length * 137 + config.cut + take * 7919);
+    // The noise smoothing was tuned per 16 kHz sample; rescale it so the colour is the same at any rate.
+    const smooth = a => 1 - (1 - a) ** (sampleRate / rate), grainRate = smooth(.18), bodyRate = smooth(.055);
     let grain = 0, body = 0, previousNoise = 0;
     for (let i = 0; i < output.length; i++) {
-      const t = i/sampleRate, fuzz = 2*rng()-1;
-      grain += (fuzz-grain)*.18;
-      body += (grain-body)*.055;
+      const t = i/rate, fuzz = 2*rng()-1;
+      grain += (fuzz-grain)*grainRate;
+      body += (grain-body)*bodyRate;
       const edge = (fuzz-previousNoise)*.5, texture = grain-body;
       previousNoise = fuzz;
       const voice = .55*tone(63+9*Math.sin(t*4),t) + .16*tone(130+11*Math.cos(t*4),t) + .13*tone(197,t);
@@ -92,9 +177,22 @@ const Soundscape = (() => {
         case "pry":
           sample = (.73*texture+.14*edge)*breath(t,config.seconds,49) +
             (.50*texture+.27*tone(256,t))*tap(t,.191,59) + .24*edge*tap(t,.208,110); break;
-        case "hammer":
-          sample = (.55*texture+.31*tone(216,t)+.16*tone(323,t)+.21*edge)*
-            (tap(t,.012,67)+.68*tap(t,.145,73)+.48*tap(t,.331,58)); break;
+        case "hammer": { // hammer on a nail into a board: bright steel ping on top of the wooden knock
+          const blows = tap(t,.012,67)+.68*tap(t,.145,73)+.48*tap(t,.331,58), pings = tap(t,.012,95)+.68*tap(t,.145,100)+.5*tap(t,.331,85);
+          sample = (.55*texture+.31*tone(216,t)+.16*tone(323,t)+.21*edge)*blows + (.2*tone(2380,t)+.11*tone(3517,t)+.05*tone(5110,t))*pings; break;
+        }
+        case "swing": // air cut by the swing, rising then gone
+          sample = (.85*texture+.25*edge)*Math.sin(Math.PI*Math.min(1,t/.17)) ** 2; break;
+        case "hitBlunt": // meaty thud, a crunch of bone just after
+          sample = (.6*tone(72-40*t,t)+.32*tone(121,t)+.55*body)*tap(t,.004,28) + (.5*edge+.45*texture)*tap(t,.006,75) +
+            .34*edge*tap(t,.034,150) + .2*texture*tap(t,.05,60); break;
+        case "hitBlade": { // the edge bites in, then a short wet tear
+          const wet = .4*grain*tap(t,.035,22)*(.6+.4*Math.sin(tau*31*t));
+          sample = (.75*edge+.3*texture)*tap(t,.003,130) + (.42*tone(158,t)+.38*body)*tap(t,.006,46) + wet; break;
+        }
+        case "chopWood": // axe biting into wood: hard thock and the fibres cracking
+          sample = (.75*edge+.35*texture)*tap(t,.004,90) + (.4*tone(140,t)+.3*body)*tap(t,.004,40) +
+            .32*edge*(tap(t,.06,60)+.6*tap(t,.11,80)); break;
         case "stepSoft":
           sample = (.54*texture+.16*edge)*(.69*tap(t,.013,55)+.5*tap(t,.032,41)+.29*tap(t,.067,55)) +
             (.82*body+.11*tone(88,t))*tap(t,.022,39); break;
@@ -112,7 +210,7 @@ const Soundscape = (() => {
             (.52*texture+.21*edge+.13*tone(437,t))*
             (tap(t,.041,39)+.59*tap(t,.112,46)+.31*tap(t,.201,23)); break;
         case "stone": {
-          const impact = tap(t,.03,23)+.55*tap(t,.19,18)+.37*tap(t,.37,16)+.2*tap(t,.63,13)+.12*tap(t,.87,13);
+          const impact = tap(t,.03,34)+.5*tap(t,.15,40)+.28*tap(t,.27,46); // short clatter, no long tail
           sample = (.56*grain+.36*tone(224,t)+.14*tone(317,t))*impact; break;
         }
         case "fungus":
@@ -139,9 +237,69 @@ const Soundscape = (() => {
         case "alarm":
           sample = .5*(tone(910,t)+.4*tone(1710,t))*Number(t% .46 < .17)*Math.min(1,(config.seconds-t)*12); break;
       }
-      const fade = Math.max(0,Math.min(1,(config.seconds-t)*24));
+      if (impact) sample = sample*(1-impact.mix) + impact.mix*.42*modal(material,impact.at,t,detune,impact.damp);
+      const fade = Math.max(0,Math.min(1,(seconds-t)*24));
       output[i] = sample*fade;
     }
+    return buffer;
+  }
+
+  // Footsteps by surface: heel then toe, each surface its own texture. Loudness is set by the target peak.
+  const steps = {grass:{seconds:.2,peak:.21}, sand:{seconds:.2,peak:.23}, gravel:{seconds:.24,peak:.38},
+    concrete:{seconds:.16,peak:.42}, wood:{seconds:.22,peak:.44}, floor:{seconds:.22,peak:.44}, water:{seconds:.36,peak:.38}, puddle:{seconds:.3,peak:.4}};
+
+  function makeStep(ctx, surface, take) {
+    const {seconds,peak} = steps[surface], rate = crispRate;
+    const buffer = ctx.createBuffer(1,Math.ceil(seconds*rate),rate), output = buffer.getChannelData(0);
+    const rng = Level.seeded(surface.length*389 + take*7919 + 17);
+    const smooth = a => 1 - (1 - a) ** (sampleRate / rate), grainRate = smooth(.18), bodyRate = smooth(.055);
+    const heel = .008+.006*rng(), toe = heel+.045+.03*rng(), detune = .96+.08*rng();
+    // Water: a few droplets that chirp upward after the foot lands.
+    const drops = Array.from({length:4},() => ({at:heel+.02+.14*rng(), hz:650+900*rng(), level:.25+.3*rng()}));
+    const splash = t => {
+      let sum = 0;
+      for (const drop of drops) if (t >= drop.at) {
+        const since = t-drop.at;
+        sum += drop.level*Math.exp(-since*55)*Math.sin(tau*drop.hz*(since+3*since*since));
+      }
+      return sum;
+    };
+    let grain = 0, body = 0, previousNoise = 0, loudest = 0;
+    for (let i = 0; i < output.length; i++) {
+      const t = i/rate, fuzz = 2*rng()-1;
+      grain += (fuzz-grain)*grainRate;
+      body += (grain-body)*bodyRate;
+      const edge = (fuzz-previousNoise)*.5, texture = grain-body;
+      previousNoise = fuzz;
+      let sample = 0;
+      switch (surface) {
+        case "grass": // blades brushing, a soft muffled thud
+          sample = (.7*texture+.25*grain)*(tap(t,heel,26)+.7*tap(t,toe,30)) + .35*body*tap(t,heel,45); break;
+        case "sand": { // sparse grains crunching
+          const grains = rng() < .08 ? fuzz : 0;
+          sample = (.5*texture+.9*grains)*(tap(t,heel,30)+.7*tap(t,toe,34)) + .3*body*tap(t,heel,50); break;
+        }
+        case "gravel": { // dense bright stones shifting under the sole
+          const stones = rng() < .22 ? 2*edge : 0;
+          sample = (stones+.35*texture)*(tap(t,heel,22)+.8*tap(t,toe,24)) + .25*tone(120,t)*tap(t,heel,60); break;
+        }
+        case "concrete": // sharp heel click, a short scuff
+          sample = (.8*edge+.3*texture)*(tap(t,heel,110)+.7*tap(t,toe,120)) +
+            (.35*tone(150,t)+.3*body)*tap(t,heel,70) + .2*texture*tap(t,toe,40); break;
+        case "floor": // indoor floor (the recorded carpet steps replace this when loaded)
+        case "wood": // hollow boards: low thump and a short wooden ring
+          sample = (.45*tone(105,t)+.25*tone(187,t)+.4*body)*tap(t,heel,55) +
+            .12*modal(materials.wood,[heel,toe],t,detune,1.8) + .3*edge*tap(t,toe,120); break;
+        case "water": // wading: a wash of noise and droplets
+          sample = (.7*texture+.4*edge)*tap(t,heel,14) + .5*grain*tap(t,toe,18) + splash(t); break;
+        case "puddle": // hard ground under a thin layer of water
+          sample = .6*(.8*edge+.3*texture)*tap(t,heel,110) + .4*(.6*texture+.3*edge)*tap(t,heel,22) + .7*splash(t); break;
+      }
+      const fade = Math.max(0,Math.min(1,(seconds-t)*40));
+      output[i] = sample*fade;
+      loudest = Math.max(loudest,Math.abs(output[i]));
+    }
+    if (loudest > 0) for (let i = 0; i < output.length; i++) output[i] *= peak/loudest;
     return buffer;
   }
 
@@ -158,14 +316,28 @@ const Soundscape = (() => {
   async function preload(ctx) {
     if (!ctx) return;
     bankFor(ctx);
-    if (!recordings.has(ctx)) {
-      const clips = new Map();
-      const ready = Promise.all(Object.entries(Recordings).filter(([id]) => Object.hasOwn(configs,id)).map(async ([id,path]) => {
-        try { clips.set(id,await decodeRecording(ctx,path)); } catch { /* Keep the current synth for this cue. */ }
-      }));
-      recordings.set(ctx,{clips,ready});
-    }
-    await recordings.get(ctx).ready;
+    const library = recordingsFor(ctx);
+    if (!library.ready) library.ready = Promise.all(Object.keys(Recordings).filter(id => Object.hasOwn(configs,id) && !configs[id].lazy).map(id => load(ctx,id)));
+    await library.ready;
+  }
+
+  function recordingsFor(ctx) {
+    if (!recordings.has(ctx)) recordings.set(ctx,{clips:new Map(),loading:new Map(),ready:null});
+    return recordings.get(ctx);
+  }
+  // Decode one recorded cue once; a failed file keeps the synth (or silence for file-only cues).
+  function load(ctx, id) {
+    const library = recordingsFor(ctx);
+    if (!library.loading.has(id)) library.loading.set(id,(async () => {
+      try {
+        const files = [].concat(Recordings[id]), clips = (await Promise.all(files.map(file => decodeRecording(ctx,file).catch(() => null)))).filter(Boolean);
+        if (!clips.length) return null;
+        const clip = Array.isArray(Recordings[id]) ? clips : clips[0];
+        library.clips.set(id,clip); return clip;
+      }
+      catch { return null; }
+    })());
+    return library.loading.get(id);
   }
 
   function bankFor(ctx) {
@@ -194,10 +366,10 @@ const Soundscape = (() => {
 
   async function playZombie(ctx,cue,listener,role) {
     const range = Math.hypot(cue.x-listener.x,cue.y-listener.y);
-    const limit = role === "idle" || role === "chase" ? maxVoices-3 : maxVoices;
-    if (range > 20 || (playing.get(ctx)?.size ?? 0) >= limit) return;
+    const background = role === "idle" || role === "chase", limit = background ? infectedVoices[role] : infectedVoices.other;
+    if (range > 20 || (playing.get(ctx)?.size ?? 0) >= maxVoices || voicesFor(ctx).infected.size >= limit) return;
     const bank = bankFor(ctx), generation = bank.generation;
-    if (bank.pending >= (limit === maxVoices ? 3 : 2)) return;
+    if (bank.pending >= (background ? 1 : 2) || !spaced(ctx,"infected:" + role,voiceGaps[role])) return;
     bank.pending++;
     const started = performance.now();
     try {
@@ -212,8 +384,8 @@ const Soundscape = (() => {
       bank.picks.set(cue.entity,path);
       const sample = await zombieClip(ctx,bank,[path,entry.files_mp3?.[index]].filter(Boolean));
       if (sample && generation === bank.generation && performance.now()-started < 900 &&
-          ctx.state === "running" && (playing.get(ctx)?.size ?? 0) < limit) {
-        output(ctx,cue,listener,sample,{cut:6800,gain:zombieGains[role]},.96+Math.random()*.08,true);
+          ctx.state === "running" && (playing.get(ctx)?.size ?? 0) < maxVoices && voicesFor(ctx).infected.size < limit) {
+        output(ctx,cue,listener,sample,{cut:6800,gain:zombieGains[role]},.96+Math.random()*.08,true,role === "death" ? "fade" : null);
       }
     } catch { /* Audio is optional. */ }
     finally { bank.pending--; }
@@ -227,20 +399,65 @@ const Soundscape = (() => {
       return;
     }
     const config = Object.hasOwn(configs,cue.kind) ? configs[cue.kind] : null;
-    if (!config || (playing.get(ctx)?.size ?? 0) >= maxVoices) return;
+    if (!config || config.loop || (playing.get(ctx)?.size ?? 0) >= maxVoices) return;
+    if (config.single && singles.get(ctx)?.has(cue.kind)) return;
+    // One player voice at a time, spaced out; the error blip at most every 2 s.
+    if (playerVoices.has(cue.kind) && (voicesFor(ctx).player.size || !spaced(ctx,"player",.8))) return;
+    if (cue.kind === "uiError" && !spaced(ctx,"uiError",2)) return;
+    if (Object.hasOwn(Recordings,cue.kind) && !recordingsFor(ctx).clips.has(cue.kind)) {
+      // Not decoded yet (lazy cue, or still loading): play it once it is ready, unless that took too long.
+      const asked = performance.now();
+      if (config.file || config.lazy) {
+        load(ctx,cue.kind).then(clip => { if (clip && performance.now()-asked < 1500 && ctx.state === "running") play(ctx,cue,listener); });
+        return;
+      }
+    }
+    if (config.file && !recordingsFor(ctx).clips.has(cue.kind)) return;
     try {
       let library = buffers.get(ctx);
       if (!library) { library = new Map(); buffers.set(ctx,library); }
-      const recording = recordings.get(ctx)?.clips.get(cue.kind);
-      if (!recording && !library.has(cue.kind)) library.set(cue.kind,makeBuffer(ctx,cue.kind));
       const step = cue.kind === "stepSoft" || cue.kind === "stepHard";
-      output(ctx,cue,listener,recording ?? library.get(cue.kind),config,step ? .90+Math.random()*.20 : 1);
+      const surface = step && Object.hasOwn(steps,cue.surface ?? "") ? cue.surface : "";
+      // A surface with recorded steps (concrete, indoor floor) plays those; the others keep their synth texture.
+      const stepId = surface && "step" + surface[0].toUpperCase() + surface.slice(1);
+      const stored = recordings.get(ctx)?.clips.get(stepId && recordingsFor(ctx).clips.has(stepId) ? stepId : cue.kind);
+      // A cue with several recordings plays a different one each time it can.
+      const recording = Array.isArray(stored) ? pickRecording(ctx,stepId && recordingsFor(ctx).clips.has(stepId) ? stepId : cue.kind,stored) : stored;
+      const count = recording ? 1 : takes[cue.kind] ?? 1;
+      let last = lastTake.get(ctx);
+      if (!last) { last = new Map(); lastTake.set(ctx,last); }
+      // Pick a different take than last time so back-to-back repeats always change.
+      const previous = last.get(cue.kind) ?? -1;
+      let take = count > 1 ? Math.floor(Math.random()*(count-1)) : 0;
+      if (count > 1 && take >= previous && previous >= 0) take++;
+      last.set(cue.kind,take);
+      const material = materialFor(cue.kind,cue.kind === "chopWood" ? "wood" : cue.material);
+      const key = surface ? "step:" + surface + ":" + take : cue.kind + ":" + material + ":" + take;
+      if (!recording && !library.has(key)) library.set(key,surface ? makeStep(ctx,surface,take) : makeBuffer(ctx,cue.kind,take,material));
+      // The one gasp recording plays as different breaths: pitched up or down, and every other time it trails away.
+      const gasp = cue.kind === "breathless";
+      const pitch = gasp ? .86+Math.random()*.22 : step ? .90+Math.random()*.20 : count > 1 ? .96+Math.random()*.08 : 1;
+      output(ctx,cue,listener,recording ?? library.get(key),config,pitch,false,gasp && Math.random() < .5 ? "fade" : null);
     } catch { /* The on-screen cue remains available without audio. */ }
   }
 
-  function output(ctx,cue,listener,buffer,config,pitch = 1,zombie = false) {
+  const lastRecording = new WeakMap();
+  function pickRecording(ctx, kind, clips) {
+    let last = lastRecording.get(ctx);
+    if (!last) { last = new Map(); lastRecording.set(ctx,last); }
+    const options = clips.filter(clip => clip !== last.get(kind)), clip = (options.length ? options : clips)[Math.floor(Math.random()*(options.length || clips.length))];
+    last.set(kind,clip);
+    return clip;
+  }
+
+  // Under a roof everything in the world is a little quieter than in the open (listening notes); UI and the player's own voice stay.
+  const indoors = new WeakMap(), indoorGain = .7;
+  function setIndoor(ctx, inside) { if (ctx) indoors.set(ctx, Boolean(inside)); }
+  const quietIndoors = (ctx,cue,config) => indoors.get(ctx) && !config.flat && group(cue) !== "music" && !cue.kind.startsWith("ui");
+
+  function output(ctx,cue,listener,buffer,config,pitch = 1,zombie = false,shape = null) {
     const source = ctx.createBufferSource(), volume = ctx.createGain(), filter = ctx.createBiquadFilter();
-    const dx = cue.x-listener.x, dy = cue.y-listener.y, distance = Math.hypot(dx,dy);
+    const dx = config.flat ? 0 : cue.x-listener.x, dy = config.flat ? 0 : cue.y-listener.y, distance = Math.hypot(dx,dy);
     source.buffer = buffer;
     if (source.playbackRate) source.playbackRate.value = pitch;
     filter.type = "lowpass";
@@ -250,8 +467,16 @@ const Soundscape = (() => {
     const attenuation = zombieVoice
       ? (.09/(1+Math.max(0,distance-4)*.24) + .49*proximity**1.35) * (cue.muffled ? .62 : 1)
       : cue.kind === "horde" ? .8 : 1/(1+distance*.06);
-    volume.gain.value = config.gain * attenuation * (cue.intensity ?? 1) * volumes[group(cue)] ** 2;
+    volume.gain.value = config.gain * attenuation * (cue.intensity ?? 1) * volumes[group(cue)] ** 2 * (quietIndoors(ctx,cue,config) ? indoorGain : 1);
     source.connect(filter).connect(volume);
+    const now = ctx.currentTime ?? 0, length = buffer.duration ? buffer.duration / pitch : 0;
+    if (shape === "fade" && length && volume.gain.exponentialRampToValueAtTime) {
+      // Dying infected: the voice sinks and darkens until it is gone (listening review).
+      volume.gain.setValueAtTime(volume.gain.value,now); volume.gain.exponentialRampToValueAtTime(Math.max(1e-4,volume.gain.value*.04),now+length);
+      filter.frequency.setValueAtTime(filter.frequency.value,now); filter.frequency.exponentialRampToValueAtTime(900,now+length);
+    }
+    const room = config.room && roomFor(ctx);
+    if (room?.convolver) { const send = ctx.createGain(); send.gain.value = room.wet * config.room; volume.connect(send).connect(room.convolver); }
     if (ctx.createStereoPanner) {
       const pan = ctx.createStereoPanner();
       pan.pan.value = Math.min(.88,Math.max(-.88,(dx-dy)/Math.max(5,distance*1.3)));
@@ -260,9 +485,107 @@ const Soundscape = (() => {
     let sources = playing.get(ctx);
     if (!sources) { sources = new Set(); playing.set(ctx,sources); }
     sources.add(source);
-    source.onended = () => sources.delete(source);
+    let only = singles.get(ctx);
+    if (config.single) { if (!only) { only = new Map(); singles.set(ctx,only); } only.set(cue.kind,source); }
+    const voices = voicesFor(ctx), voiceSet = zombie ? voices.infected : playerVoices.has(cue.kind) ? voices.player : null;
+    voiceSet?.add(source);
+    source.onended = () => { sources.delete(source); voiceSet?.delete(source); if (only?.get(cue.kind) === source) only.delete(cue.kind); };
     const delay = Math.min(2, Math.max(0, cue.delay ?? 0));
     if (delay) source.start((ctx.currentTime ?? 0) + delay); else source.start();
+  }
+
+  // ---------- room reverb ----------
+  const roomStates = new WeakMap();
+  // Generated impulse response: early reflections and a noise tail that darkens as it dies (outdoors: two far echoes).
+  function impulse(ctx, room) {
+    const rate = ctx.sampleRate || 44100, length = Math.ceil(Math.max(room.rt*1.1,.4)*rate);
+    const buffer = ctx.createBuffer(1,length,rate), data = buffer.getChannelData(0), rng = Level.seeded(Math.round(room.rt*1000)+7);
+    data[0] = 1;
+    for (const at of room.early ?? []) data[Math.floor(at*rate)] += (rng() < .5 ? -1 : 1) * .45;
+    let lp = 0;
+    if (room.rt) for (let i = Math.floor(.01*rate); i < length; i++) {
+      const t = i/rate, cut = room.bright + (room.dark-room.bright)*Math.min(1,t/room.rt);
+      lp += (2*rng()-1-lp) * (1-Math.exp(-tau*cut/rate));
+      data[i] += lp * .5 * Math.exp(-6.9*t/room.rt);
+    }
+    for (const [at,gain] of room.slap ?? []) { let echo = 1; for (let i = Math.floor(at*rate); i < Math.min(length,Math.floor(at*rate)+300); i++) { data[i] += gain*echo*.3; echo *= .97; } }
+    return buffer;
+  }
+  // The room the listener is in ("small-room", "house", "cinema-hall", "cave", "outdoors", or null for none).
+  function setRoom(ctx, name) {
+    if (!ctx?.createConvolver) return;
+    let state = roomStates.get(ctx);
+    if (!state) { state = {name:null,cache:new Map()}; roomStates.set(ctx,state); }
+    if (state.name === name) return;
+    state.name = Object.hasOwn(rooms,name) ? name : null;
+    if (state.name && !state.cache.has(state.name)) {
+      try {
+        const convolver = ctx.createConvolver(); convolver.buffer = impulse(ctx,rooms[state.name]); convolver.connect(ctx.destination);
+        state.cache.set(state.name,convolver);
+      } catch { state.name = null; }
+    }
+  }
+  function roomFor(ctx) {
+    const state = roomStates.get(ctx);
+    return state?.name ? {wet:rooms[state.name].wet, convolver:state.cache.get(state.name)} : null;
+  }
+
+  // ---------- ambience loops ----------
+  // levels: {cueId: level 0..1 | {level, rate}}. Called every frame; each loop fades to its level, starts when first asked
+  // (after its file loads) and is released after a few silent seconds. Copies overlap by 1.5 s so the seam never shows.
+  const ambiences = new WeakMap(), crossfade = 1.5;
+  const toward = (param, value, now, time) => { if (param.setTargetAtTime) param.setTargetAtTime(value, now, time/3); else param.value = value; };
+  function ambience(ctx, levels = {}) {
+    if (!ctx || ctx.state !== "running" || !ctx.createGain) return;
+    let loops = ambiences.get(ctx);
+    if (!loops) { loops = new Map(); ambiences.set(ctx,loops); }
+    const now = ctx.currentTime ?? 0;
+    for (const id of new Set([...Object.keys(levels), ...loops.keys()])) {
+      const config = configs[id];
+      if (!config?.loop) continue;
+      const asked = levels[id], rate = typeof asked === "object" ? asked.rate ?? 1 : 1;
+      const level = Math.min(1, Math.max(0, (typeof asked === "object" ? asked.level : asked) || 0));
+      const want = level * config.gain * volumes.effects ** 2;
+      let entry = loops.get(id);
+      if (!entry) {
+        if (want <= 0) continue;
+        const clip = recordingsFor(ctx).clips.get(id);
+        if (!clip) { if (Recordings[id]) load(ctx,id); continue; }
+        const master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+        entry = {master, clip, layers:[], quietSince:null}; loops.set(id,entry);
+      }
+      toward(entry.master.gain, want, now, .8);
+      if (want > 0) {
+        entry.quietSince = null;
+        if (config.native) {
+          if (!entry.layers.length) {
+            const source = ctx.createBufferSource(); source.buffer = entry.clip; source.loop = true;
+            source.loopStart = .05; source.loopEnd = Math.max(.1, entry.clip.duration - .05);
+            source.connect(entry.master); source.start(now); entry.layers.push({source, end:Infinity});
+          }
+        } else {
+          const top = entry.layers.at(-1);
+          if (!top || now >= top.end - crossfade - .1) {
+            const start = top ? Math.max(now, top.end - crossfade) : now, length = entry.clip.duration;
+            const source = ctx.createBufferSource(), fade = ctx.createGain();
+            source.buffer = entry.clip; source.connect(fade).connect(entry.master);
+            if (fade.gain.linearRampToValueAtTime) {
+              fade.gain.setValueAtTime(top ? 0 : 1, start); fade.gain.linearRampToValueAtTime(1, start + crossfade);
+              fade.gain.setValueAtTime(1, start + length - crossfade); fade.gain.linearRampToValueAtTime(0, start + length);
+            }
+            source.start(start);
+            entry.layers.push({source, end:start + length});
+          }
+        }
+        for (const layer of entry.layers) if (layer.source.playbackRate) toward(layer.source.playbackRate, rate, now, .4);
+      } else if (entry.quietSince === null) entry.quietSince = now;
+      else if (now - entry.quietSince > 3) {
+        for (const layer of entry.layers) try { layer.source.stop(); } catch { /* Already ended. */ }
+        loops.delete(id);
+        continue;
+      }
+      entry.layers = entry.layers.filter(layer => now < layer.end + .2);
+    }
   }
 
   function stop(ctx) {
@@ -274,7 +597,14 @@ const Soundscape = (() => {
       try { source.stop(); } catch { /* A cue may already have finished. */ }
     }
     sources.clear();
+    singles.get(ctx)?.clear();
+    voicesNow.delete(ctx);
+    const loops = ambiences.get(ctx);
+    if (loops) {
+      for (const entry of loops.values()) for (const layer of entry.layers) try { layer.source.stop(); } catch { /* Already ended. */ }
+      loops.clear();
+    }
   }
 
-  return {preload,play,stop,setVolumes};
+  return {preload,play,stop,setVolumes,ambience,setRoom,setIndoor,cues:() => Object.keys(configs)};
 })();

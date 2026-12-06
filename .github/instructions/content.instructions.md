@@ -1,5 +1,5 @@
 ---
-applyTo: "game/data.js,game/chronicle.js,game/research.js"
+applyTo: "game/data.js,game/chronicle.js"
 ---
 # Content and story
 - Items, recipes, skills, rules, modes live in `data.js`. New items need `name`, `group`, `weight`, `icon`; weapons also

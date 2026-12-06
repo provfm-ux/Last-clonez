@@ -2204,7 +2204,8 @@ const Sim = (() => {
       else if (id === "opt.fuel") b = world.buildings.find(x => x.type === "fuel");
       else if (id === "opt.clinic") b = world.buildings.find(x => x.type === "clinic");
       else if (id === "opt.market") b = world.buildings.find(x => x.type === "market");
-      else if (id === "opt.school") b = world.buildings.filter(x => x.type === "home" && x.id !== world.base?.id && !x.base).sort((a,c) => c.w * c.h - a.w * a.h || String(a.id).localeCompare(String(c.id)))[0];
+      else if (id === "opt.school") b = world.buildings.filter(x => x.type === "home" && x.id !== world.base?.id && !x.base &&   // never a house with a torn page
+        !world.objects.some(o => o.action === "campaign-page" && o.building === x.id)).sort((a,c) => c.w * c.h - a.w * a.h || String(a.id).localeCompare(String(c.id)))[0];
       if (!b) continue;
       if (id === "opt.school") {                                // the largest family house becomes the primary school, doors locked
         b.name = "Primary school";

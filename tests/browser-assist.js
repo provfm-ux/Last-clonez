@@ -2,7 +2,8 @@
 
 // Objective help per mode in the real game (prologue already seen: see browser-prologue.js for the first game) (Playwright, no web server: requests are answered from game/).
 // Story: the opening has Skip; Skip gives Eva's lead and one objective; no arrow until Show hint asks three times;
-// Continue keeps the step. Survival: no objective, hint, Skip or marker. Space after a mouse click on Gear attacks;
+// Continue keeps the step. Survival: no objective, hint, Skip or marker, but a pin marked on the map gets the arrow.
+// Parent mode: 10 s by default, slider in Options. Space after a mouse click on Gear attacks;
 // a button reached with Tab still takes Space. Phone upright and landscape: Skip and Show hint stay on screen.
 // Usage: node tests/browser-assist.js <Playwright module path> [Chromium executable]
 const assert = require("node:assert/strict");
@@ -81,6 +82,37 @@ async function survival(browser, device) {
   const pause = await page.locator("#dialog").textContent();
   assert.doesNotMatch(pause, /Guidance|Objective help/, "Survival pause menu offers no guidance toggle");
   await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.getElementById("dialog").open);
+  // Survival: a point marked on the map gets the arrow straight away (no other help switches on)
+  await page.evaluate(() => document.getElementById("map-btn").click());
+  await page.locator("[data-action=pinhere]").click();
+  await page.locator("#pin-name").fill("Stash");
+  await page.locator("#pin-form button[type=submit]").click();
+  assert.equal(await text(page, "pin-status"), "Pin saved and marked: follow the arrow.");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.getElementById("dialog").open);
+  assert.match(await text(page, "destination-label"), /^Stash · \d+ m$/, "Survival: the marked point has the arrow");
+  assert.equal(await visible(page, "hint-btn"), false);
+  assert.equal(await text(page, "pinned-goal"), "");
+  // Parent mode: 10 s by default, a slider in Options sets it (far left = off)
+  await page.evaluate(() => document.getElementById("pause-btn").click());
+  assert.match(await page.locator("#dialog").textContent(), /Parent mode: pause after 10 s idle/);
+  await page.locator("[data-action=atmosphere-options]").click();
+  const slider = page.locator("#auto-pause-range");
+  assert.equal(await slider.inputValue(), "10");
+  await slider.fill("25");
+  assert.equal(await text(page, "auto-pause-value"), "after 25 s");
+  await page.locator("#atmosphere-form button[type=submit]").click();
+  assert.equal(await page.evaluate(() => localStorage.getItem("clonez-auto-pause")), "25");
+  await page.waitForFunction(() => !document.getElementById("dialog").open);
+  await page.evaluate(() => document.getElementById("pause-btn").click());
+  assert.match(await page.locator("#dialog").textContent(), /Parent mode: pause after 25 s idle/);
+  await page.locator("[data-action=atmosphere-options]").click();
+  await page.locator("#auto-pause-range").fill("0");
+  assert.equal(await text(page, "auto-pause-value"), "off");
+  await page.locator("#atmosphere-form button[type=submit]").click();
+  assert.equal(await page.evaluate(() => localStorage.getItem("clonez-auto-pause")), "0");
+  await page.waitForFunction(() => !document.getElementById("dialog").open);
   if (!device) {
     // Space after a mouse click on Gear attacks instead of pressing Gear again; a Tab-focused button keeps Space
     await page.locator("#gear-btn").click();
@@ -108,7 +140,7 @@ async function main() {
       await story(browser, device);
       await survival(browser, device);
     }
-    console.log("assist: Story opening Skip gives Eva's lead, Show hint action/location/marker, Continue keeps it; Survival has no help; Space after mouse attacks, Tab keeps buttons; desktop, phone upright and landscape OK");
+    console.log("assist: Story opening Skip gives Eva's lead, Show hint action/location/marker, Continue keeps it; Survival has no help but a marked map point gets the arrow; parent mode 10 s with a slider; Space after mouse attacks, Tab keeps buttons; desktop, phone upright and landscape OK");
   } finally { await browser.close(); }
 }
 

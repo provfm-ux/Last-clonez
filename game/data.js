@@ -365,8 +365,9 @@ const Data = (() => {
   // Asleep in live play, time runs at this many game minutes per real second (a night of 8 h in about 5 s).
   const sleepSpeed = 100;
   // Parent mode, for players who get interrupted: with no input for `seconds` real seconds the game pauses itself.
-  // The player picks the delay from `choices` or turns it off; held keys, buttons and touch count as input.
-  const autoPause = {seconds:5, choices:[3,5,10,30]};
+  // The player sets the delay with a slider in Options (`min`..`max` seconds, 0 = off); the Pause button steps through
+  // `choices`. Held keys, buttons and touch count as input.
+  const autoPause = {seconds:10, min:3, max:60, choices:[3,5,10,30]};
   // Antiviral serum: below `clears` % virus it cures you; above, it only knocks the virus back by `late`.
   const cure = {clears:75, late:40};                                // blood left where blows land (transient, see Sim splat)
   const opening = {

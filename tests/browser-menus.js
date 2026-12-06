@@ -3,8 +3,8 @@
 // Menus in the real game (Playwright, no web server: requests are answered from game/).
 // Title, first visit: Easy is the one highlighted choice and has focus; Story steps back. The prologue, opening story
 // and controls tutorial sit together under "Learn and replay", also with a saved game.
-// Pause: Resume has focus; buttons are grouped (Game, Settings, Save file); a toggle redraws the menu with its new value
-// and keeps focus on it. Phone upright: every pause button is at least 44 px tall and the groups use two columns.
+// Pause: six buttons, Resume has focus; rarely used switches on a Settings screen (Play, Screen and sound) and saving on a
+// Save file screen; a toggle redraws Settings with its new value and keeps focus on it. Phone upright: every pause button is at least 44 px tall and the groups use two columns.
 // Usage: node tests/browser-menus.js <Playwright module path> [Chromium executable]
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -50,16 +50,27 @@ async function main() {
     await page.waitForSelector("#dialog[open]");
     assert.equal(await page.locator("#dialog-title").textContent(), "Paused");
     assert.equal(await focused(page), "resume", "pause: focus on Resume");
-    assert.deepEqual(await page.locator(".pause-label").allTextContents(), ["GAME", "SETTINGS", "SAVE FILE"]);
-    assert.match(await page.locator(".pause-group").first().textContent(), /^Save and exit/, "Save and exit leads the Game group");
+    const pauseButtons = await page.locator("#dialog-body [data-action]").allTextContents();
+    assert.deepEqual(pauseButtons, ["Resume", "Save and exit", "Settings", "Save file", "Start a new run", "Stuck? Free me"], "short pause menu");
+    // Settings: rarely used switches, in two groups; a toggle redraws the screen with its new value and keeps focus
+    await page.click('[data-action="settings"]');
+    assert.equal(await page.locator("#dialog-title").textContent(), "Settings");
+    assert.deepEqual(await page.locator(".pause-label").allTextContents(), ["PLAY", "SCREEN AND SOUND"]);
     const before = await page.locator('[data-action="noise-toggle"]').textContent();
     await page.click('[data-action="noise-toggle"]');
-    assert.ok(await page.locator("#dialog[open]").count(), "a toggle keeps the pause menu open");
+    assert.equal(await page.locator("#dialog-title").textContent(), "Settings", "a toggle keeps the Settings screen open");
     assert.notEqual(await page.locator('[data-action="noise-toggle"]').textContent(), before, "the toggle shows its new value");
     assert.equal(await focused(page), "noise-toggle", "focus stays on the toggled button");
     await page.click('[data-action="gfx-toggle"]');
     assert.equal(await focused(page), "gfx-toggle");
     await page.click('[data-action="gfx-toggle"]'); await page.click('[data-action="gfx-toggle"]');   // back to the first look
+    await page.click('[data-action="pause-back"]');
+    assert.equal(await page.locator("#dialog-title").textContent(), "Paused");
+    assert.equal(await focused(page), "settings", "Back returns to the pause menu on Settings");
+    // Save file: save now, export, import
+    await page.click('[data-action="save-file"]');
+    assert.deepEqual(await page.locator("#dialog-body [data-action]").allTextContents(), ["Back", "Save now", "Export", "Import"]);
+    await page.click('[data-action="pause-back"]');
     // Save and exit: Continue has focus, the learn buttons are still there
     await page.click('[data-action="menu"]');
     await page.waitForTimeout(300);
@@ -79,11 +90,14 @@ async function main() {
     await phone.page.waitForSelector("#dialog[open]");
     const sizes = await phone.page.evaluate(() => [...document.querySelectorAll("#dialog-body button")].map(b => b.getBoundingClientRect().height));
     assert.ok(sizes.every(h => h >= 44), "phone: pause buttons at least 44 px: " + sizes.join(","));
+    const fits = await phone.page.evaluate(() => { const d = document.getElementById("dialog"); return d.scrollHeight <= d.clientHeight + 1; });
+    assert.ok(fits, "phone upright: the pause menu fits without scrolling");
+    await phone.page.locator('[data-action="settings"]').tap();
     const columns = await phone.page.evaluate(() => getComputedStyle(document.querySelector(".pause-group")).gridTemplateColumns.split(" ").length);
     assert.equal(columns, 2, "phone upright: two columns");
     assert.deepEqual(phone.errors, []);
     await phone.context.close();
-    console.log("menus: Easy first, learn-and-replay group with the prologue, grouped pause with focus on Resume, toggles stay open, phone sizes OK");
+    console.log("menus: Easy first, learn-and-replay group with the prologue, short pause with Settings and Save file screens, toggles stay open, phone sizes OK");
   } finally { await browser.close(); }
 }
 

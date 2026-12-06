@@ -96,6 +96,7 @@ async function survival(browser, device) {
   assert.equal(await text(page, "pinned-goal"), "");
   // Parent mode: 10 s by default, a slider in Options sets it (far left = off)
   await page.evaluate(() => document.getElementById("pause-btn").click());
+  await page.locator("[data-action=settings]").click();
   assert.match(await page.locator("#dialog").textContent(), /Parent mode: pause after 10 s idle/);
   await page.locator("[data-action=atmosphere-options]").click();
   const slider = page.locator("#auto-pause-range");
@@ -106,6 +107,7 @@ async function survival(browser, device) {
   assert.equal(await page.evaluate(() => localStorage.getItem("clonez-auto-pause")), "25");
   await page.waitForFunction(() => !document.getElementById("dialog").open);
   await page.evaluate(() => document.getElementById("pause-btn").click());
+  await page.locator("[data-action=settings]").click();
   assert.match(await page.locator("#dialog").textContent(), /Parent mode: pause after 25 s idle/);
   await page.locator("[data-action=atmosphere-options]").click();
   await page.locator("#auto-pause-range").fill("0");

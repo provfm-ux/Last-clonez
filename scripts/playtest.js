@@ -327,7 +327,8 @@ const scenarios = {
   },
   async "sound-volumes"(page) {
     await startCampaign(page);
-    await page.click("#pause-btn"); // the pause menu holds the Atmosphere options
+    await page.click("#pause-btn"); // Pause > Settings holds the Atmosphere options
+    await page.click('[data-action="settings"]');
     await page.click('[data-action="atmosphere-options"]');
     await page.waitForSelector('input[name="vol-music"]', {timeout: 5000});
     const labels = await page.$$eval('#atmosphere-form input[type="range"]', inputs => inputs.map(i => i.name).join(","));

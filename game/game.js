@@ -2347,19 +2347,40 @@
       "Kids? Doorbell? Something boiling over? Go. The infected will wait (they are very patient, being dead).</p>" +
       "<p>Nothing moves until you press Resume. Playing without interruptions? Turn parent mode off here, or change its delay in Pause or Options.</p>" : "<p>The game is paused.</p>";
     const resume = button("Resume", "resume", false, "primary");
-    // Grouped like most pause menus: Resume first, then the run, then settings, then the save file. A flat wall of 13
-    // buttons made players hunt for "Save and exit" on phones.
-    const group = (label, html) => html ? '<div class="section-label pause-label">' + label + '</div><div class="item-actions pause-group">' + html + "</div>" : "";
+    // Short like most pause menus: Resume, Save and exit, then one door each for settings and the save file. Rarely used
+    // switches live on the Settings screen, so the pause menu fits a phone without scrolling.
+    show(auto ? "Paused (auto)" : "Paused", intro + '<div class="item-actions pause-resume">' + resume + (auto ? button("Turn off parent mode", "auto-pause-off") : "") + "</div>" +
+      '<div class="item-actions pause-group">' + button("Save and exit", "menu") + button("Settings", "settings") + button("Save file", "save-file") +
+      (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + "</div>", "pause");
+    focusIn("pause", focus);
+  }
+
+  function focusIn(view, focus) {
+    if (dialogView === view) (body.querySelector('[data-action="' + focus + '"]') || body.querySelector("[data-action]"))?.focus({preventScroll: true});
+  }
+
+  const pauseGroup = (label, html) => html ? '<div class="section-label pause-label">' + label + '</div><div class="item-actions pause-group">' + html + "</div>" : "";
+  const backToPause = () => '<div class="item-actions pause-resume">' + button("Back", "pause-back", false, "primary") + "</div>";
+
+  // Pause > Settings: how the run plays, then screen and sound. A toggle redraws this screen with its new value.
+  function settingsMenu(focus = "pause-back") {
+    if (!active()) return;
     const help = lesson ? "" : state.longHaul ? button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle") :
       state.guideStep === undefined ? button("Objective help: " + (Sim.assistLevel(state) === "off" ? "off" : "on"), "assist-toggle") : "";
-    show(auto ? "Paused (auto)" : "Paused", intro + '<div class="item-actions pause-resume">' + resume + (auto ? button("Turn off parent mode", "auto-pause-off") : "") + "</div>" +
-      group("GAME", button("Save and exit", "menu") + button("Save", "save") + (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick")) +
-      group("SETTINGS", button("Options: sound, text, controls", "atmosphere-options") + (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + help +
-        button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") +
-        button(parentLabel(), "auto-pause-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
+    show("Settings", backToPause() +
+      pauseGroup("PLAY", help + (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + button(parentLabel(), "auto-pause-toggle") +
         (lesson ? "" : button(read(permadeathKey) === "1" ? "Permadeath: on" : "Permadeath: off (restart the day)", "permadeath-toggle"))) +
-      group("SAVE FILE", button("Export", "export") + button("Import", "import")), "pause");
-    if (dialogView === "pause") (body.querySelector('[data-action="' + focus + '"]') || body.querySelector('[data-action="resume"]'))?.focus({preventScroll: true});
+      pauseGroup("SCREEN AND SOUND", button("Sound, text, controls", "atmosphere-options") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") +
+        button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead")), "settings");
+    focusIn("settings", focus);
+  }
+
+  // Pause > Save file: the game autosaves; this is for saving now and moving a save to another device.
+  function saveFileMenu(focus = "pause-back") {
+    if (!active()) return;
+    show("Save file", backToPause() + "<p>The game saves by itself. Export keeps a copy you can import on another device.</p>" +
+      '<div class="item-actions pause-group">' + button("Save now", "save") + button("Export", "export") + button("Import", "import") + "</div>", "save-file");
+    focusIn("save-file", focus);
   }
 
   function visualAtmosphere() {
@@ -2555,6 +2576,9 @@
     }
     if (action === "bag-carried" && lesson?.stage === 3) lesson.stage = 4;
     if (action === "resume") close();
+    else if (action === "settings") { close(false); settingsMenu(); }
+    else if (action === "save-file") { close(false); saveFileMenu(); }
+    else if (action === "pause-back") { const from = dialogView; close(false); pause(null, from === "save-file" ? "save-file" : "settings"); }
     else if (action === "difficulty-options" && active() && !lesson) difficultyPanel(true);
     else if (action === "atmosphere-options" && active()) atmospherePanel();
     else if (action === "guide-toggle") {
@@ -2563,17 +2587,17 @@
       write(guideKey, setting.checked ? "1" : "0");
       close();
       updateHud();
-      pause(null, action);
+      settingsMenu(action);
     }
     else if (action === "assist-toggle") {
       state.assist = Sim.assistLevel(state) === "off" ? "standard" : "off";
       state.hint = null;
       close();
       updateHud();
-      pause(null, action);
+      settingsMenu(action);
     }
-    else if (action === "noise-toggle") { noiseRings = !noiseRings; close(); pause(null, action); }
-    else if (action === "permadeath-toggle") { write(permadeathKey, read(permadeathKey) === "1" ? "0" : "1"); close(); pause(null, action); }
+    else if (action === "noise-toggle") { noiseRings = !noiseRings; close(); settingsMenu(action); }
+    else if (action === "permadeath-toggle") { write(permadeathKey, read(permadeathKey) === "1" ? "0" : "1"); close(); settingsMenu(action); }
     else if (action === "restart-day") restartDay();
     else if (action === "auto-pause-off" || action === "auto-pause-toggle") {
       // the Pause button steps through the delays, then off, then back to the shortest
@@ -2581,9 +2605,9 @@
       autoPause = action === "auto-pause-toggle" ? (autoPause ? next : choices[0]) : 0;
       write(autoPauseKey, String(autoPause));
       close();
-      pause(null, action === "auto-pause-off" ? "resume" : action);
+      action === "auto-pause-off" ? pause(null, "resume") : settingsMenu(action);
     }
-    else if (action === "gfx-toggle") { look = look === "dark" ? "fast" : look === "fast" ? "classic" : "dark"; try { localStorage.setItem("clonez-gfx", look); } catch {} close(); pause(null, action); }
+    else if (action === "gfx-toggle") { look = look === "dark" ? "fast" : look === "fast" ? "classic" : "dark"; try { localStorage.setItem("clonez-gfx", look); } catch {} close(); settingsMenu(action); }
     else if (action === "unstick") { close(); Sim.unstick(state); updateHud(); }
     else if (action === "menu") menu();
     else if (action === "new-run") newRunMenu();
@@ -2658,7 +2682,7 @@
     else if (action === "craft-open") crafting();
     else if (action === "recipes-back") bag(bagPane, Sim.containers(state).find(o => o.id === bagSource));
     else if (action.startsWith("recipes-") && dialogView === "bag") crafting(action.slice(8));
-    else if (action === "lookahead") { state.lookahead = state.lookahead === false; close(); pause(null, action); }
+    else if (action === "lookahead") { state.lookahead = state.lookahead === false; close(); settingsMenu(action); }
     else if (action === "exit-car") { if (Sim.exitVehicle(state)) close(); updateHud(); }
     else if (action.startsWith("mark-")) { Sim.markDestination(state, action.slice(5)); close(); updateHud(); }
     else if (action.startsWith("drive-")) { if (Sim.enterVehicle(state, state.world.objects[Number(action.slice(6))])) close(); updateHud(); }

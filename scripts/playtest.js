@@ -315,11 +315,11 @@ const scenarios = {
     await page.evaluate(helpers);
     await page.evaluate(() => { window.confirm = () => true; for (const d of document.querySelectorAll("#advanced-start, #advanced-start details")) d.open = true;
       const pick = id => { const i = document.querySelector('#trait-choices input[value="' + id + '"]'); i.checked = true; i.dispatchEvent(new Event("change", {bubbles: true})); };
-      pick("light-eater"); document.getElementById("recommended-btn").click(); });
+      pick("light-eater"); document.getElementById("recommended-btn").click(); document.querySelector('[data-level="normal"]')?.click(); });
     await page.waitForTimeout(600);
     const blocked = await page.evaluate(() => !window.__state || window.__state.mode !== "play");
     await page.evaluate(() => { const i = document.querySelector('#trait-choices input[value="needs-more-sleep"]'); i.checked = true;
-      i.dispatchEvent(new Event("change", {bubbles: true})); document.getElementById("recommended-btn").click(); });
+      i.dispatchEvent(new Event("change", {bubbles: true})); document.getElementById("recommended-btn").click(); document.querySelector('[data-level="normal"]')?.click(); });
     await page.waitForFunction(() => window.__state?.mode === "play").catch(() => {});
     const effects = await page.evaluate(() => JSON.stringify(window.__state?.traitEffects ?? {}));
     return {pass: blocked && /"hunger":0\.8/.test(effects) && /"fatigue":1\.25/.test(effects),
@@ -352,6 +352,7 @@ const scenarios = {
     await page.screenshot({path: require("path").join(out, "menu.png")});
     await page.evaluate(() => { window.confirm = () => true; });
     await page.click("#story-btn");
+    await page.click('[data-level="normal"]').catch(() => {});
     await page.waitForFunction(() => window.__state?.mode === "play").catch(() => {});
     const mode = await page.evaluate(() => window.__state?.difficulty);
     return {pass: r.controls <= 9 && r.focused === "story-btn" && /^Story campaign/.test(r.first) && r.oneLead && mode === "campaign",
@@ -360,6 +361,7 @@ const scenarios = {
   async "new-run-with-save"(page) { // with a saved game, New game works without browser confirm() (embedded pages refuse it)
     await page.evaluate(helpers);
     await page.click("#story-btn");
+    await page.click('[data-level="normal"]');
     await page.waitForFunction(() => window.__state?.mode === "play");
     await page.waitForFunction(() => /SAVED/.test(document.body.innerText)).catch(() => {});
     await page.reload(); await page.waitForFunction(() => typeof Sim !== "undefined" && !document.getElementById("continue-btn").hidden);
@@ -370,6 +372,7 @@ const scenarios = {
     await page.click("#recommended-btn"); await page.waitForTimeout(400);
     const once = await page.evaluate(() => ({started: window.__state?.mode === "play", warn: document.getElementById("new-game-label").textContent}));
     await page.click("#recommended-btn");
+    await page.click('[data-level="normal"]');
     const twice = await page.waitForFunction(() => window.__state?.mode === "play", null, {timeout: 5000}).then(() => true, () => false);
     return {pass: !once.started && /Tap again/.test(once.warn) && twice,
       notes: "one tap started a game: " + once.started + " (" + once.warn + "), second tap started: " + twice};
@@ -378,6 +381,7 @@ const scenarios = {
     await page.evaluate(helpers);
     await page.evaluate(() => { window.confirm = () => true; });
     await page.click("#story-btn");
+    await page.click('[data-level="normal"]');
     await page.waitForFunction(() => window.__state?.mode === "play");
     await page.waitForFunction(() => /SAVED/.test(document.body.innerText)).catch(() => {});
     await page.reload(); await page.waitForFunction(() => typeof Sim !== "undefined" && !document.getElementById("continue-btn").hidden);

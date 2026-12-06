@@ -22,6 +22,7 @@ async function phone(browser, settings, device = "Pixel 7 landscape") {
   await page.addInitScript(values => { for (const [k, v] of Object.entries(values)) localStorage.setItem(k, v); }, settings);
   await page.goto(url);
   await page.locator("#recommended-btn").click();
+  await page.locator('[data-level="normal"]').click();
   await page.locator("#hero").waitFor({state: "hidden"});
   await page.locator("#touch-use").waitFor();
   const boxes = await page.evaluate(() => Object.fromEntries(["move-stick", "touch-controls", "touch-use", "vitals", "gear-btn", "quick-belt", "pause-btn", "hud-strip"]

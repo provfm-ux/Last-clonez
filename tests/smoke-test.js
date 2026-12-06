@@ -1160,6 +1160,16 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     Sim.setDifficulty(restored, {pressure:"high"}, true));
   check("dificuldade: gravação anterior conserva as regras sem assistências nem diretor",
     Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(old)))).difficultyOptions === undefined);
+  {
+    const levels = Object.values(Data.difficultyLevels);
+    const runs = levels.map(level => { const s = make(); s.difficultyOptions = Sim.difficultyOptions(s, level.settings); return s; });
+    const brutal = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(runs[3]))));
+    check("dificuldade: 4 níveis ao começar, cada um mais duro, Brutal grava e carrega",
+      levels.length === 4 && levels.map(l => l.skulls).join() === "0,1,2,3" &&
+      runs.every((s, i) => i === 0 || Data.pressureLevels[s.difficultyOptions.pressure] > Data.pressureLevels[runs[i - 1].difficultyOptions.pressure]) &&
+      Object.values(runs[0].difficultyOptions.assists).every(Boolean) && !Object.values(runs[3].difficultyOptions.assists).some(Boolean) &&
+      brutal.difficultyOptions.pressure === "extreme" && Sim.createRecommended(7, false, null, Data.difficultyLevels.hard.settings).difficultyOptions.assists.windup === false);
+  }
   check("dificuldade: só Relaxed e Survival ativam o diretor por defeito",
     Object.keys(Data.modes).every(id => Sim.difficultyOptions({difficulty:id}).director === ["relaxed","survival"].includes(id)));
   check("travessias: distritos exteriores perigosos e Training calmo",

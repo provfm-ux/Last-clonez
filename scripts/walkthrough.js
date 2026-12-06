@@ -181,9 +181,12 @@ async function hitAndRun(kind, limitMs) {
       if (await fight(2500)) idle = 0; else if (++idle > 8) { ignoreOthers = Date.now() + 15000; idle = 0; }
       await care(); continue;
     }
+    if (kind === "pip") await S(w => { const s = window.__state, i = s.player.bag.findIndex(x => x.id === w); if (i >= 0 && Sim.weapon(s).id !== w) Sim.use(s, i); },
+      !b.z.guard && b.z.hp < 100 && await S(() => Sim.quantity(window.__state.player.bag, "harpoon")) ? "harpoon" : "foundrymaul");
     if (kind === "david" && !b.z.guard && !b.z.lured) await S(() => { const s = window.__state, i = s.player.bag.findIndex(x => x.id === "violin"); if (i >= 0) Sim.use(s, i); });
     if (b.z.d > 6) { await walkNear(b.z.x, b.z.y, 3, kind); continue; }
-    if (b.z.d > 1.25) {                                    // step in
+    const reach = await S(() => Data.items[Sim.weapon(window.__state).id]?.range ?? 1.4) - .25;
+    if (b.z.d > reach) {                                   // step in
       await S(([x, y]) => Sim.walkTo(window.__state, x, y, false), [b.z.x, b.z.y]); await page.waitForTimeout(120); continue;
     }
     if (b.cd > 0) { await page.waitForTimeout(100); continue; }
@@ -309,10 +312,13 @@ async function recover() {
 
 async function jump(day, hour = 9) {
   await shelterForNight();
-  await page.evaluate(() => { const s = window.__state; for (const [id, n] of [["food", 2], ["water", 2], ["bandage", 3]]) s.player.bag.push({id, qty: n, condition: 100, born: s.minutes}); });
+  const ration = () => page.evaluate(() => { const s = window.__state; s.rationDay = Math.floor(s.minutes / 1440);
+    for (const [id, n] of [["food", 2], ["water", 2], ["bandage", 3]]) s.player.bag.push({id, qty: n, condition: 100, born: s.minutes}); });
+  await ration();
   for (let guard = 0; guard < 2000; guard++) {
     const left = await page.evaluate(([d, h]) => (d - 1) * 1440 + h * 60 - window.__state.minutes, [day, hour]);
     if (left <= 0) break;
+    if (await S(() => Math.floor(window.__state.minutes / 1440) > window.__state.rationDay)) await ration();   // one ration per day
     await fight(15000);
     await page.evaluate(m => { const s = window.__state; s.player.resting = true; s.player.path = [];   // stop as soon as a threat shows up
       for (let i = 0; i < Math.min(5, m) && s.mode === "play" && !Sim.threats(s).length; i++) Sim.fastForward(s, 1, {x: 0, y: 0}); }, left);
@@ -529,17 +535,19 @@ const STEPS = {
     }
   },
   async fortress() {
-    await jump(Math.max(25, (await state()).day), 8);
-    if (!await cross("ridge") || !await cross("fortress")) return;
-    const arm = await S(() => window.__state.world.objects.find(o => o.name === "Armoury")?.id);
-    if (arm && await walkToObject(arm, "the armoury")) { await use(arm); await takeAll(); }
-    for (let round = 0; round < 160; round++) {
-      const pip = await S(() => { const z = window.__state.world.enemies.find(e => e.kind === "pip" && e.hp > 0); return z && {x: z.x, y: z.y, guard: z.guard, hp: z.hp}; });
-      if (!pip) break;
-      const weapon = !pip.guard && pip.hp < 100 ? "harpoon" : "foundrymaul";
-      await S(w => { const s = window.__state, i = s.player.bag.findIndex(x => x.id === w); if (i >= 0 && Sim.weapon(s).id !== w) Sim.use(s, i); }, weapon);
-      await walk(pip.x - (weapon === "harpoon" ? 2 : .9), pip.y, "Pip");
-      await page.click("#attack-btn").catch(() => {}); await page.waitForTimeout(350); await care();
+    // like FatHill: when badly hurt, go home, rest and come back another day
+    for (let visit = 0; visit < 4; visit++) {
+      if ((await state()).region !== "fortress") {
+        await jump(Math.max(25, (await state()).day + (visit ? 1 : 0)), 8);
+        if (!await cross("ridge") || !await cross("fortress")) return;
+      }
+      const arm = await S(() => window.__state.world.objects.find(o => o.name === "Armoury" && !o.searched)?.id);
+      if (arm && await walkToObject(arm, "the armoury")) { await use(arm); await takeAll(); }
+      const r = await hitAndRun("pip", 420000);
+      if ((await state()).mode !== "play") return;
+      if ((await state()).done.includes("fortress.last-boss")) break;
+      note("  Pip visit " + (visit + 1) + ": " + JSON.stringify(r?.z ?? null) + ", hp " + (await state()).hp + (r?.bleeding ? ", bleeding with no bandage" : "") + ": back home to heal");
+      await cross("ridge"); await cross("coldvale");
       if ((await state()).mode !== "play") return;
     }
     await page.waitForTimeout(800);

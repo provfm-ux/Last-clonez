@@ -102,7 +102,7 @@ async function openDoorAhead() {
 }
 
 // Walk with the game's pathing (running when infected are close); fight only when cornered; give up (and log) if stuck.
-async function walk(x, y, label, limitMs = 150000) {
+async function walk(x, y, label, limitMs = 150000, quiet = false) {
   const t0 = Date.now(); let last = null, still = 0;
   while (Date.now() - t0 < limitMs) {
     const r = await page.evaluate(([x, y, sneak]) => { const s = window.__state, p = s.player;
@@ -130,6 +130,7 @@ async function walk(x, y, label, limitMs = 150000) {
     const t = World.tileAt(s.world, x, y);
     return "player " + p.x.toFixed(1) + "," + p.y.toFixed(1) + " target " + x.toFixed(1) + "," + y.toFixed(1) + " route " + route.length + " path " + p.path.length +
       " target tile solid=" + t?.solid + " building=" + t?.building + " near: " + s.world.objects.filter(o => o.active && Math.hypot(o.x - p.x, o.y - p.y) < 1.5).map(o => o.kind + (o.open === false ? "(closed" + (o.locked ? ",locked" : "") + ")" : "")).join(" "); }, [x, y]);
+  if (quiet) return false;                                 // a short repositioning step that ran out of time: not a problem
   if (process.env.WT_DEBUG) console.log("    stuck", await page.evaluate(([x, y]) => { const s = window.__state, p = s.player, here = World.tileAt(s.world, p.x, p.y), t = World.tileAt(s.world, x, y);
     const bd = id => { const b = s.world.buildings.find(b => b.id === id); const d = b && s.world.objects.find(o => o.id === b.door?.id); return b ? b.name + " door " + JSON.stringify(d && {open: d.open, locked: d.locked, latched: d.latched, boards: d.boards, x: d.x, y: d.y}) : "outside"; };
     return "here: " + bd(here?.building) + " | target: " + bd(t?.building) + " | doors near: " + JSON.stringify(s.world.objects.filter(o => o.action === "door" && Math.hypot(o.x - p.x, o.y - p.y) < 2.5).map(o => ({k: o.kind, open: o.open, locked: o.locked, latched: o.latched, reach: Sim.reachableObject(s, o)}))); }, [x, y]));
@@ -172,7 +173,7 @@ async function walkNear(x, y, r, label) {
       const d = Math.hypot(q.x - p.x, q.y - p.y) < .3 ? 0 : World.route(s.world, p.x, p.y, q.x, q.y, 0, true).length || Infinity;
       if (d < Infinity && (!best || d < best.d)) best = {x: q.x, y: q.y, d}; } if (best) break; }
     return best; }, [x, y, r]);
-  return spot ? walk(spot.x, spot.y, label, 20000) : false;
+  return spot ? walk(spot.x, spot.y, label, 20000, true) : false;   // a boss moves: a timed-out approach is retried, not a problem
 }
 
 // Boss fight like a careful player: deal with the other infected first, then step in, swing (or shove a loose guard),
@@ -449,7 +450,7 @@ const STEPS = {
           return z && z.guard && {x: z.x, y: z.y, d: Math.hypot(z.x - p.x, z.y - p.y), boss: Math.min(99, ...boss), mode: s.mode, hp: p.hp}; });
         if (!w || w.mode !== "play" || w.hp < 35) break;
         if (w.boss < 5 || w.d < 7) await retreat(w, 11);
-        else if (w.d > 15) { const me = await state(); await walk(w.x + (me.x > w.x ? 11 : -11), w.y, "the woman's sight", 8000); }
+        else if (w.d > 15) { const me = await state(); await walk(w.x + (me.x > w.x ? 11 : -11), w.y, "the woman's sight", 8000, true); }
         await fight(1500); await care();
       }
       if ((await state()).mode !== "play") return;
@@ -603,7 +604,11 @@ const STEPS = {
     await page.waitForFunction(() => typeof Sim !== "undefined" && document.getElementById("continue-btn") && !document.getElementById("continue-btn").hidden);
     await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...r) => { window.__state = s; return tick(s, ...r); }; window.confirm = () => true; });
     await page.click("#continue-btn");
-  } else await page.click("#story-btn");
+  } else {
+    await page.click("#story-btn");
+    const level = await page.waitForSelector('[data-level="normal"]', {timeout: 1500}).catch(() => null);   // "Choose difficulty" (PR #143)
+    if (level) await level.click();
+  }
   await page.waitForFunction(() => window.__state?.mode === "play");
   await page.waitForTimeout(600); await closeDialog();
   const names = Object.keys(STEPS), [a, b] = [process.argv[2] ?? names[0], process.argv[3] ?? names.at(-1)];

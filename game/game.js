@@ -793,14 +793,20 @@
     showNewRunChoices(true);
   }
 
+  // game-ui-ux: focus the primary action (Continue, else Easy on a first visit, else Story campaign), on load and on return.
+  function focusTitle() {
+    if ($("hero").hidden || dialog.open) return;
+    ($("continue-btn").hidden ? $("easy-first-btn").hidden ? $("story-btn") : $("easy-first-btn") : $("continue-btn")).focus({preventScroll:true});
+  }
+
   function titleScreen() {
     if (lesson) return endLesson();
     close(false);
     state.mode = "menu";
     $("hero").hidden = false;
     $("advanced-start").open = read(startChoiceKey) === "advanced";
-    requestAnimationFrame(() => { if (!$("hero").hidden && !dialog.open) ($("continue-btn").hidden ? $("easy-first-btn").hidden ? $("story-btn") : $("easy-first-btn") : $("continue-btn")).focus({preventScroll:true}); }); // game-ui-ux: focus the primary action
-    $("intro-btn").textContent = read(introKey) ? "Replay introduction" : "Beginner introduction";
+    requestAnimationFrame(focusTitle);
+    $("intro-btn").textContent = read(introKey) ? "Replay controls tutorial" : "Controls tutorial";
     $("continue-btn").hidden = !savedText && !read(backupKey);
     showNewRunChoices(false);
     continueLabel();
@@ -2332,7 +2338,8 @@
     return false;
   }
 
-  function pause(why) {
+  // `focus` names the button to focus again after a toggle redraws the menu (default Resume).
+  function pause(why, focus = "resume") {
     const auto = why === "auto";
     if (!active()) return;
     if (dialog.open) { close(); return; }
@@ -2340,13 +2347,40 @@
       "Kids? Doorbell? Something boiling over? Go. The infected will wait (they are very patient, being dead).</p>" +
       "<p>Nothing moves until you press Resume. Playing without interruptions? Turn parent mode off here, or change its delay in Pause or Options.</p>" : "<p>The game is paused.</p>";
     const resume = button("Resume", "resume", false, "primary");
-    show(auto ? "Paused (auto)" : "Paused", intro + (auto ? '<div class="item-actions">' + resume + button("Turn off parent mode", "auto-pause-off") + "</div>" : resume) +
-      '<div class="item-actions">' + button("Save", "save") + button("Export", "export") + button("Import", "import") + button("Save and exit", "menu") + (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button(parentLabel(), "auto-pause-toggle") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead") +
-      (lesson ? "" : state.longHaul ? button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle") :
-        state.guideStep === undefined ? button("Objective help: " + (Sim.assistLevel(state) === "off" ? "off" : "on"), "assist-toggle") : "") +
-      button("Options: sound, text, controls", "atmosphere-options") +
-      (lesson ? "" : button(read(permadeathKey) === "1" ? "Permadeath: on" : "Permadeath: off (restart the day)", "permadeath-toggle")) +
-      (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + "</div>", "pause");
+    // Short like most pause menus: Resume, Save and exit, then one door each for settings and the save file. Rarely used
+    // switches live on the Settings screen, so the pause menu fits a phone without scrolling.
+    show(auto ? "Paused (auto)" : "Paused", intro + '<div class="item-actions pause-resume">' + resume + (auto ? button("Turn off parent mode", "auto-pause-off") : "") + "</div>" +
+      '<div class="item-actions pause-group">' + button("Save and exit", "menu") + button("Settings", "settings") + button("Save file", "save-file") +
+      (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + "</div>", "pause");
+    focusIn("pause", focus);
+  }
+
+  function focusIn(view, focus) {
+    if (dialogView === view) (body.querySelector('[data-action="' + focus + '"]') || body.querySelector("[data-action]"))?.focus({preventScroll: true});
+  }
+
+  const pauseGroup = (label, html) => html ? '<div class="section-label pause-label">' + label + '</div><div class="item-actions pause-group">' + html + "</div>" : "";
+  const backToPause = () => '<div class="item-actions pause-resume">' + button("Back", "pause-back", false, "primary") + "</div>";
+
+  // Pause > Settings: how the run plays, then screen and sound. A toggle redraws this screen with its new value.
+  function settingsMenu(focus = "pause-back") {
+    if (!active()) return;
+    const help = lesson ? "" : state.longHaul ? button("Guidance: " + ($("guide-enabled").checked ? "on" : "off"), "guide-toggle") :
+      state.guideStep === undefined ? button("Objective help: " + (Sim.assistLevel(state) === "off" ? "off" : "on"), "assist-toggle") : "";
+    show("Settings", backToPause() +
+      pauseGroup("PLAY", help + (lesson ? "" : button("Difficulty and assists", "difficulty-options")) + button(parentLabel(), "auto-pause-toggle") +
+        (lesson ? "" : button(read(permadeathKey) === "1" ? "Permadeath: on" : "Permadeath: off (restart the day)", "permadeath-toggle"))) +
+      pauseGroup("SCREEN AND SOUND", button("Sound, text, controls", "atmosphere-options") + button("Graphics: " + {dark: "Dark pixel", fast: "Fast", classic: "Classic"}[look], "gfx-toggle") +
+        button(noiseRings ? "Noise rings: on" : "Noise rings: off", "noise-toggle") + button(state.lookahead === false ? "Driving camera · fixed" : "Driving camera · look ahead", "lookahead")), "settings");
+    focusIn("settings", focus);
+  }
+
+  // Pause > Save file: the game autosaves; this is for saving now and moving a save to another device.
+  function saveFileMenu(focus = "pause-back") {
+    if (!active()) return;
+    show("Save file", backToPause() + "<p>The game saves by itself. Export keeps a copy you can import on another device.</p>" +
+      '<div class="item-actions pause-group">' + button("Save now", "save") + button("Export", "export") + button("Import", "import") + "</div>", "save-file");
+    focusIn("save-file", focus);
   }
 
   function visualAtmosphere() {
@@ -2542,6 +2576,9 @@
     }
     if (action === "bag-carried" && lesson?.stage === 3) lesson.stage = 4;
     if (action === "resume") close();
+    else if (action === "settings") { close(false); settingsMenu(); }
+    else if (action === "save-file") { close(false); saveFileMenu(); }
+    else if (action === "pause-back") { const from = dialogView; close(false); pause(null, from === "save-file" ? "save-file" : "settings"); }
     else if (action === "difficulty-options" && active() && !lesson) difficultyPanel(true);
     else if (action === "atmosphere-options" && active()) atmospherePanel();
     else if (action === "guide-toggle") {
@@ -2550,15 +2587,17 @@
       write(guideKey, setting.checked ? "1" : "0");
       close();
       updateHud();
+      settingsMenu(action);
     }
     else if (action === "assist-toggle") {
       state.assist = Sim.assistLevel(state) === "off" ? "standard" : "off";
       state.hint = null;
       close();
       updateHud();
+      settingsMenu(action);
     }
-    else if (action === "noise-toggle") { noiseRings = !noiseRings; close(); }
-    else if (action === "permadeath-toggle") { write(permadeathKey, read(permadeathKey) === "1" ? "0" : "1"); close(); pause(); }
+    else if (action === "noise-toggle") { noiseRings = !noiseRings; close(); settingsMenu(action); }
+    else if (action === "permadeath-toggle") { write(permadeathKey, read(permadeathKey) === "1" ? "0" : "1"); close(); settingsMenu(action); }
     else if (action === "restart-day") restartDay();
     else if (action === "auto-pause-off" || action === "auto-pause-toggle") {
       // the Pause button steps through the delays, then off, then back to the shortest
@@ -2566,9 +2605,9 @@
       autoPause = action === "auto-pause-toggle" ? (autoPause ? next : choices[0]) : 0;
       write(autoPauseKey, String(autoPause));
       close();
-      pause();
+      action === "auto-pause-off" ? pause(null, "resume") : settingsMenu(action);
     }
-    else if (action === "gfx-toggle") { look = look === "dark" ? "fast" : look === "fast" ? "classic" : "dark"; try { localStorage.setItem("clonez-gfx", look); } catch {} close(); }
+    else if (action === "gfx-toggle") { look = look === "dark" ? "fast" : look === "fast" ? "classic" : "dark"; try { localStorage.setItem("clonez-gfx", look); } catch {} close(); settingsMenu(action); }
     else if (action === "unstick") { close(); Sim.unstick(state); updateHud(); }
     else if (action === "menu") menu();
     else if (action === "new-run") newRunMenu();
@@ -2643,7 +2682,7 @@
     else if (action === "craft-open") crafting();
     else if (action === "recipes-back") bag(bagPane, Sim.containers(state).find(o => o.id === bagSource));
     else if (action.startsWith("recipes-") && dialogView === "bag") crafting(action.slice(8));
-    else if (action === "lookahead") { state.lookahead = state.lookahead === false; close(); pause(); }
+    else if (action === "lookahead") { state.lookahead = state.lookahead === false; close(); settingsMenu(action); }
     else if (action === "exit-car") { if (Sim.exitVehicle(state)) close(); updateHud(); }
     else if (action.startsWith("mark-")) { Sim.markDestination(state, action.slice(5)); close(); updateHud(); }
     else if (action.startsWith("drive-")) { if (Sim.enterVehicle(state, state.world.objects[Number(action.slice(6))])) close(); updateHud(); }
@@ -3023,7 +3062,7 @@
   document.querySelectorAll("[data-panel]").forEach(button => button.addEventListener("click", health));
   $("navigation-mode").value = navigation;
   $("advanced-start").open = read(startChoiceKey) === "advanced" || !read(startChoiceKey) && Boolean(read(setupKey));
-  requestAnimationFrame(() => { if (!$("hero").hidden && !dialog.open) ($("continue-btn").hidden ? $("story-btn") : $("continue-btn")).focus({preventScroll:true}); });
+  requestAnimationFrame(focusTitle);
   $("guide-enabled").checked = read(guideKey) !== "0";
   $("playtest-enabled").checked = read(playtestKey) === "1";
   if (!testerTools) $("playtest-enabled").closest("label").style.display = "none";
@@ -3253,7 +3292,7 @@
     requestAnimationFrame(frame);
   }
 
-  $("intro-btn").textContent = read(introKey) ? "Replay introduction" : "Beginner introduction";
+  $("intro-btn").textContent = read(introKey) ? "Replay controls tutorial" : "Controls tutorial";
   const canResume = Boolean(savedText || read(backupKey));
   $("continue-btn").hidden = !canResume;
   showNewRunChoices(false);

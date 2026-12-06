@@ -999,3 +999,14 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   .lesson { top:76px; bottom:auto; max-width:min(48vw,560px); padding:.3rem .5rem; gap:.4rem; font-size:.66rem; flex-wrap:nowrap; }
   .lesson .small-button { flex:none; }
 }
+/* Pause menu (game-ui-ux): Resume on its own line, then labelled groups in an even grid instead of a ragged wall of buttons. */
+.pause-resume .small-button.primary { min-width:150px; min-height:44px; font-size:13px; }
+.pause-label { margin:14px 0 0; font:700 10px var(--mono); letter-spacing:.12em; }
+.pause-group { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:6px; }
+.pause-group .small-button { text-align:left; }
+@media (max-width:520px) { .pause-group { grid-template-columns:1fr 1fr; } }
+/* Title: the prologue, the opening comic and the controls tutorial sit together under their own label. */
+.hero-setup .learn-label { margin:12px 0 6px; padding-top:10px; border-top:1px solid #3a4636; color:#a4b29a; font:700 11px var(--sans); letter-spacing:.12em; text-transform:uppercase; }
+.learn-buttons { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+/* First visit: Easy is the one recommended choice, so Story steps back like Survival. */
+#easy-first-btn:not([hidden]) ~ #story-btn { background:#273326; color:#d7dec8; border-color:#52634a; min-height:44px; margin-top:7px; font-size:13px; }

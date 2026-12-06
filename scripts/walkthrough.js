@@ -83,16 +83,20 @@ async function fight(limitMs = 20000) {
   return fought;
 }
 
-// A closed door on the way: open it like a player (Use -> Open).
+// A closed door on the way: open it like a player (Use -> Open). Locked or latched: the window panel's Climb, Pry, Smash.
 async function openDoorAhead() {
   const id = await page.evaluate(() => { const s = window.__state, p = s.player;
-    const d = s.world.objects.filter(o => o.action === "door" && o.kind === "door" && !o.open && !o.locked && !o.boards && Math.hypot(o.x - p.x, o.y - p.y) < 1.6)
+    const d = s.world.objects.filter(o => o.action === "door" && o.kind !== "fence" && !o.open && !o.boards && Math.hypot(o.x - p.x, o.y - p.y) < 2.2)
       .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
     return d && Sim.reachableObject(s, d) ? d.id : null; });
   if (!id) return false;
   await use(id);
-  const b = await page.$('[data-action^="door-"]:not([disabled])');
-  if (b) { await b.click({timeout: 3000}).catch(() => {}); stats.doors++; await page.waitForTimeout(250); }
+  for (const act of ["door-", "climb-", "pry-", "smash-", "climb-"]) {
+    const b = await page.$('dialog[open] [data-action^="' + act + '"]:not([disabled])');
+    if (!b) continue;
+    await b.click({timeout: 3000}).catch(() => {}); stats.doors++; await page.waitForTimeout(300);
+    if (await S(id => { const o = window.__state.world.objects.find(o => o.id === id); return !o || o.open || o.broken; }, id) && act !== "smash-") break;
+  }
   await closeDialog();
   return true;
 }
@@ -126,6 +130,9 @@ async function walk(x, y, label, limitMs = 150000) {
     const t = World.tileAt(s.world, x, y);
     return "player " + p.x.toFixed(1) + "," + p.y.toFixed(1) + " target " + x.toFixed(1) + "," + y.toFixed(1) + " route " + route.length + " path " + p.path.length +
       " target tile solid=" + t?.solid + " building=" + t?.building + " near: " + s.world.objects.filter(o => o.active && Math.hypot(o.x - p.x, o.y - p.y) < 1.5).map(o => o.kind + (o.open === false ? "(closed" + (o.locked ? ",locked" : "") + ")" : "")).join(" "); }, [x, y]);
+  if (process.env.WT_DEBUG) console.log("    stuck", await page.evaluate(([x, y]) => { const s = window.__state, p = s.player, here = World.tileAt(s.world, p.x, p.y), t = World.tileAt(s.world, x, y);
+    const bd = id => { const b = s.world.buildings.find(b => b.id === id); const d = b && s.world.objects.find(o => o.id === b.door?.id); return b ? b.name + " door " + JSON.stringify(d && {open: d.open, locked: d.locked, latched: d.latched, boards: d.boards, x: d.x, y: d.y}) : "outside"; };
+    return "here: " + bd(here?.building) + " | target: " + bd(t?.building) + " | doors near: " + JSON.stringify(s.world.objects.filter(o => o.action === "door" && Math.hypot(o.x - p.x, o.y - p.y) < 2.5).map(o => ({k: o.kind, open: o.open, locked: o.locked, latched: o.latched, reach: Sim.reachableObject(s, o)}))); }, [x, y]));
   issue("Could not reach " + label + " (stuck): " + why);
   await shot("stuck-" + label.replace(/\W+/g, "-"));
   return false;

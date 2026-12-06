@@ -2001,6 +2001,11 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     pages.map(o => o.building + "@" + o.x + "," + o.y).join() && fresh("survival").world.objects.filter(o => o.action === "campaign-page").length === 3);
   const others = Sim.create(4242, "campaign", "carer", context.Expedition.generator).world.objects.filter(o => o.action === "campaign-page");
   check("coldvale.houses outra semente também tem 3 páginas", others.length === 3);
+  { // the locked primary school (opt.school) never swallows a torn page: seed 379698334 did, found by the walkthrough bot
+    const bad = [379698334, 1, 2, 3, 4242, 777].filter(seed => { const w = Sim.create(seed, "campaign", "carer", context.Expedition.generator).world, school = w.buildings.find(b => b.name === "Primary school");
+      return !school || w.objects.some(o => o.action === "campaign-page" && o.building === school.id); });
+    check("coldvale.houses nenhuma página fica na escola trancada", !bad.length, bad.join());
+  }
   const reach = o => { const near = [[0,1],[1,0],[0,-1],[-1,0],[.6,.6],[-.6,-.6],[.6,-.6],[-.6,.6]].map(([dx,dy]) => ({x:o.x+dx*.7, y:o.y+dy*.7}))
     .find(p => World.clear(s.world,p.x,p.y,.18)) ?? {x:o.x, y:o.y}; Object.assign(s.player, near); };
   const far = pages.filter(o => Math.hypot(s.player.x - o.x, s.player.y - o.y) > 3);

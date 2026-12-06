@@ -234,6 +234,15 @@ for (const [mode, expected] of [["training", false], ["survival", true]]) {
   check("sono: de dia, cansaço 25 só dá para descansar", !Sim.sleepReady(day));
   day.player.fatigue = 40; Sim.sleep(day); const nap = day.minutes % 1440 / 60 - 13;
   check("sono: uma sesta de dia acaba quando descansas (3-7 h)", nap >= 3 && nap <= 7, nap.toFixed(2) + " h");
+  // Deitar às 20:00 acorda às 06:30 (não às 06:00, ainda de noite).
+  const dusk = fresh("training"); dusk.world.enemies = []; dusk.minutes = Math.floor(dusk.minutes / 1440) * 1440 + 20 * 60; dusk.player.fatigue = 30;
+  Sim.sleep(dusk); const wakeAt = dusk.minutes % 1440 / 60;
+  check("sono: deitar às 20:00 acorda às 06:30, já de dia", wakeAt >= 6.5 && wakeAt < 7, wakeAt.toFixed(2) + " h");
+  // No Fácil (necessidades a 50 %) o cansaço de um dia chega para dormir à noite.
+  const easy = fresh("longhaul"); easy.world.enemies = []; easy.minutes = Math.floor(easy.minutes / 1440) * 1440 + 21 * 60; easy.player.fatigue = 9;
+  check("sono: no Fácil, à noite, cansaço 9 já deixa dormir", Sim.sleepReady(easy) && Sim.sleep(easy));
+  const normal = fresh("survival"); normal.minutes = Math.floor(normal.minutes / 1440) * 1440 + 21 * 60; normal.player.fatigue = 9;
+  check("sono: no normal, à noite, cansaço 9 ainda não chega", !Sim.sleepReady(normal));
   Object.assign(Data.sleepRisk, risk); }
 // Esperar sentado ou deitado, sem sono: o tempo corre até à hora escolhida; perigo interrompe.
 { const s = fresh("training"); s.world.enemies = []; s.player.fatigue = 5;
@@ -1003,6 +1012,22 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   s.minutes = 1440 + 390;
   Sim.tick(s, .033);
   check("início recomendado: hordas itinerantes regressam após o amanhecer", s.atmosphere.pending || s.atmosphere.nextWave > 0);
+  check("survival: sem objetivo, sem seta e sem dicas (assistência desligada)",
+    Sim.assistLevel(s) === "off" && Sim.pinnedGoal(s) === null && Sim.destination(s) === null && Sim.campaignTip(s) === "" && Sim.askHint(s) === "" &&
+    !s.messages.some(m => /Open your inventory|Pick it up and equip/.test(m.text)));
+  check("survival: gravar e carregar não liga a assistência", Sim.assistLevel(Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))))) === "off");
+  const oldSurvival = JSON.parse(JSON.stringify(Sim.snapshot(s))); delete oldSurvival.assist;
+  check("survival: gravação antiga (sem nível) também fica sem dicas", Sim.assistLevel(Sim.restore(oldSurvival)) === "off" && Sim.pinnedGoal(Sim.restore(oldSurvival)) === null);
+  { // survival: um ponto marcado no mapa dá a seta logo, sem ligar dicas nem objetivo; na Fácil a seta do objetivo fica
+    const sv = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s)))), pin = Sim.saveMapPin(sv, sv.player, "Here", "note");
+    const easy = Sim.createControl("longhaul", "carer", "shelter"); easy.assist = "guided";
+    const goalArrow = Sim.destination(easy)?.name, easyPin = Sim.saveMapPin(easy, easy.player, "Here", "note");
+    check("survival: marcar um ponto no mapa mostra a seta (só a seta, sem dicas)",
+      pin && Sim.destination(sv)?.id === pin.id && Sim.assistLevel(sv) === "off" && Sim.pinnedGoal(sv) === null && Sim.campaignTip(sv) === "" &&
+      Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(sv)))).waypoint === pin.id &&
+      Boolean(goalArrow) && easyPin && Sim.destination(easy)?.name === goalArrow && Sim.markPin(easy, easyPin.id) && Sim.destination(easy)?.id === easyPin.id);
+  }
+  s.assist = "guided";                          // the sandbox objective logic still works when help is on
   check("objetivo: clínica marcada e modo sem mapa usa sinais",
     Sim.pinnedGoal(s) === "Find Eva" && Sim.destination(s)?.id === s.world.buildings.find(b => b.type === "clinic").id);
   s.hideNavigation = true;
@@ -1046,6 +1071,70 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("abertura: depois do walker, fechar a porta acaba a abertura e volta às páginas rasgadas",
     beforeClose === 3 && s.opening === null && s.flags.openingDone && Sim.openingHint(s) === "" && Sim.pinnedGoal(s) !== Data.opening.goal,
     beforeClose + " " + Sim.pinnedGoal(s));
+}
+
+{ // assistência por modo: a saída da abertura, o Skip e um início sem abertura dão a mesma pista real da Eva
+  const lead = s => s.messages.filter(m => /^87\.6 FM · Eva here/.test(m.text));
+  const done = Sim.createControl("campaign", "carer", "shelter", undefined, {seed:4242});
+  Sim.startOpening(done);
+  const bat = done.world.objects.find(o => o.kind === "drop" && o.loot?.some(item => item.id === "bat"));
+  Sim.collect(done, bat, bat.loot.findIndex(item => item.id === "bat")); Sim.use(done, done.player.bag.findIndex(i => i.id === "bat"));
+  Sim.tick(done, .033); done.world.enemies.find(z => z.tutorial).hp = 0; Sim.tick(done, .033);
+  done.world.objects.find(o => o.action === "door" && o.kind === "door" && o.building === done.world.base.id).open = false; Sim.tick(done, .033);
+  const skipped = Sim.createControl("campaign", "carer", "shelter", undefined, {seed:4242});
+  Sim.startOpening(skipped); Sim.collect(skipped, bat, 0);
+  const bagBefore = JSON.stringify(skipped.player.bag);
+  const twice = [Sim.skipOpening(skipped), Sim.skipOpening(skipped)];
+  const direct = Sim.createControl("campaign", "carer", "shelter", undefined, {seed:4242});
+  Sim.giveFirstLead(direct); Sim.giveFirstLead(direct);
+  const leads = [done, skipped, direct].map(s => lead(s).map(m => m.text).join("|"));
+  check("pista: acabar a abertura, Skip e Story sem abertura dão a mesma pista, uma só vez",
+    leads.every(l => l && !l.includes("|") && l === leads[0]) && /Read it\./.test(leads[0]), leads.join(" / "));
+  check("pista: Skip duas vezes não duplica nada e tira o walker do tutorial",
+    twice.join() === "true,false" && JSON.stringify(skipped.player.bag) === bagBefore && !skipped.world.enemies.some(z => z.tutorial) && skipped.opening === null);
+  check("pista: objetivo único e concreto até ler a primeira página",
+    [done, skipped, direct].every(s => Sim.pinnedGoal(s) === Data.assist.firstGoal && /Next torn page: .+, .+ Pages read: 0 of 3/.test(Sim.campaignTip(s))));
+  check("pista: não muda objetivos, itens nem infetados (só texto)", direct.campaign.completed.join() === Sim.createControl("campaign", "carer", "shelter", undefined, {seed:4242}).campaign.completed.join());
+  // 3 seeds: a página indicada é real, não lida, a sua casa é acessível; ler a página (não visitar) avança; a seguinte é outra casa
+  for (const seed of [17, 123, 99999]) {
+    const s = Sim.createControl("campaign", "carer", "shelter", undefined, {seed}); s.world.enemies = [];
+    Sim.giveFirstLead(s);
+    const page = Sim.pageLead(s), house = s.world.buildings.find(b => b.id === page?.building);
+    const named = lead(s)[0]?.text.includes(World.zoneAt(s.world, page.x, page.y).name);
+    Object.assign(s.player, {x: page.x, y: page.y}); Sim.tick(s, .033);
+    const visitOnly = Sim.pinnedGoal(s);
+    const bagBefore = JSON.stringify(s.player.bag);
+    s.player.bag.push(...Array.from({length: 40}, (_, i) => ({id:"scrap", qty:1, condition:100, uid:"full" + i})));  // mochila cheia
+    const read = Sim.readCampaignPage(s, page);
+    const next = Sim.pageLead(s);
+    check("pista seed " + seed + ": página real e não lida, casa sem porta trancada, nome no texto da Eva",
+      page && house && !house.base && named &&
+      !s.world.objects.some(o => o.action === "door" && o.building === house.id && o.locked), house?.name);
+    check("pista seed " + seed + ": visitar não conta, ler conta mesmo com a mochila cheia, e a seguinte aponta outra casa",
+      visitOnly === Data.assist.firstGoal && read && page.read && Sim.pinnedGoal(s) === "Find the three torn pages" &&
+      next && next !== page && /another house/.test(s.messages.map(m => m.text).join(" ")) && /Pages read: 1 of 3/.test(Sim.campaignTip(s)), bagBefore.length + "");
+    const again = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+    check("pista seed " + seed + ": recarregar conserva a etapa e a próxima casa, sem repetir a mensagem da Eva",
+      Sim.pinnedGoal(again) === "Find the three torn pages" && Sim.pageLead(again)?.id === next.id && !Sim.giveFirstLead(again) && Sim.assistLevel(again) === "standard");
+  }
+  // gravação antiga de campanha com progresso de páginas: respeita as lidas e aponta uma não lida
+  const old = Sim.restore(JSON.parse(require("zlib").gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures", "main-2026-11-campaign.json.gz"))).toString("utf8")));
+  const oldLead = old.world.region === "coldvale" ? Sim.pageLead(old) : null;
+  check("pista: gravação antiga carrega com o nível Story e aponta só páginas por ler",
+    Sim.assistLevel(old) === "standard" && (!oldLead || !oldLead.read), old.world.region);
+  // mudar de modo entre partidas: o Easy guiado não passa para a Survival seguinte, nem a Story
+  const easy = Sim.createControl("longhaul", "carer", "shelter"); easy.assist = "guided";
+  const survival = Sim.createRecommended(5);
+  check("modos: Easy guiado, Story normal, Survival sem ajuda; cada partida guarda o seu",
+    Sim.assistLevel(easy) === "guided" && Sim.destination(easy) !== null && Sim.assistLevel(direct) === "standard" && Sim.assistLevel(survival) === "off" &&
+    Sim.assistLevel(Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(easy))))) === "guided");
+  // Survival: andar, saquear, ficar parado e encher a mochila não dispara dicas
+  const sv = Sim.createRecommended(77), before = sv.messages.length;
+  sv.player.bag.push(...Array.from({length: 40}, (_, i) => ({id:"scrap", qty:1, condition:100, uid:"sv" + i})));
+  for (let i = 0; i < 400; i++) Sim.tick(sv, .1, i < 100 ? {x:1, y:0} : idle);
+  check("survival: andar, ficar parado e mochila cheia sem dicas, objetivo ou seta",
+    !sv.messages.slice(before).some(m => /^Hint|Eva here|marked on the map|Pick up|Open your inventory/.test(m.text)) &&
+    Sim.pinnedGoal(sv) === null && Sim.destination(sv) === null && Sim.askHint(sv) === "");
 }
 
 {
@@ -2280,7 +2369,12 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const s = fresh("campaign");
   check("ui.campaign-goals começa com as 3 páginas, sem seta (encontrar as casas faz parte do desafio)",
     Sim.pinnedGoal(s) === "Find the three torn pages" && Sim.destination(s) === null && Sim.campaignGoals(s).length === 11);
+  check("ui.campaign-goals Story: sem seta persistente; Show hint dá ação, local e só depois a seta temporária",
+    Sim.assistLevel(s) === "standard" && /Read the page/.test(Sim.askHint(s)) && Sim.destination(s) === null &&
+    / m to the /.test(Sim.askHint(s)) && Sim.destination(s) === null && /Marked/.test(Sim.askHint(s)) && Sim.destination(s)?.action === "campaign-page" &&
+    (s.elapsed += Data.assist.markerSeconds + 1, Sim.destination(s) === null));
   s.campaign.completed.push("coldvale.houses");
+  s.assist = "guided";                          // target logic below: Easy-style help shows the arrow without asking
   check("ui.campaign-goals o cinema ainda fechado mostra quando abre e aponta para a saída",
     Sim.pinnedGoal(s) === "Take the golden idol · opens on day 2" && Sim.destination(s)?.id === "exit-cinema", Sim.pinnedGoal(s));
   Sim.testJump(s, 2, {}, {anyMode: true});
@@ -2508,6 +2602,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("amigo1: só a maça da Foundry o fere a sério", weak > 0 && strong > weak * 3, weak + " vs " + strong);
   for (let i = 0; i < 12 && !vic.guard; i++) swing();
   check("amigo1: a meio da vida o capacete tranca e os golpes deixam de contar", vic.guard && vic.hp === 75 && (swing(), vic.hp === 75), String(vic.hp));
+  f.assist = "guided";
   check("amigo1: com o capacete trancado a seta e a dica vão para o terminal", Sim.destination(f)?.id === "ai-terminal" && /terminal/.test(Sim.campaignTip(f)));
   Object.assign(f.player, {x: term.x, y: term.y});
   check("amigo1: o terminal abre a conversa", Sim.useAiTerminal(f, term) && f.campaign.chat.log.length === 1);
@@ -2787,7 +2882,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const first = pages[0]; Object.assign(s.player, {x: first.x, y: first.y});
   Sim.readCampaignPage(s, first);
   const lead = s.messages.at(-1)?.text ?? "";
-  const names = pages.slice(1).map(o => s.world.buildings.find(b => b.id === o.building).name);
+  const names = pages.slice(1).map(o => World.zoneAt(s.world, o.x, o.y).name);
   check("qa: a primeira página dá uma pista da casa seguinte e da direção", /another house/.test(lead) && names.some(n => lead.includes(n)) && /(north|south|east|west)/.test(lead), lead);
   check("qa: a pista não muda o progresso das páginas", s.world.objects.filter(o => o.action === "campaign-page" && o.read).length === 1);
   const w = fresh("survival"); w.world.enemies = [];
@@ -3093,6 +3188,24 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("relógio: de dia mostra a hora e o tempo até escurecer", day.clock === "14:32" && !day.night && day.left === 328 && /5 h 28 min until dark/.test(day.text), day.text);
   s.minutes = 1440 + 23 * 60; const night = Sim.watchReading(s);
   check("relógio: de noite mostra o tempo até amanhecer", night.night && night.left === 450 && /until first light/.test(night.text), night.text);
+}
+{ // modo pais (pausa automática): 10 s parado pausa (por defeito), tempo ajustável num slider ou desligado; nunca a dormir/esperar, a andar ou fora do jogo
+  const s = fresh("survival");
+  check("modo pais: por defeito 10 s parado pausa, menos não", Data.autoPause.seconds === 10 && Sim.autoPauseDue(s, 10) && !Sim.autoPauseDue(s, 9.9) &&
+    Data.autoPause.min <= 3 && Data.autoPause.max >= 30 && Data.autoPause.choices.every(n => n >= Data.autoPause.min && n <= Data.autoPause.max));
+  check("modo pais: o tempo é ajustável e 0 desliga", Sim.autoPauseDue(s, 3, 3) && !Sim.autoPauseDue(s, 2.9, 3) && Sim.autoPauseDue(s, 10, 10) && !Sim.autoPauseDue(s, 9, 10) && !Sim.autoPauseDue(s, 999, 0) &&
+    Data.autoPause.choices.includes(3) && Data.autoPause.choices.length >= 3);
+  s.sleepRun = true; const asleep = Sim.autoPauseDue(s, 60); s.sleepRun = false;
+  s.waitRun = true; const waiting = Sim.autoPauseDue(s, 60); s.waitRun = false;
+  s.player.path = [{x: s.player.x + 3, y: s.player.y}]; const walking = Sim.autoPauseDue(s, 60); s.player.path = [];
+  s.interaction = "eva"; const heading = Sim.autoPauseDue(s, 60); s.interaction = null;
+  s.mode = "dead"; const dead = Sim.autoPauseDue(s, 60); s.mode = "play";
+  check("modo pais: não pausa a dormir, a esperar, a andar, a caminho de algo nem morto", !asleep && !waiting && !walking && !heading && !dead);
+  const ui = fs.readFileSync(path.join(dir, "game.js"), "utf8");
+  check("modo pais: guarda a escolha, input mantido conta, mensagem com botão para desligar, opção no menu e ao sair da janela pausa",
+    /write\(autoPauseKey, String\(autoPause\)\)/.test(ui) && /keys\.size \|\| stick\.pointer !== null \|\| pedal\.gas/.test(ui) &&
+    /Turn off parent mode", "auto-pause-off"/.test(ui) && /"auto-pause-toggle"/.test(ui) && /type="range" name="auto-pause"/.test(ui) &&
+    /pause\("auto"\)/.test(ui) && /addEventListener\("blur", pauseOnInterruption\)/.test(ui));
 }
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

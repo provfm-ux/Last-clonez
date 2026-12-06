@@ -672,7 +672,9 @@ const Sim = (() => {
 
   function createRecommended(seed, track = false, skipTime = null, settings = {}) {
     const s = createControl("survival", "carer", "shelter", undefined, {seed});
-    s.guideStep = 0;
+    s.guideStep = 0;                              // still tracks the first day (first-night softening), never shown
+    s.assist = "off";                             // Survival: no tutorial, hints, objective or mission marker
+    s.messages = s.messages.filter(m => !/^The shelter crate holds|^A wooden bat lies nearby/.test(m.text));
     s.difficultyOptions = difficultyOptions(s, {windup:true, grabs:true, bleed:true, reminder:true, stamina:true, ...settings});
     s.waypoint = "";
     if (track) {
@@ -724,6 +726,7 @@ const Sim = (() => {
   function campaignTarget(s, goal) {
     if (!goal || s.hideNavigation) return null;
     const find = id => s.world.objects.find(o => o.id === id) ?? null, region = s.world.region;
+    if (goal.id === "coldvale.houses") return region === Regions.home ? pageLead(s) : find("exit-" + Regions.home);
     if (goal.id === "cinema.statue") {
       if (region !== "cinema") return region === Regions.home ? find("exit-cinema") : find("exit-" + Regions.home);
       const idol = find("cinema-statue");
@@ -836,11 +839,97 @@ const Sim = (() => {
     if (o.step === 3 && !baseDoor(s)?.open) {
       s.opening = null; s.flags.openingDone = true;
       notify(s, Data.opening.done);
+      giveFirstLead(s);
     }
   }
 
+  // Skip (or Continue) leaves the opening once: the tutorial walker goes, nothing is added, and Eva gives the same lead.
+  function skipOpening(s) {
+    if (!s.opening) return false;
+    s.world.enemies = s.world.enemies.filter(z => !z.tutorial);
+    s.opening = null; s.flags.openingDone = true;
+    recordPlaytest(s, "tutorialSkip");
+    giveFirstLead(s);
+    return true;
+  }
+
+  // Objective help for this run. Saves without `assist` keep what they had: Easy guided, Story standard, the
+  // Survival quick start (guideStep without campaign) off, other presets standard when they pinned the story.
+  function assistLevel(s) {
+    if (Data.assist.levels.includes(s.assist)) return s.assist;
+    if (s.longHaul) return "guided";
+    if (isCampaign(s)) return "standard";
+    return s.guideStep === undefined && s.pinStory ? "standard" : "off";
+  }
+
+  // The torn page to point at: unread, in this seed's world, never a fixed spot. First lead: the nearest house whose door
+  // is not locked, away from the shelter, nearest the shelter door; the same rule picks the next one after each read.
+  function pageLead(s) {
+    if (s.world.region !== Regions.home) return null;
+    const pages = s.world.objects.filter(o => o.action === "campaign-page" && o.active !== false);
+    const unread = pages.filter(o => !o.read);
+    if (!unread.length) return null;
+    const from = s.world.base?.door ?? s.world.start;
+    const building = o => s.world.buildings.find(b => b.id === o.building);
+    const locked = o => s.world.objects.some(d => d.action === "door" && d.building === o.building && d.locked);
+    const rank = o => (building(o)?.base ? 2 : 0) + (locked(o) ? 1 : 0);
+    return unread.sort((a, b) => rank(a) - rank(b) || distance(a, from) - distance(b, from) || a.page - b.page)[0];
+  }
+
+  // Where a place is, in words: the name the location bar shows inside it, and the nearest named building.
+  const compass = (from, to) => ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][
+    Math.round(((Math.atan2(to.x - from.x, -(to.y - from.y)) * 180 / Math.PI + 360) % 360) / 45) % 8];
+  function placeWords(s, o) {
+    const A = Data.assist, b = s.world.buildings.find(x => x.id === o.building), base = s.world.base;
+    const house = World.zoneAt(s.world, o.x, o.y).name ?? b?.name ?? o.name;
+    if (b?.base) return {house:"your shelter", where:A.inShelter};
+    const door = b?.door ?? o;
+    const marks = s.world.buildings.filter(x => x.type !== "home" && !x.base && x.door).sort((x, y) => distance(x.door, door) - distance(y.door, door));
+    if (base && distance(base.door, door) < 9) return {house, where:A.whereShelter};
+    const landmark = marks[0]?.name ?? "road";
+    return {house, where:A.where.replace("{dir}", base ? compass(base.door, door) : "north").replace("{landmark}", landmark)};
+  }
+
+  // Eva's 87.6 call after the opening (or its Skip, or a Story start without it): one real place, given once.
+  function giveFirstLead(s) {
+    if (!isCampaign(s) || s.flags.firstLead || s.campaign.completed.includes("coldvale.houses") || s.world.region !== Regions.home) return false;
+    const page = pageLead(s);
+    if (!page) return false;
+    s.flags.firstLead = true;
+    const {house, where} = placeWords(s, page);
+    notify(s, Data.assist.firstLead.replace("{house}", house).replace("{where}", where));
+    return true;
+  }
+
+  // Show hint (Story): first the action, then the location, then a marker for a minute. One step per press; a new
+  // objective starts again from the action. Nothing here touches difficulty, loot or the infected.
+  function askHint(s) {
+    if (s.mode !== "play" || assistLevel(s) !== "standard") return "";
+    const A = Data.assist, goal = isCampaign(s) ? campaignGoal(s) : null;
+    const target = goal ? campaignTarget(s, goal) : destinationFor(s, true);
+    const key = (goal?.id ?? pinnedGoal(s) ?? "") + ":" + (target?.id ?? "");
+    if (s.hint?.key !== key) s.hint = {key, level:0, until:0};
+    const level = Math.min(2, s.hint.level++);
+    const first = goal?.id === "coldvale.houses";
+    if (level === 0) {
+      if (first && target?.action === "campaign-page") return A.readAction;
+      const list = goal && CampaignHints.hints[goal.id];
+      return list?.at(-1) ?? (goal ? campaignTip(s) : pinnedGoal(s) ?? "");
+    }
+    if (!target) return A.noPlace + " " + (goal ? campaignTip(s) : "");
+    if (level === 1) {
+      const words = target.action === "campaign-page" ? placeWords(s, target) : null;
+      const place = words ? words.house.replace(/^./, c => c.toUpperCase()) : target.name ?? "The place";
+      return A.location.replace("{place}", place).replace("{m}", Math.max(1, Math.round(distance(s.player, target))))
+        .replace("{dir}", compass(s.player, target)) + (words && words.where !== A.inShelter ? " It's " + words.where + "." : "");
+    }
+    s.hint.until = s.elapsed + A.markerSeconds;
+    return A.marked.replace("{s}", A.markerSeconds);
+  }
+  const hintMarked = s => Boolean(s.hint && s.hint.until > s.elapsed);
+
   function campaignTip(s) {
-    if (!isCampaign(s) || s.mode === "dead") return "";
+    if (!isCampaign(s) || s.mode === "dead" || assistLevel(s) === "off") return "";
     const T = Data.campaignTips, c = s.campaign, region = s.world.region, day = runDay(s.minutes), hour = Math.floor(s.minutes % 1440 / 60);
     const goal = campaignGoal(s);
     const extra = (() => { const id = optionalToday(s); return id ? T.optional.replace("{place}", Data.optionalAreas[id].place) : ""; })();
@@ -851,7 +940,13 @@ const Sim = (() => {
     const at = {coldvale:Regions.home, cinema:"cinema", pineridge:"ridge", ironworks:"ironworks", fathill:"coast", westfields:"fields", cindergrotto:Regions.cavern, viragem:"reservoir", amigo1:"reservoir", fortress:"fortress"}[area];
     const text = T.goals[goal.id], f = c.fathill, pages = s.world.objects.filter(o => o.action === "campaign-page" && o.read).length;
     switch (goal.id) {
-      case "coldvale.houses": return region !== Regions.home ? T.back : text.replace("{n}", pages);
+      case "coldvale.houses": {
+        if (region !== Regions.home) return T.back;
+        const lead = pageLead(s);
+        if (!lead) return text.replace("{n}", pages);
+        const {house, where} = placeWords(s, lead);
+        return Data.assist.leadTip.replace("{house}", house).replace("{where}", where).replace("{n}", pages);
+      }
       case "cinema.statue": {
         if (region !== "cinema") return (closed ? closed + " " + idleIdea(s, day) : text.go);
         return s.world.objects.find(o => o.id === "cinema-statue")?.active ? text.take : text.escape;
@@ -886,8 +981,11 @@ const Sim = (() => {
 
   function pinnedGoal(s) {
     if (s.opening) return Data.opening.goal;
+    if (assistLevel(s) === "off") return null;
     if (isCampaign(s)) {
       const goal = campaignGoal(s);
+      if (goal?.id === "coldvale.houses" && !goal.opens && !s.world.objects.some(o => o.action === "campaign-page" && o.read) &&
+          s.flags.firstLead) return Data.assist.firstGoal;
       return goal ? goal.text + (goal.opens ? " · opens on day " + goal.opens : "") : "More of the campaign is on its way.";
     }
     if ((!s.pinStory && s.guideStep === undefined) || s.flags.radio) return null;
@@ -1597,8 +1695,14 @@ const Sim = (() => {
   }
 
   function destination(s) {
+    return destinationFor(s, false);
+  }
+  // The arrow: the player's own mark first; then, by objective help, the goal's place (Easy always, Story only after
+  // Show hint asks for the marker, Survival never). `peek` returns the goal's place whatever the level (Show hint).
+  function destinationFor(s, peek) {
     if (s.hideNavigation) return null;
-    const goal = s.world.region === Regions.home && pinnedGoal(s);
+    const level = assistLevel(s), auto = peek || level === "guided" || level === "standard" && hintMarked(s);
+    const goal = auto && s.world.region === Regions.home && pinnedGoal(s);
     const run = s.longHaul;
     if (run && !s.waypoint && !run.complete) {
       if (s.world.region === Regions.home && !run.cleared) return shelterRoad;
@@ -1607,10 +1711,11 @@ const Sim = (() => {
       if (s.world.region === Regions.home) return {...s.world.start,name:"Shelter"};
     }
     if (isCampaign(s) && !s.waypoint) {
+      if (!auto) return null;
       const target = campaignTarget(s, campaignGoal(s));
       return target ? {...target, name:target.name} : null;
     }
-    const id = s.waypoint || (goal ? (s.flags.rescued || s.world.npc.mode === "dead" ? "base" : "clinic") : "");
+    const id = (peek ? "" : s.waypoint) || (goal ? (s.flags.rescued || s.world.npc.mode === "dead" ? "base" : "clinic") : "");
     if (!id) return null;
     if (id.startsWith("pin")) return s.mapPins.find(pin => pin.id === id) || null;
     if (id.startsWith("built") || utilityIds.has(id)) return s.world.objects.find(o => o.id === id && isStation(o)) || null;
@@ -2429,13 +2534,10 @@ const Sim = (() => {
     if (read < Data.campaignText.pages.length) {
       notify(s, "Torn pages found: " + read + " of " + Data.campaignText.pages.length + ".");
       // A geographic lead to the nearest unread page (the map points north, -y): which house, and roughly where.
-      const next = s.world.objects.filter(o => o.action === "campaign-page" && !o.read).sort((a,b) => distance(a, s.player) - distance(b, s.player))[0];
-      const house = next && s.world.buildings.find(b => b.id === next.building);
-      if (house) {
-        const dx = next.x - s.player.x, dy = next.y - s.player.y, a = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
-        const dir = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][Math.round(a / 45) % 8];
-        notify(s, "The page mentions another house: " + house.name + ", to the " + dir + ".");
-      }
+      const next = pageLead(s);
+      const house = next && placeWords(s, next).house, dir = next && compass(s.player, next);
+      if (next && assistLevel(s) !== "off") notify(s, house === "your shelter" ? "The page points back to your own shelter, to the " + dir + "." :
+        "The page mentions another house: " + house + ", to the " + dir + ".");
       return true;
     }
     if (!s.campaign.completed.includes("coldvale.houses")) {
@@ -2544,6 +2646,9 @@ const Sim = (() => {
     s.world.explored[cell] = 1;
     const pin = {id:"pin" + s.serial++, x:tile.x + .5, y:tile.y + .5, name:label, kind};
     s.mapPins.push(pin);
+    // A new pin is where the player means to go, so it gets the arrow at once (Survival has no other arrow). Easy keeps
+    // its goal arrow when one is showing; Mark on the pin switches to it there.
+    if (assistLevel(s) !== "guided" || !destination(s)) s.waypoint = pin.id;
     return pin;
   }
 
@@ -4700,13 +4805,15 @@ const Sim = (() => {
   }
 
   // A bed offers Sleep when you are tired (35), or at night from a little tiredness (20): a night in bed skips to morning.
-  const sleepReady = s => s.player.fatigue >= 35 || isNight(s) && s.player.fatigue >= 20;
+  // Slower needs (Easy, Relaxed, Training) build less tiredness by night, so the night bar drops with them (Easy: 8).
+  const nightSleepNeed = s => { const f = (s.rules?.needs ?? 100) / 100 * pressure(s); return f >= 1 ? 20 : Math.max(5, 16 * f); };
+  const sleepReady = s => s.player.fatigue >= 35 || isNight(s) && s.player.fatigue >= nightSleepNeed(s);
 
   function startSleep(s) {
     const p = s.player;
     if (s.mode !== "play" || p.vehicle) return false;
     if (threats(s).length) { notify(s, "Infected are nearby. Find a safer place to sleep.", true); return false; }
-    if (p.fatigue < 20) { notify(s, "You are not tired enough to sleep."); return false; }
+    if (p.fatigue < (isNight(s) ? Math.min(20, nightSleepNeed(s)) : 20)) { notify(s, "You are not tired enough to sleep."); return false; }
     if (p.hunger < 12 || p.hydration < 12) { notify(s, "You are too hungry or thirsty to sleep.", true); return false; }
     return true;
   }
@@ -4717,7 +4824,9 @@ const Sim = (() => {
   function beginSleep(s) {
     const p = s.player;
     p.resting = true; p.sleeping = true; s.quiet = false; s.dash = false; p.path = [];
-    s.sleepRun = {start: s.minutes, hp0: p.hp, hour: Math.floor(s.minutes / 60)};
+    // Sleep lasts up to 10 h, and a night's sleep at least until first light (06:30; a 20:00 bedtime no longer wakes at 06:00).
+    const end = isNight(s) ? Math.min(Math.max(waitTarget(s, "dawn"), s.minutes + 600), s.minutes + 720) : s.minutes + 600;
+    s.sleepRun = {start: s.minutes, end, hp0: p.hp, hour: Math.floor(s.minutes / 60)};
     if (s.liveSleep) notify(s, "You fall asleep. Time passes quickly: move or tap to wake up.");
   }
   function sleepStep(s, ticks) {                         // true while still asleep
@@ -4727,7 +4836,7 @@ const Sim = (() => {
       tick(s, .25);
       if (p.hp < r.hp0 - .05) return wake(s, "Pain woke you. ");
       if (!p.resting) return wake(s, "Something woke you. ");
-      if (p.fatigue <= 4 && !isNight(s) || s.minutes - r.start >= 600) return wake(s, "");   // a night's sleep lasts until morning
+      if (p.fatigue <= 4 && !isNight(s) || s.minutes >= (r.end ?? r.start + 600)) return wake(s, "");   // a night's sleep lasts until morning
       const hour = Math.floor(s.minutes / 60);
       if (hour !== r.hour) { r.hour = hour; if (sleepIntruder(s)) return wake(s, "A crash at the door woke you: something forced it open! Board doors before you sleep. "); }
     }
@@ -4778,6 +4887,14 @@ const Sim = (() => {
     const day = s.minutes % 1440, at = until === "dawn" ? 390 : 1200;
     return s.minutes + ((at - day + 1440) % 1440 || 1440);
   }
+  // Auto-pause when idle: only in live play, never while sleeping or waiting (time is meant to run then), nor while the
+  // survivor still walks a tapped path or heads for something to use. `idle` is real seconds without any input,
+  // `limit` the player's chosen delay (0 = parent mode off).
+  function autoPauseDue(s, idle, limit = Data.autoPause.seconds) {
+    return s.mode === "play" && limit > 0 && idle >= limit && !s.sleepRun && !s.waitRun &&
+      !s.player.path?.length && !s.interaction;
+  }
+
   function waitProblem(s, o) {
     const p = s.player;
     if (s.mode !== "play" || p.vehicle || p.sleeping) return "Find a safe place on foot before waiting.";
@@ -4872,7 +4989,7 @@ const Sim = (() => {
       elapsed: s.elapsed, minutes: s.minutes, mode: s.mode, quiet: s.quiet, kills: s.kills, serial: s.serial, controlStart: s.controlStart,
       daily:s.daily?.day === runDay(s.minutes) ? {...s.daily} : undefined,
       dailyHistory:s.dailyHistory.map(entry=>({...entry})),
-      guideStep:s.guideStep, opening:s.opening ? {...s.opening} : null, firstSleep:s.firstSleep, pinStory:s.pinStory, playtest:s.playtest,
+      guideStep:s.guideStep, opening:s.opening ? {...s.opening} : null, firstSleep:s.firstSleep, pinStory:s.pinStory, assist:s.assist, playtest:s.playtest,
       fungalAlert:s.fungalAlert ? {...s.fungalAlert} : null, nextFungalAlert:s.nextFungalAlert,
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
@@ -5213,6 +5330,10 @@ const Sim = (() => {
       if (typeof data.pinStory !== "boolean") throw new Error("Invalid pinned story state.");
       s.pinStory = data.pinStory;
     }
+    if (data.assist !== undefined) {
+      if (!Data.assist.levels.includes(data.assist)) throw new Error("Invalid objective help.");
+      s.assist = data.assist;
+    }
     if (data.playtest !== undefined) {
       if (!data.playtest || typeof data.playtest !== "object" || Array.isArray(data.playtest) ||
           Object.entries(data.playtest).some(([key, value]) => !playtestMoments.includes(key) ||
@@ -5254,7 +5375,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

@@ -42,7 +42,9 @@ const View = (() => {
 
   function resize() {
     const bounds = canvas.getBoundingClientRect();
-    const dpr = Math.min(1.7, window.devicePixelRatio || 1);
+    // The dark look draws the world at about 1 CSS pixel and blows it up by a whole number of screen pixels, so the main
+    // canvas uses the screen's full density (up to 3): no browser rescale, no blur, every sprite pixel the same size.
+    const dpr = Math.min(darkLook ? 3 : 1.7, window.devicePixelRatio || 1);
     if (size.width === bounds.width && size.height === bounds.height && dpr === size.dpr) return;
     Object.assign(size, {width: bounds.width, height: bounds.height, dpr});
     canvas.width = Math.max(1, Math.round(bounds.width * dpr));
@@ -2332,8 +2334,13 @@ const View = (() => {
       running ? "run" : moving ? a.stats && a.alert > 0 ? "chase" : "walk" : ready ? "ready" : "idle";
     const gesture = pose === "strike" ? a.swing > .125 ? 0 : a.swing > .06 ? 2 : 1 :
       pose === "idle" && isPlayer ? Math.floor(clock * 2) % 2 : 0;
-    const dx = ready ? state.target.x - a.x : swing?.dx ?? a.headingX ?? (a.face < 0 ? -1 : 1);
-    const dy = ready ? state.target.y - a.y : swing?.dy ?? a.headingY ?? 0;
+    // An infected winding up, striking or holding on turns to its victim: its heading is the last step it took, which after a
+    // shove, a stagger or the survivor circling round can point away, and from behind the reaching arms are hidden by the body.
+    const lunging = !isPlayer && alive && a.stats && (a.windup > 0 || a.swing > 0 || state.grab?.id === a.id);
+    const victim = lunging && a.windupTarget === "eva" && state.world?.npc ? state.world.npc : state.player;
+    const toVictim = lunging && victim && Math.hypot(victim.x - a.x, victim.y - a.y) > .05;
+    const dx = ready ? state.target.x - a.x : toVictim ? victim.x - a.x : swing?.dx ?? a.headingX ?? (a.face < 0 ? -1 : 1);
+    const dy = ready ? state.target.y - a.y : toVictim ? victim.y - a.y : swing?.dy ?? a.headingY ?? 0;
     const across = dx - dy, depth = dx + dy;
     // Convert to screen-space before selecting the eight directional poses.
     const screenX = Math.abs(across) * halfW, screenY = Math.abs(depth) * halfH;
@@ -2341,8 +2348,7 @@ const View = (() => {
     const profile = !axial && screenY <= screenX * .414;
     const direction = Number(across < 0) + 2 * Number(depth < 0 && !profile) +
       4 * Number(axial) + 8 * Number(profile);
-    const victim = state.player;
-    const reachSide = !isPlayer && alive && a.stats && (a.windup > 0 || a.swing > 0 || state.grab?.id === a.id) && victim ?
+    const reachSide = lunging && victim ?
       (Math.sign((victim.x - a.x) - (victim.y - a.y)) || 1) : 0;
     // Held weapon angle, and the baked player animation that goes with it (raised, swing, follow-through; guard or aim when ready).
     const weaponPhase = swing ? (heldId === "pistol" ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
@@ -2393,7 +2399,7 @@ const View = (() => {
 
   // Seconds-long fall after death, tracked per infected in the view only (0 = just died, 1 = on the ground).
   // Only infected seen alive fall: corpses that were already down when the area loaded stay down.
-  const deathTimes = new WeakMap(), seenAlive = new WeakSet(), fallSeconds = .45;
+  const deathTimes = new WeakMap(), seenAlive = new WeakSet(), fallSeconds = .8;
   function deathFall(a, clock) {
     if (!seenAlive.has(a)) return 1;
     if (!deathTimes.has(a)) deathTimes.set(a, clock);
@@ -2433,16 +2439,37 @@ const View = (() => {
       const hit = alive && a.stats && a.flash > 0 ? Math.min(1, a.flash / .25) : 0;
       const down = !alive && a.stats; // infected corpses keep the same sprite they fell with, so there is no pop at the end
       const knocked = alive && a.kind === "armored" && (a.downUntil ?? 0) > state.elapsed;   // shoved over, getting back up
-      if (down || knocked || hit > 0) {
-        const side = (a.face ?? 1) < 0 ? -1 : 1, ease = fallen * fallen; // topple: slow start, gravity speeds it up
+      // Attack: the infected leans back on the wind-up and throws its weight towards the survivor on the strike.
+      const lean = alive && a.stats && !knocked && hit === 0 ? (a.swing > 0 ? 1 : a.windup > 0 ? -.6 : 0) : 0;
+      if (down || knocked || hit > 0 || lean) {
+        const side = (a.face ?? 1) < 0 ? -1 : 1;
         ctx.save();
         ctx.translate(x, y);
-        if (down) { ctx.rotate(side * ease * 1.35); ctx.globalAlpha *= 1 - .18 * ease; }
+        let sink = knocked ? 3 : 0;
+        if (down) {
+          // Death in three beats: the blow staggers it back, the knees give (it sinks), then it topples and bounces once.
+          const stagger = Math.min(1, fallen / .3), topple = Math.max(0, (fallen - .3) / .7), ease = topple * topple;
+          const bounce = topple >= 1 ? 0 : topple > .8 ? Math.sin((topple - .8) / .2 * Math.PI) * .12 : 0;
+          ctx.rotate(side * (-.18 * Math.sin(stagger * Math.PI) * (1 - topple) + ease * 1.35 - bounce));
+          if (topple < 1) ctx.scale(1, 1 - .1 * stagger * (1 - topple));
+          ctx.globalAlpha *= 1 - .18 * ease;
+          sink = ease * 3 + 2 * stagger;
+        }
         else if (knocked) ctx.rotate(side * 1.2);
-        else ctx.scale(1 + .14 * hit, 1 - .12 * hit);
-        ctx.translate(-x, -y + (down ? ease * 3 : knocked ? 3 : 0));
-        microActor(down ? Object.assign(Object.create(a), {hp: 1, flash: .03, moving: false, swing: 0, windup: 0, alert: 0}) : a,
-          isPlayer, state, true, x, y, scale, clock);
+        else if (hit > 0) ctx.scale(1 + .14 * hit, 1 - .12 * hit);
+        else {
+          const toward = state.player.x - a.x - (state.player.y - a.y) < 0 ? -1 : 1;   // survivor left or right on screen
+          ctx.rotate(toward * lean * .16);
+          if (lean > 0) ctx.scale(1.05, .97);
+        }
+        ctx.translate(-x, -y + sink);
+        const body = down ? Object.assign(Object.create(a), {hp: 1, flash: .03, moving: false, swing: 0, windup: 0, alert: 0}) : a;
+        microActor(body, isPlayer, state, true, x, y, scale, clock);
+        if (a.flash > .22 && !down) {      // the first frames of a hard hit: the body flashes white (one extra additive blit)
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha *= Math.min(1, (a.flash - .22) / .06) * .7;
+          microActor(body, isPlayer, state, true, x, y, scale, clock);
+        }
         ctx.restore();
       } else microActor(a, isPlayer, state, alive, x, y, scale, clock);
       if (alive && a.origin === "cinema-winner") {
@@ -2934,12 +2961,15 @@ const View = (() => {
     if (!charactersReady()) return false;
     const entry = charEntries.get(id), t = entry?.tiers.game;
     if (!t) return false;
-    const walk = moving && !lying ? entry.walk?.game : null, walkImg = walk && charImage(walk.file);
-    const baked = Boolean(walkImg && walkImg.complete && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
-    // Standing still, the dead keep reaching: arms come up every few seconds (or at once on a bite or grab).
-    const lift = !moving && !lying && (grab || (clock * .22 + seed) % 1 < .3);   // arms come up now and then, and stay up a while
+    // Standing still, the dead keep reaching: arms come up every few seconds. A bite or grab raises them at once, walking too.
+    // The reach and walk sheets are asked for on the first frame (the death games use the game tier, not preloaded), so the
+    // first grab already has its arms instead of waiting for the download.
+    if (entry.reach?.game) charImage(entry.reach.game.file);
+    const lift = !lying && (grab || !moving && (clock * .22 + seed) % 1 < .3);   // arms come up now and then, and stay up a while
     const reach = lift ? entry.reach?.game : null, reachImg = reach && charImage(reach.file);
     const reaching = Boolean(reachImg && reachImg.complete && reachImg.naturalWidth === reach.cell[0] * 8 && reachImg.naturalHeight === reach.cell[1]);
+    const walk = moving && !lying && !reaching ? entry.walk?.game : null, walkImg = walk && charImage(walk.file);
+    const baked = Boolean(walkImg && walkImg.complete && walkImg.naturalWidth === walk.cell[0] * 8 && walkImg.naturalHeight === walk.cell[1] * walk.frames);
     const src = baked ? walk : reaching ? reach : t;
     let img = baked ? walkImg : reaching ? reachImg : charImage(t.file);
     if (!img.complete || img.naturalWidth !== src.cell[0] * 8 || img.naturalHeight !== src.cell[1] * (baked ? walk.frames : 1)) return false;
@@ -3335,6 +3365,8 @@ const View = (() => {
   }
 
   function render(state, clock, dt) {
+    if ((state.look === "dark") !== darkLook) { darkLook = state.look === "dark"; size.width = 0; }   // density depends on the look
+    if (Math.min(darkLook ? 3 : 1.7, window.devicePixelRatio || 1) !== size.dpr) size.width = 0;      // or the window changed screen
     if (!size.width) resize();
     if (!size.width || !size.height) return;
     updateCamera(state,dt);
@@ -3350,8 +3382,9 @@ const View = (() => {
     lookFrame++; lookBudget = 4;                                    // zombie looks: at most a few new recoloured sheets a frame
     ctx = mainCtx;
     darkLook = state.look === "dark";
-    // Retain individual sprite pixels on phones and ordinary desktop viewports.
-    const pixCss = darkLook ? Math.max(1, Math.floor(width / 840)) : 1;
+    // Retain individual sprite pixels on phones and ordinary desktop viewports: one world pixel is a whole number of
+    // screen pixels (about 1 CSS pixel, or more on wide screens), so the final blow-up is sharp and even.
+    const pixCss = darkLook ? Math.max(1, Math.round(dpr * Math.max(1, Math.floor(width / 840)))) / dpr : 1;
     if (darkLook) {
       const lw = Math.ceil(width / pixCss), lh = Math.ceil(height / pixCss);
       if (!lowCanvas) { lowCanvas = document.createElement("canvas"); lowCtx = lowCanvas.getContext("2d"); }
@@ -3365,7 +3398,7 @@ const View = (() => {
     if (darkLook) ctx.setTransform(1 / pixCss,0,0,1 / pixCss,0,0);
     for (const effect of state.effects) if (effect.impact && !feltImpacts.has(effect)) { feltImpacts.add(effect); trauma = Math.min(1, trauma + effect.impact); }
     trauma = Math.max(0, trauma - (dt || 0) * shakeDecay); shakeClock += (dt || 0) * 30;
-    const shake = motion ? trauma * trauma : 0;
+    const shake = motion ? trauma * trauma * (state.shakeScale ?? 1) : 0;   // Options > Screen shake: full, half or off
     ctx.translate(camera.x + 12 * shake * Math.sin(shakeClock * 1.7), camera.y + 8 * shake * Math.sin(shakeClock * 2.3));ctx.scale(zoom,zoom);
     const optics = Sim.sight(state);
     labelledWorld = world;
@@ -3542,7 +3575,7 @@ const View = (() => {
       microActor(a, true, st, true, px, py, 1, ck);
     }
     else if (!menu && darkLook && occluded(world, player)) {   // x-ray: a wall or tall furniture in front, so draw a faint copy on top
-      const grabber = player.grabbed > 0 ? world.enemies.find(z => z.hp > 0 && Math.hypot(z.x - player.x, z.y - player.y) < 1.3) : null;
+      const grabber = player.grabbed > 0 ? world.enemies.find(z => z.hp > 0 && z.id === state.grab?.id) : null;   // the one holding on (it reaches)
       ctx.save();
       ctx.globalAlpha = .42;
       if (grabber) { const [gx, gy] = p(grabber.x, grabber.y); microActor(grabber, false, state, true, gx, gy, actorScale(grabber), clock); }
@@ -3657,7 +3690,7 @@ const View = (() => {
       ctx = mainCtx;
       ctx.setTransform(1,0,0,1,0,0);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(lowCanvas,0,0,lw * pixCss * dpr,lh * pixCss * dpr);
+      ctx.drawImage(lowCanvas,0,0,lw * Math.round(pixCss * dpr),lh * Math.round(pixCss * dpr));
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);
     if (!effects) drawDestination(state,width,height,zoom);

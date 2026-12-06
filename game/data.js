@@ -364,6 +364,10 @@ const Data = (() => {
   const sleepRisk = {open:.3, closed:.04};
   // Asleep in live play, time runs at this many game minutes per real second (a night of 8 h in about 5 s).
   const sleepSpeed = 100;
+  // Parent mode, for players who get interrupted: with no input for `seconds` real seconds the game pauses itself.
+  // The player sets the delay with a slider in Options (`min`..`max` seconds, 0 = off); the Pause button steps through
+  // `choices`. Held keys, buttons and touch count as input.
+  const autoPause = {seconds:10, min:3, max:60, choices:[3,5,10,30]};
   // Antiviral serum: below `clears` % virus it cures you; above, it only knocks the virus back by `late`.
   const cure = {clears:75, late:40};                                // blood left where blows land (transient, see Sim splat)
   const opening = {
@@ -374,11 +378,51 @@ const Data = (() => {
       "Close the shelter door: walk to it and tap Use (or press F)."],
     walkerHp:50,
     spawnNote:"Something shuffles in the doorway. It has seen you.",
-    done:"Good. The shelter is yours for now. Pip's radio rumour starts with three torn pages in the houses around you."
+    done:"Good. The shelter is yours for now."
+  };
+  // Prologue «Cold Vale, 08:42» (game.js startPrologue): a normal morning in the existing town, played in a throwaway run
+  // that never touches the saved game. One errand (battery from the shop), the street turns, the bat, home, 87.6.
+  const prologue = {
+    title:"Cold Vale, 08:42",
+    offer:"A short playable morning before it all goes wrong, about 3 to 5 minutes. Skip it any time.",
+    minutes:8 * 60 + 42,
+    radio:"Eva (radio): Morning! Can you get the spare battery from the shop?",
+    life:["Mr Hale sweeps outside the shop. He waves.", "A kettle whistles. The radio plays the news.", "A van pulls away. Normal Saturday."],
+    errand:"Get the battery from the shop: {dir}, {m} m. Follow the arrow.",
+    inShop:"Battery on the shelf by the till: Use (F). Take the bandage, leave the toy.",
+    turn:["The radio dies mid-sentence.", "A shutter slams down.", "Mr Hale is at the shop door. His face is wrong."],
+    bat:"Grab the bat by the till: Take bat (F).",
+    full:"Bag full: drop the toy in Inventory (I).",
+    reach:"Attack (Space), or Shove (X) and go.",
+    home:"Run home. Shove (X), Run (Shift). No need to fight.",
+    door:"Close the shelter door: Use (F).",
+    broadcast:"87.6 FM · If the dead stand up, shut the door and stay in. Eva will call you.",
+    done:"Home. Door shut.",
+    easyLead:"87.6 FM · Eva here. Stay at the shelter today. Clear the road outside it first: there's a bat by your door.",
+    skip:"Skip prologue", start:"Start the game", finish:"Finish prologue",
+    walkerHp:40
+  };
+  // Objective help per run (Sim.assistLevel): "guided" Easy (marker on), "standard" Story (objective, reason and a named
+  // place; Show hint asks for more: action, then location, then a temporary marker), "off" Survival (no guidance at all).
+  // firstLead is Eva's 87.6 call that turns the end of the opening, or its Skip, into one real destination.
+  const assist = {
+    levels:["guided","standard","off"],
+    markerSeconds:60,
+    firstGoal:"Find and read the first torn page",
+    firstLead:"87.6 FM · Eva here. There's a torn page at {house}, {where}. Read it. It might tell us where that signal's coming from.",
+    leadTip:"Next torn page: {house}, {where}. Read it where it lies with Use: it takes no space in your bag. Pages read: {n} of 3.",
+    readAction:"Read the page where it lies: walk up to it inside the house and press Use (F) or tap Use. You don't need to pick it up.",
+    where:"{dir} of your shelter, near the {landmark}",
+    whereShelter:"right next to your shelter",
+    inShelter:"inside your own shelter",
+    location:"{place} is about {m} m to the {dir} of you.",
+    marked:"Marked for {s} seconds: follow the arrow.",
+    noPlace:"There is no single place to mark for this step.",
+    hintButton:"Show hint"
   };
   const campaignTips = {
     idle:"The next story step will show here. Keep food, water and rest up, and explore for supplies.",
-    back:"Follow the arrow back to Cold Vale: the next step starts there.",
+    back:"Head back to Cold Vale: the next step starts there.",
     waiting:"Nothing new opens until day {day}.",
     ideas:{
       wounds:"Meanwhile: bandage your wounds, then rest while they heal.",
@@ -791,6 +835,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {prologue,assist,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

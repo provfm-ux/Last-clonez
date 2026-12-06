@@ -22,8 +22,8 @@
 <meta property="og:image:alt" content="Survivors and infected on a dark isometric street, with the Last CloneZ title">
 <meta name="twitter:card" content="summary_large_image">
 <link id="micro-zombie-atlas" rel="preload" as="image" href="micro-zombies.png?v=0.34">
-<link rel="stylesheet" href="style.css?v=ui-1">
-<script src="data.js?v=fb-12" defer></script>
+<link rel="stylesheet" href="style.css?v=objetivo-2">
+<script src="data.js?v=seta-pais-2" defer></script>
 <script src="legacy-level.js?v=0.33" defer></script>
 <script src="level.js?v=0.33" defer></script>
 <script src="expedition.js?v=0.33" defer></script>
@@ -38,9 +38,9 @@
 <script src="field-stories.js?v=fb-3" defer></script>
 <script src="campaign-hints.js?v=story-5" defer></script>
 <script src="campaign.js?v=fb-6" defer></script>
-<script src="sim.js?v=fb-14" defer></script>
-<script src="view.js?v=boss-1" defer></script>
-<script src="game.js?v=clean-1" defer></script>
+<script src="sim.js?v=seta-pais-2" defer></script>
+<script src="view.js?v=grab-arms-1" defer></script>
+<script src="game.js?v=objetivo-2" defer></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -106,6 +106,8 @@
       <div class="onboarding" id="onboarding" hidden>
         <strong id="pinned-goal" role="status"></strong>
         <span id="guide-hint" role="status"></span>
+        <button type="button" class="small-button hud-help" id="hint-btn" hidden>Show hint</button>
+        <button type="button" class="small-button hud-help" id="opening-skip" hidden>Skip</button>
       </div>
     </div>
     <div class="viewport">
@@ -136,10 +138,12 @@
             <button class="start-button" id="continue-btn" hidden><svg class="icon"><use href="#play"/></svg> Continue <svg class="icon end-icon"><use href="#arrow"/></svg></button>
             <button class="start-button" id="new-run-btn" type="button" hidden><svg class="icon"><use href="#play"/></svg> Start a new run <svg class="icon end-icon"><use href="#arrow"/></svg></button>
             <p class="setup-divider" id="new-game-label">Start a new game</p>
+            <button class="start-button easy-first" id="easy-first-btn" type="button" hidden><svg class="icon"><use href="#play"/></svg> Easy · 30 Days (guided) <svg class="icon end-icon"><use href="#arrow"/></svg></button>
+            <p class="recommended-detail easy-first-detail" id="easy-first-detail" hidden>New to survival games? Start here: fewer infected, slower hunger and thirst, goals that guide you.</p>
             <button class="start-button primary-start" id="story-btn" type="button"><svg class="icon"><use href="#play"/></svg> Story campaign <svg class="icon end-icon"><use href="#arrow"/></svg></button>
             <p class="recommended-detail">30 days · Follow the radio rumour · About 15 minutes per day</p>
             <button class="start-button" id="recommended-btn" type="button"><svg class="icon"><use href="#play"/></svg> Survival <svg class="icon end-icon"><use href="#arrow"/></svg></button>
-            <p class="recommended-detail">Same world and villains · No calendar · Marked map</p>
+            <p class="recommended-detail">Same world and villains · No calendar · No hints</p>
             <details id="advanced-start" class="advanced-start">
               <summary>More modes and options</summary>
               <button class="small-button" id="longhaul-btn" type="button">Easy · 30 Days (guided)</button>
@@ -178,8 +182,12 @@
               </details>
               <button class="start-button" id="start-btn"><svg class="icon"><use href="#play"/></svg> Start with these options <svg class="icon end-icon"><use href="#arrow"/></svg></button>
             </details>
-            <button class="small-button" id="opening-btn" type="button">Replay opening</button>
-            <button class="small-button" id="intro-btn" type="button">Beginner introduction</button>
+            <p class="learn-label" id="learn-label">Learn and replay</p>
+            <div class="learn-buttons" role="group" aria-labelledby="learn-label">
+              <button class="small-button" id="prologue-btn" type="button" title="Play the morning before it all went wrong. Never saved.">Prologue · Cold Vale, 08:42</button>
+              <button class="small-button" id="opening-btn" type="button" title="Watch the opening story again.">Opening story</button>
+              <button class="small-button" id="intro-btn" type="button" title="Practise moving, looting and fighting.">Controls tutorial</button>
+            </div>
             <div class="hero-foot"><span><svg class="icon"><use href="#save"/></svg> AUTOSAVE</span></div>
           </div>
         </div>

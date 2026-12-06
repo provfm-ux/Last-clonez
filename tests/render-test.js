@@ -21,6 +21,7 @@ const smokeFrames = [], canopyPositions = [], rippleFrames = [], propSprites = [
 let beamOpacity = 1;
 let sheetsLoading = false;
 const labelTexts = [];
+let lastBlit = null;
 let opLog = null;                                                           // when an array: order of label texts and sprite blits                                                  // images report their size but are still downloading
 const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
   get(t, k) { if (k in t) return t[k]; if (k === "canvas") return {width: 1280, height: 720}; if (k === "measureText") return () => ({width: 10});
@@ -57,6 +58,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
         counts.furnitureBlit = (counts.furnitureBlit || 0) + 1;
         propSprites.push(args[0]);
       }
+      if (k === "drawImage" && args.length === 5) lastBlit = args;
       if (k === "drawImage" && args.length === 3 && args[0]?.width === 36 && args[0]?.height === 36) { heldWeapon = args[0]; heldWeaponAt = [args[1], args[2]]; }
       if (k === "drawImage" && args.length === 9 && args[3] === 24 && args[4] === 40) {
         infectedFrames.push(args.slice(1, 7));
@@ -68,7 +70,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
         survivorFrames.push(args.slice(1, 3).join(","));
       }
     }; },
-  set(t, k, v) { t[k] = v; return true; }});
+  set(t, k, v) { if (k === "globalCompositeOperation" && v === "lighter") counts.lighter = (counts.lighter || 0) + 1; t[k] = v; return true; }});
 const mkCanvas = () => { const canvas = {width: 0, height: 0, getContext: () => mk(canvas), getBoundingClientRect: () => ({left: 0, top: 0, width: 1280, height: 720}), style: {}, clientWidth: 160}; return canvas; };
 const worldCanvas = mkCanvas();
 const context = {console, Math: Object.assign(Object.create(Math), {random: (() => { let s = 3; return () => (s = s * 16807 % 2147483647) / 2147483647; })()}), Date, JSON, structuredClone, devicePixelRatio: 1,
@@ -156,9 +158,9 @@ check("minimapa: repetições não redesenham os tiles", (m2.fillRect || 0) <= 2
   const walk = pose();
   z.x += .22;
   const step = pose();
-  z.windup = .1;
+  z.windup = .1; d.player.x = z.x + 2;                 // winding up, it turns to the survivor (here the way it was heading)
   const attack = pose();
-  z.flash = .2;
+  z.flash = .2; z.windup = 0;
   z.headingX = -1;
   const hit = pose();
   check("dark pixel: infectado anima e espelha a mesma variante",
@@ -608,11 +610,17 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   const tilt = clock => { rotations.length = 0; View.render(run, clock, 1/60); return Math.max(0, ...rotations.map(Math.abs)); };
   at(1);
   z.flash = .2; const hit = at(1.1); z.flash = 0;
-  z.hp = 0; const start = tilt(2.05), lying = tilt(2.6), lying2 = at(2.7);
+  z.flash = .3; const fresh = at(1.15); z.flash = 0;
+  z.windup = .2; const windup = tilt(1.2); z.windup = 0; z.swing = .1; const strike = tilt(1.25); z.swing = 0;
+  z.hp = 0; const start = tilt(2.05), buckle = tilt(2.05 + .12), bouncing = tilt(2.05 + .3 * .8 + .9 * .7 * .8), lying = tilt(2.9), lying2 = at(3);
   const corpse = {...z, phase: .3}; run.world.enemies = [corpse]; const old = tilt(3);
   check("animation zombie visto vivo cai devagar e acelera (gravidade) até ficar deitado", start > 0 && start < .3 && Math.abs(lying - 1.35) < 1e-6,
     "ângulo " + start.toFixed(2) + " -> " + lying.toFixed(2));
   check("animation corpos que já estavam no chão aparecem logo deitados, com o mesmo sprite", Math.abs(old - 1.35) < 1e-6);
+  check("animation morte em 3 tempos: cambaleia para trás, cai, ressalta uma vez", buckle > .05 && buckle < .3 && bouncing > .8 && bouncing < 1.35 * .81 - .05,
+    "cambaleio " + buckle.toFixed(2) + ", ressalto " + bouncing.toFixed(2));
+  check("animation ataque: inclina-se para trás no balanço e para a frente no golpe", windup > .05 && strike > windup, windup.toFixed(2) + " -> " + strike.toFixed(2));
+  check("animation golpe acabado de levar: flash branco (um blit aditivo), só no início", (fresh.lighter ?? 0) >= 1 && !(hit.lighter > 0), (fresh.lighter ?? 0) + " vs " + (hit.lighter ?? 0));
   check("animation a pancada achata o zombie (squash)", (hit.scale ?? 0) > (lying2.scale ?? 0), "scale " + (hit.scale ?? 0) + " vs " + (lying2.scale ?? 0));
 }
 { // atlas das personagens em 8 direções: só desenham depois de carregados; a direção escolhe a célula; infetados usam a sua personagem
@@ -637,6 +645,7 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
         for (const c of charIndex.characters) {
           for (const t of Object.values(c.tiers)) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
           for (const t of Object.values(c.walk ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
+          for (const t of Object.values(c.reach ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
           for (const anim of ["run", "sneak", "strike", "hurt"]) for (const t of Object.values(c[anim] ?? {}))
             if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
         }
@@ -668,6 +677,20 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       check("afterlife: o corpo espera que a folha de sprites acabe de carregar e depois aparece", whileLoading === 0 && body() > 0,
         "a carregar " + whileLoading + ", depois " + body());
     }
+    {                                                                       // afterlife: Grab or Bite raises the arms at once, walking or not
+      const dead = Sim.createControl("survival", "carer", "shelter");
+      View.prepare(dead.world);
+      const run = context.Afterlife.start(dead, .1, .6, "chardonnay");
+      const reachDrawn = () => charDraws.some(a => a[0]._s.endsWith("elderly_female_reach_game.png"));
+      View.renderAfterlife(run);                                            // first frame: the reach sheet is already asked for
+      const asked = charRequests.some(r => r.endsWith("elderly_female_reach_game.png"));
+      run.vx = 1; run.vy = 0; run.gesture = {kind: "grab", until: run.clock + 1};
+      charDraws.length = 0; View.renderAfterlife(run); View.renderAfterlife(run);
+      const walking = reachDrawn();
+      run.vx = 0; charDraws.length = 0; View.renderAfterlife(run); View.renderAfterlife(run);
+      check("afterlife: agarrar levanta os braços do protagonista, a andar ou parado, e a folha pede-se logo", asked && walking && reachDrawn(),
+        "pedida " + asked + ", a andar " + walking + ", parado " + reachDrawn());
+    }
     const cs = Sim.createControl("survival", "carer", "shelter");
     const z = cs.world.enemies[0];
     Object.assign(z, {x: cs.player.x + 1, y: cs.player.y, kind: "brute", dormant: false, moving: false, flash: 0, windup: 0, swing: 0});
@@ -681,6 +704,13 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     const nw = cellOf("protagonist_mini"), brute = cellOf("obese_");
     check("personagens 8 direções: o jogador usa a Protagonista e a direção escolhe a célula (SE=3, NW=7)", se === 3 && nw === 7, "SE " + se + ", NW " + nw);
     check("personagens 8 direções: o infetado grande ('brute') é um obeso (homem ou mulher), não o musculado", brute >= 0 && cellOf("brute_mini") < 0, "célula " + brute);
+    { // agarrar: o infetado que segura o jogador vira-se para ele e estica os braços, mesmo com o último passo virado para longe
+      Object.assign(z, {headingX: 1, headingY: 0, moving: false});
+      cs.grab = {id: z.id, t: 0}; cs.player.grabbed = 1; charDraws.length = 0; View.render(cs, .3, 1 / 60);
+      const held = charDraws.filter(a => a[0]._s.includes("_reach_mini")).at(-1), cell = held ? held[1] / held[3] : -1;
+      cs.grab = null; cs.player.grabbed = 0;
+      check("agarrar: o infetado que agarra usa os braços esticados, virado para o jogador (NW=7), não de costas", cell === 7, "célula " + cell);
+    }
     { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
       const walkerZ = cs.world.enemies[0], keep = {...walkerZ};
       Object.assign(walkerZ, {kind: "walker", moving: true, alert: 0, x: cs.player.x + 2, y: cs.player.y, stats: context.Data.infected?.walker ?? walkerZ.stats});
@@ -914,6 +944,17 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     check("sprite viewer: todos os atlas game do index.json existem", gone.length === 0, gone.join(" "));
   }
 }
+
+// Pixels nítidos: num telemóvel de densidade 2,75 o visual escuro usa a densidade toda e cada pixel do mundo
+// ocupa um número inteiro de pixels do ecrã (sem reescala do browser, sem pixels de tamanhos diferentes).
+{ const d = Sim.createControl("survival", "carer", "shelter"); View.prepare(d.world); d.look = "dark";
+  for (const dpr of [2.75, 3, 1.5]) {
+    context.devicePixelRatio = dpr; lastBlit = null; worldCanvas.width = 0; View.render(d, 0, 1 / 60); View.render(d, .1, 1 / 60);
+    const k = lastBlit && lastBlit[3] / lastBlit[0].width;
+    check("pixels nítidos: densidade " + dpr + " desenha à resolução do ecrã com blow-up inteiro",
+      worldCanvas.width === Math.round(1280 * dpr) && k && Math.abs(k - Math.round(k)) < 1e-9 && lastBlit[3] >= worldCanvas.width,
+      worldCanvas.width + " px, x" + k); }
+  context.devicePixelRatio = 1; }
 
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

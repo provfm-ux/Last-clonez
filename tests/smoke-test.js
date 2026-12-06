@@ -1018,6 +1018,15 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("survival: gravar e carregar não liga a assistência", Sim.assistLevel(Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))))) === "off");
   const oldSurvival = JSON.parse(JSON.stringify(Sim.snapshot(s))); delete oldSurvival.assist;
   check("survival: gravação antiga (sem nível) também fica sem dicas", Sim.assistLevel(Sim.restore(oldSurvival)) === "off" && Sim.pinnedGoal(Sim.restore(oldSurvival)) === null);
+  { // survival: um ponto marcado no mapa dá a seta logo, sem ligar dicas nem objetivo; na Fácil a seta do objetivo fica
+    const sv = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s)))), pin = Sim.saveMapPin(sv, sv.player, "Here", "note");
+    const easy = Sim.createControl("longhaul", "carer", "shelter"); easy.assist = "guided";
+    const goalArrow = Sim.destination(easy)?.name, easyPin = Sim.saveMapPin(easy, easy.player, "Here", "note");
+    check("survival: marcar um ponto no mapa mostra a seta (só a seta, sem dicas)",
+      pin && Sim.destination(sv)?.id === pin.id && Sim.assistLevel(sv) === "off" && Sim.pinnedGoal(sv) === null && Sim.campaignTip(sv) === "" &&
+      Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(sv)))).waypoint === pin.id &&
+      Boolean(goalArrow) && easyPin && Sim.destination(easy)?.name === goalArrow && Sim.markPin(easy, easyPin.id) && Sim.destination(easy)?.id === easyPin.id);
+  }
   s.assist = "guided";                          // the sandbox objective logic still works when help is on
   check("objetivo: clínica marcada e modo sem mapa usa sinais",
     Sim.pinnedGoal(s) === "Find Eva" && Sim.destination(s)?.id === s.world.buildings.find(b => b.type === "clinic").id);
@@ -3180,9 +3189,10 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   s.minutes = 1440 + 23 * 60; const night = Sim.watchReading(s);
   check("relógio: de noite mostra o tempo até amanhecer", night.night && night.left === 450 && /until first light/.test(night.text), night.text);
 }
-{ // modo pais (pausa automática): 5 s parado pausa (por defeito), tempo ajustável ou desligado; nunca a dormir/esperar, a andar ou fora do jogo
+{ // modo pais (pausa automática): 10 s parado pausa (por defeito), tempo ajustável num slider ou desligado; nunca a dormir/esperar, a andar ou fora do jogo
   const s = fresh("survival");
-  check("modo pais: por defeito 5 s parado pausa, menos não", Data.autoPause.seconds === 5 && Sim.autoPauseDue(s, 5) && !Sim.autoPauseDue(s, 4.9));
+  check("modo pais: por defeito 10 s parado pausa, menos não", Data.autoPause.seconds === 10 && Sim.autoPauseDue(s, 10) && !Sim.autoPauseDue(s, 9.9) &&
+    Data.autoPause.min <= 3 && Data.autoPause.max >= 30 && Data.autoPause.choices.every(n => n >= Data.autoPause.min && n <= Data.autoPause.max));
   check("modo pais: o tempo é ajustável e 0 desliga", Sim.autoPauseDue(s, 3, 3) && !Sim.autoPauseDue(s, 2.9, 3) && Sim.autoPauseDue(s, 10, 10) && !Sim.autoPauseDue(s, 9, 10) && !Sim.autoPauseDue(s, 999, 0) &&
     Data.autoPause.choices.includes(3) && Data.autoPause.choices.length >= 3);
   s.sleepRun = true; const asleep = Sim.autoPauseDue(s, 60); s.sleepRun = false;
@@ -3194,7 +3204,7 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const ui = fs.readFileSync(path.join(dir, "game.js"), "utf8");
   check("modo pais: guarda a escolha, input mantido conta, mensagem com botão para desligar, opção no menu e ao sair da janela pausa",
     /write\(autoPauseKey, String\(autoPause\)\)/.test(ui) && /keys\.size \|\| stick\.pointer !== null \|\| pedal\.gas/.test(ui) &&
-    /Turn off parent mode", "auto-pause-off"/.test(ui) && /"auto-pause-toggle"/.test(ui) && /name="auto-pause"/.test(ui) &&
+    /Turn off parent mode", "auto-pause-off"/.test(ui) && /"auto-pause-toggle"/.test(ui) && /type="range" name="auto-pause"/.test(ui) &&
     /pause\("auto"\)/.test(ui) && /addEventListener\("blur", pauseOnInterruption\)/.test(ui));
 }
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");

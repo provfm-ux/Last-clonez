@@ -1049,7 +1049,7 @@
     if (o.action === "bed") return Sim.sleepReady(state) ? "Sleep" : "Rest";
     return ({bed:"Rest", barrel:"Collector", campfire:"Campfire", radio:"Radio", garden:"Garden", tap:"Tap", generator:"Generator",
       harvest:"Chop", dismantle:"Salvage", workbench:"Build", travel:"Cross", spring:"Fill", forage:"Forage", fish:"Fish",
-      "ledger-record":"Read", "ledger-event":"Investigate", "ledger-desk":"Dispatch",fungus:"Inspect",mushroom:"Inspect","field-note":"Read","campaign-page":"Read","grotto-plate":"Read","westfields-ledger":"Read","ai-terminal":"Talk","vic-diary":"Read","cinema-statue":"Take","eva-diary":"Read","cinema-note":"Read","ironworks-terminal":"Read","ironworks-cage":"Dismantle",crib:"Look"}[o.action] || "Use");
+      "ledger-record":"Read", "ledger-event":"Investigate", "ledger-desk":"Dispatch",fungus:"Inspect",mushroom:"Inspect","field-note":"Read","campaign-page":"Read","grotto-plate":"Read","westfields-ledger":"Read","ai-terminal":"Talk","vic-diary":"Read","cinema-statue":"Take","eva-diary":"Read","cinema-note":"Read","ironworks-terminal":"Read","ironworks-cage":"Dismantle",crib:"Look",landmark:"Look"}[o.action] || "Use");
   }
 
   function canTalk() {
@@ -2250,6 +2250,12 @@
         "The damp threads run under the wall. Touching or stepping on them can wake infected in the next room. There is clear ground around them.") +
         '</p><div class="item-actions">' + button("Touch the filaments", "touchfungus-" + id, state.atmosphere.awake, "danger") +
         button("Back away", "resume", false, "primary") + '</div>', "object-" + id);
+      return;
+    }
+    if (o.action === "landmark") {
+      const first = !o.seen;
+      if (Sim.contextual(state, o) && first) save();
+      show(o.name, "<p>" + esc(o.story) + '</p><div class="item-actions">' + button("Back", "resume", false, "primary") + "</div>", "object-" + id);
       return;
     }
     if (o.action === "crib") {

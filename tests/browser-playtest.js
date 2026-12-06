@@ -26,6 +26,7 @@ async function playtest(browser, device) {
   try {
     await page.goto(url);
     await byId("recommended-btn").click();
+    await page.locator('[data-level="normal"]').click();
     await byId("hero").waitFor({state:"hidden"});
     await byId(mobile ? "touch-use-label" : "context-label").getByText("Take bat", {exact:true}).waitFor();
     if (mobile) await byId("touch-use").tap();
@@ -91,6 +92,7 @@ async function phoneLandscape(browser) {
     await page.evaluate(() => localStorage.clear());
     await page.reload();
     await page.locator("#recommended-btn").click();
+    await page.locator('[data-level="normal"]').click();
     await page.locator("#hero").waitFor({state:"hidden"});
     await page.locator("#touch-use").waitFor();
     const boxes = await page.evaluate(() => Object.fromEntries(["world", "move-stick", "touch-controls", "vitals", "gear-btn", "quick-belt", "pause-btn", "hud-strip"]

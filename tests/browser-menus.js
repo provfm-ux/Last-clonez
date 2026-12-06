@@ -43,7 +43,14 @@ async function main() {
     assert.ok(await page.locator("#prologue-btn").isVisible(), "the prologue stays on the title");
     assert.doesNotMatch(await page.locator(".hero-setup").textContent(), /Marked map/, "Survival has no hints since the help-per-mode change");
     // pause
+    // new run: Survival and Story first ask for one of four levels (colour + 0-3 pixel skulls), last pick focused
     await page.click("#recommended-btn");
+    assert.equal(await page.locator("#dialog-title").textContent(), "Choose difficulty");
+    assert.equal(await page.locator("#dialog-body .level-button").count(), 4, "four difficulty levels");
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.level), "normal", "picker: Normal focused the first time");
+    assert.equal(await page.locator("#dialog-body .level-icon rect").count() > 100, true, "pixel badges drawn");
+    await page.click('[data-level="hard"]');
+    assert.equal(await page.evaluate(() => localStorage.getItem("clonez-new-run-level")), "hard");
     await page.waitForTimeout(800);
     if (await page.locator("#dialog[open]").count()) await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
@@ -84,6 +91,11 @@ async function main() {
 
     const phone = await open(browser, "iPhone 13");
     await phone.page.locator("#recommended-btn").tap();
+    const levels = await phone.page.evaluate(() => [...document.querySelectorAll(".level-button")].map(b => b.getBoundingClientRect())
+      .map(r => [Math.round(r.height), r.right <= innerWidth]));
+    assert.ok(levels.length === 4 && levels.every(([h, inside]) => h >= 44 && inside), "phone: level buttons 44 px and on screen: " + JSON.stringify(levels));
+    await phone.page.screenshot({path: path.join(require("node:os").tmpdir(), "dificuldade-telemovel.png")});
+    await phone.page.locator('[data-level="calm"]').tap();
     await phone.page.waitForTimeout(800);
     if (await phone.page.locator("#dialog[open]").count()) await phone.page.keyboard.press("Escape");
     await phone.page.locator("#pause-btn").tap();

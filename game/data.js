@@ -380,6 +380,28 @@ const Data = (() => {
     spawnNote:"Something shuffles in the doorway. It has seen you.",
     done:"Good. The shelter is yours for now."
   };
+  // Prologue «Cold Vale, 08:42» (game.js startPrologue): a normal morning in the existing town, played in a throwaway run
+  // that never touches the saved game. One errand (battery from the shop), the street turns, the bat, home, 87.6.
+  const prologue = {
+    title:"Cold Vale, 08:42",
+    offer:"A short playable morning before it all goes wrong, about 3 to 5 minutes. Skip it any time.",
+    minutes:8 * 60 + 42,
+    radio:"Eva (radio): Morning! Can you get the spare battery from the shop?",
+    life:["Mr Hale sweeps outside the shop. He waves.", "A kettle whistles. The radio plays the news.", "A van pulls away. Normal Saturday."],
+    errand:"Get the battery from the shop: {dir}, {m} m. Follow the arrow.",
+    inShop:"Battery on the shelf by the till: Use (F). Take the bandage, leave the toy.",
+    turn:["The radio dies mid-sentence.", "A shutter slams down.", "Mr Hale is at the shop door. His face is wrong."],
+    bat:"Grab the bat by the till: Take bat (F).",
+    full:"Bag full: drop the toy in Inventory (I).",
+    reach:"Attack (Space), or Shove (X) and go.",
+    home:"Run home. Shove (X), Run (Shift). No need to fight.",
+    door:"Close the shelter door: Use (F).",
+    broadcast:"87.6 FM · If the dead stand up, shut the door and stay in. Eva will call you.",
+    done:"Home. Door shut.",
+    easyLead:"87.6 FM · Eva here. Stay at the shelter today. Clear the road outside it first: there's a bat by your door.",
+    skip:"Skip prologue", start:"Start the game", finish:"Finish prologue",
+    walkerHp:40
+  };
   // Objective help per run (Sim.assistLevel): "guided" Easy (marker on), "standard" Story (objective, reason and a named
   // place; Show hint asks for more: action, then location, then a temporary marker), "off" Survival (no guidance at all).
   // firstLead is Eva's 87.6 call that turns the end of the opening, or its Skip, into one real destination.
@@ -813,6 +835,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {assist,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {prologue,assist,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

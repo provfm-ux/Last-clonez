@@ -24,6 +24,8 @@ async function open(browser) {
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
     route.fulfill({status: 200, contentType: types[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file)});
   });
+  // The first-game prologue has its own test (tests/browser-prologue.js): scenarios start as a returning player.
+  await page.addInitScript(() => localStorage.setItem("clonez-prologue-seen", "1"));
   await page.goto(origin + "index.html");
   await page.waitForFunction(() => typeof Sim !== "undefined" && document.getElementById("start-btn"));
   // Keep a handle on the live game state: the game loop calls Sim.tick(state, ...) every frame.

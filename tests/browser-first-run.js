@@ -26,6 +26,7 @@ async function main() {
     await page.locator("#easy-first-btn").waitFor();
     await page.locator("#easy-first-btn").click();
     await page.locator("#hero").waitFor({state: "hidden"});
+    await page.locator("#lesson-exit").click();                 // the first Easy game opens with the prologue: Skip it
     await page.waitForFunction(() => localStorage.getItem("last-shelter-control-save-v1"));
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("last-shelter-control-save-v1")).difficulty), "longhaul");
     await page.reload();

@@ -91,6 +91,7 @@
   let navigation = read(navigationKey) === "discover" ? "discover" : "locations";
   const mapAction = /^(mark-|station-|pindestination-|pinedit-|pinremove-|pinhere$|pincancel$)/;
   const introKey = "clonez-introduction-complete";
+  const prologueKey = "clonez-prologue-seen";
   let lesson = null, afterlife = null, afterlifeResult = "", afterlifeDemo = false;
   const pedal = {gas: false, brake: false};          // touch driving: Gas and Brake held down
   let dialogView = null, lastTap = null, deathShown = false, savedText = read(storageKey);
@@ -258,10 +259,88 @@
       "opening");
   }
 
+  const menuSetup = () => ["difficulty","role","start-point","survivor-name","appearance","world-seed",
+    ...Object.keys(Data.survivorStyle).map(key => "setup-" + key)].map(id => [id,$(id).value]);
+
+  // Prologue «Cold Vale, 08:42» (Data.prologue): a throwaway training run in the same town at 08:42, never saved. `then`
+  // starts the real run afterwards (first Easy or Story game); null when replayed from the title (back to the title).
+  function startPrologue(then = null) {
+    const previous = state, setup = menuSetup(), P = Data.prologue;
+    activate(Sim.createControl("training","carer","shelter",{weather:"dry"}));
+    state.minutes = P.minutes;
+    state.messages = [];
+    state.world.enemies = [];
+    state.world.objects = state.world.objects.filter(o => !(o.kind === "drop" && o.loot?.some(i => i.id === "bat")));
+    const market = state.world.buildings.filter(b => b.type === "market").sort((a,b) => Sim.distance(a.door,state.player) - Sim.distance(b.door,state.player))[0];
+    const shelf = state.world.objects.find(o => o.building === market.id && o.action === "loot");
+    shelf.loot.push({id:"battery",qty:1,condition:100},{id:"bandage",qty:1,condition:100},{id:"byteplush",qty:1,condition:100});
+    Sim.markDestination(state,"market");
+    state.messages = [];
+    Sim.notify(state, P.radio);
+    lesson = {kind:"prologue", then, previous, setup, stage:0, market, shelf, started:state.elapsed, life:0,
+      batteries:Sim.quantity(shelf.loot,"battery")};
+    wakeSound();
+    updateHud();
+  }
+
+  // One step at a time: errand to the shop, the street turns (Mr Hale at the door, the bat by the till), home, door, 87.6.
+  function updatePrologue() {
+    const P = Data.prologue, p = state.player, base = state.world.base;
+    p.hp = Math.max(p.hp, 30);                              // nobody dies in the prologue
+    if (lesson.stage === 0) {
+      const due = [6, 16, 30][lesson.life];
+      if (due !== undefined && state.elapsed - lesson.started >= due) Sim.notify(state, P.life[lesson.life++]);
+      if (Sim.quantity(lesson.shelf.loot,"battery") < lesson.batteries) {      // the shop's battery, not one from home
+        lesson.stage = 1;
+        for (const line of P.turn) Sim.notify(state, line, line === P.turn.at(-1));
+        const door = lesson.market.door, spots = [];
+        for (let r = 2; r <= 5; r++) for (const [dx,dy] of [[0,1],[1,1],[-1,1],[0,-1],[1,0],[-1,0],[1,-1],[-1,-1]]) spots.push({x:door.x + dx * r, y:door.y + dy * r});
+        const spot = spots.find(q => World.clear(state.world,q.x,q.y) && World.tileAt(state.world,q.x,q.y)?.building !== lesson.market.id);
+        if (spot) {
+          const z = World.infected(state.world,"prologue-hale",spot.x,spot.y,"walkers",Level.seeded(9));
+          Object.assign(z,{kind:"walker",stats:Data.infected.walker,hp:P.walkerHp,dormant:false,tutorial:true,alert:12,chaseX:p.x,chaseY:p.y,replan:0,cooldown:2});
+          delete z.origin;
+          state.world.enemies.push(z);
+        }
+        p.bag.push({id:"bat",qty:1,condition:100,born:state.minutes,uid:"prologue-bat"});
+        Sim.drop(state, p.bag.findIndex(i => i.uid === "prologue-bat"));
+        lesson.bat = state.world.objects.at(-1);
+        Object.assign(lesson.bat, {x:lesson.shelf.x, y:lesson.shelf.y + .6});
+        Sim.markDestination(state,"base");
+      }
+    }
+    if (lesson.stage === 1) {
+      const bat = p.bag.findIndex(i => i.id === "bat");
+      if (bat >= 0 && p.weapon !== "bat") Sim.use(state, bat);   // taking the bat equips it: one action
+      const home = base && World.tileAt(state.world,p.x,p.y)?.building === base.id;
+      const door = state.world.objects.find(o => o.action === "door" && o.kind === "door" && o.building === base?.id);
+      if (home && door && !door.open) {
+        lesson.stage = 2;
+        state.world.enemies = state.world.enemies.filter(z => !z.tutorial);
+        Sim.notify(state, P.broadcast);
+      }
+    }
+  }
+
+  function prologueText() {
+    const P = Data.prologue, p = state.player, inside = b => b && World.tileAt(state.world,p.x,p.y)?.building === b.id;
+    if (lesson.stage === 0) {
+      if (inside(lesson.market)) return P.inShop;
+      const d = lesson.market.door, a = (Math.atan2(d.x - p.x, -(d.y - p.y)) * 180 / Math.PI + 360) % 360;
+      return P.errand.replace("{dir}", ["north","north-east","east","south-east","south","south-west","west","north-west"][Math.round(a / 45) % 8])
+        .replace("{m}", Math.round(Sim.distance(p,d)));
+    }
+    if (lesson.stage === 1) {
+      if (!p.bag.some(i => i.id === "bat") && lesson.bat?.loot?.length) return Sim.roomFor(state,"bat") === 0 ? P.full : P.bat;
+      if (Sim.attackTarget(state)) return P.reach;
+      return inside(state.world.base) ? P.door : P.home;
+    }
+    return P.done;
+  }
+
   function startLesson() {
     const previous = state;
-    const setup = ["difficulty","role","start-point","survivor-name","appearance","world-seed",
-      ...Object.keys(Data.survivorStyle).map(key => "setup-" + key)].map(id => [id,$(id).value]);
+    const setup = menuSetup();
     activate(Sim.createControl("training","carer","shelter"));
     const {x,y} = state.player;
     const crate = state.world.objects.find(o => o.storage && o.building === state.world.base.id);
@@ -271,11 +350,13 @@
     updateHud();
   }
 
-  function endLesson() {
+  // `proceed` (Skip or Continue) starts the real run a first-game prologue was opened for; the menu just goes back.
+  function endLesson(proceed = false) {
     if (!lesson) return;
-    if (lesson.stage < 6 && $("playtest-enabled").checked) write(skipKey, String(state.elapsed));
+    if (lesson.kind === "prologue") { write(prologueKey,"1"); write(openingKey,"1"); }
+    else if (lesson.stage < 6 && $("playtest-enabled").checked) write(skipKey, String(state.elapsed));
     write(introKey,"1");
-    const {previous,setup} = lesson;
+    const {previous,setup} = lesson, then = proceed === true ? lesson.then : null;
     state = previous;
     lesson = null;
     titleScreen();
@@ -283,10 +364,12 @@
     updateSurvivorPreview("setup");
     showStartDetail();
     View.prepare(state.world);
+    then?.();
   }
 
   function updateLesson() {
     if (!lesson) return;
+    if (lesson.kind === "prologue") return updatePrologue();
     const p = state.player;
     if (lesson.stage === 0 && Sim.distance(p,lesson.origin) >= .8) {
       lesson.stage = 1;
@@ -401,14 +484,18 @@
     return false;
   }
 
-  function start(longHaul = false) {
+  function start(longHaul = false, confirmed = false) {
     if (!traitsReady()) return;
+    if (longHaul && !confirmed && !read(prologueKey) && $("continue-btn").hidden) {   // first Easy game: the prologue first, with Skip
+      if (!confirmNewRun()) return;
+      return startPrologue(() => start(true, true));
+    }
     const preset = longHaul ? "longhaul" : $("difficulty").value;
     const role = $("role").value, startPoint = longHaul ? "shelter" : $("start-point").value;
     const profile = survivorProfile("setup");
     const seedInput = $("world-seed"), enteredSeed = seedInput.value.trim();
     if (enteredSeed && !/^\d{1,9}$/.test(enteredSeed)) { seedInput.reportValidity(); return; }
-    if (!confirmNewRun()) return;
+    if (!confirmed && !confirmNewRun()) return;
     wakeSound();
     if (longHaul) {
       $("difficulty").value = preset;
@@ -426,6 +513,7 @@
     run.assist = preset === "longhaul" ? "guided" : preset === "campaign" || $("guide-enabled").checked ? "standard" : "off";
     run.waypoint = "";
     activate(run);
+    if (longHaul && confirmed && read(prologueKey)) Sim.notify(run, Data.prologue.easyLead);   // after the prologue: Easy's real first job
     rememberSetup();
     write(startChoiceKey, "advanced");
     save();
@@ -442,12 +530,19 @@
   }
 
   // Main menu primary action: the story campaign with the recommended setup (shelter start, marked map, beginner hints).
-  function startStory() {
+  function startStory(confirmed = false) {
     if (!traitsReady()) return;
+    if (confirmed !== true && !read(prologueKey) && !read(openingKey) && $("continue-btn").hidden) {   // first game: offer the prologue, never impose it
+      if (!confirmNewRun()) return;
+      const P = Data.prologue;
+      show(P.title, "<p>" + P.offer + "</p>" + '<div class="item-actions">' + button("Play the prologue", "prologue-story", false, "primary") +
+        button("Start the story", "story-direct") + "</div>", "prologue-offer");
+      return;
+    }
     $("difficulty").value = "campaign";
     $("start-point").value = "shelter";
     showStartDetail();
-    start();
+    start(false, confirmed === true);
     // First story run with guidance on: a short guided first fight before the torn pages (Data.opening).
     if (active() && !read(openingKey) && $("guide-enabled").checked && Sim.startOpening(state)) { updateHud(); save(); }
     else if (active() && Sim.giveFirstLead(state)) { updateHud(); save(); }   // no opening: Eva's lead straight away
@@ -875,7 +970,8 @@
   }
 
   function guidedBat(choices) {
-    if ((state.guideStep !== 0 || !$("guide-enabled").checked || Sim.assistLevel(state) === "off") && state.opening?.step !== 0) return null;
+    if ((state.guideStep !== 0 || !$("guide-enabled").checked || Sim.assistLevel(state) === "off") && state.opening?.step !== 0 &&
+      !(lesson?.kind === "prologue" && lesson.stage === 1)) return null;
     return choices.find(o => o.kind === "drop" && !o.corpse &&
       o.loot.length === 1 && o.loot[0].id === "bat");
   }
@@ -956,8 +1052,10 @@
         "Use Attack or Space when you’re in reach. You can punch or pick up and equip the nearby bat.",
         "You’re ready. Start your own run from the title screen."
       ];
-      if ($("lesson-text").textContent !== prompts[lesson.stage]) $("lesson-text").textContent = prompts[lesson.stage];
-      $("lesson-exit").textContent = lesson.stage === 6 ? "Finish introduction" : "Skip introduction";
+      const P = Data.prologue, prologue = lesson.kind === "prologue", line = prologue ? prologueText() : prompts[lesson.stage];
+      if ($("lesson-text").textContent !== line) $("lesson-text").textContent = line;
+      $("lesson-exit").textContent = prologue ? (lesson.stage < 2 ? P.skip : lesson.then ? P.start : P.finish) :
+        lesson.stage === 6 ? "Finish introduction" : "Skip introduction";
     }
     const p = state.player, stats = [["hp", p.hp], ["st", p.stamina], ["food", p.hunger], ["water", p.hydration], ["rest", 100 - p.fatigue]];
     for (const [id, value] of stats) {
@@ -2474,6 +2572,8 @@
     else if (action === "unstick") { close(); Sim.unstick(state); updateHud(); }
     else if (action === "menu") menu();
     else if (action === "new-run") newRunMenu();
+    else if (action === "prologue-story") { close(false); startPrologue(() => startStory(true)); }
+    else if (action === "story-direct") { close(false); startStory(true); }
     else if (action === "new") { if (lesson) endLesson(); else titleScreen(); }
     else if (action === "afterlife") startAfterlife();
     else if (action === "afterlife-skip") skipAfterlife();
@@ -2906,7 +3006,7 @@
   const handlers = {
     "opening-btn":opening, "intro-btn":startLesson,
     "opening-skip": () => { if (Sim.skipOpening(state)) { updateHud(); save(); } },
-    "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":endLesson, "afterlife-exit":endAfterlife,
+    "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
     "start-btn": () => start(), "story-btn": startStory, "recommended-btn": startRecommended, "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),

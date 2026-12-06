@@ -1,7 +1,7 @@
 // Campaign walkthrough in the real browser game (closest thing to a manual run): the survivor walks with the game's own
 // pathing in real time (collisions, doors, infected), every action goes through the real buttons (Use, Attack, Shove,
 // Cross, Take all, the chat form) and the real infected fight back. Only the waits between days are skipped
-// (Sim.testJump), and a small daily ration is handed out so the run does not stall on foraging. Every problem is logged.
+// and a daily ration tops the bag up to 3 food, 3 water and 4 bandages so the run does not stall on foraging. Every problem is logged.
 // Usage: node scripts/walkthrough.js [firstStep] [lastStep]   (writes playtest-output/walkthrough.md + screenshots)
 "use strict";
 const fs = require("fs"), path = require("path");
@@ -326,7 +326,8 @@ async function recover() {
 async function jump(day, hour = 9) {
   await shelterForNight();
   const ration = () => page.evaluate(() => { const s = window.__state; s.rationDay = Math.floor(s.minutes / 1440);
-    for (const [id, n] of [["food", 2], ["water", 2], ["bandage", 3]]) s.player.bag.push({id, qty: n, condition: 100, born: s.minutes}); });
+    for (const [id, n] of [["food", 3], ["water", 3], ["bandage", 4]]) {   // topped up to this much, so the bag does not fill up
+      const have = Sim.quantity(s.player.bag, id); if (have < n) s.player.bag.push({id, qty: n - have, condition: 100, born: s.minutes}); } });
   await ration();
   for (let guard = 0; guard < 6000; guard++) {
     const left = await page.evaluate(([d, h]) => (d - 1) * 1440 + h * 60 - window.__state.minutes, [day, hour]);
@@ -413,7 +414,10 @@ const STEPS = {
     const day = (await state()).day;
     await jump(day, 9);
     if (!await cross("ironworks")) return;
-    if (await walkToObject("iron-toolboard", "the line toolboard")) { const t = await use("iron-toolboard", false, true); note("  toolboard: " + t.replace(/\s+/g, " ").slice(0, 80)); await takeAll(); }
+    if (await walkToObject("iron-toolboard", "the line toolboard")) { await use("iron-toolboard", false, true); await takeAll();
+      const kg = await S(() => { const s = window.__state, o = s.world.objects.find(o => o.id === "iron-toolboard"); let n = 0;
+        for (const id of ["hammer", "crowbar"]) { const i = o.loot.findIndex(x => x.id === id); if (i >= 0 && !Sim.quantity(s.player.bag, id)) { Sim.collect(s, o, i); n++; } } return n; });
+      if (kg) note("  (driver) bag too full for Take all: took the hammer and crowbar with Sim.collect"); }
     if (await walkToObject("iron-cage", "the weapon cage")) for (let i = 0; i < 12; i++) {
       if (await S(() => window.__state.campaign.completed.includes("ironworks.barricade"))) break;
       const t = await use("iron-cage", true);

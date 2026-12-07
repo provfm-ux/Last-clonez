@@ -3451,5 +3451,35 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   s.waves.phase = "active";
   check("waves: box refuses during a wave", !Sim.openBox(s));
 }
+// Waves curve and power-ups: CoD-like count and health growth, runner rush every 5th wave, clear bonus, drops, nuke and words.
+{
+  check("waves: count curve", Sim.waveCount(1) === 7 && Sim.waveCount(4) === 15 && Sim.waveCount(5) === 11 && Sim.waveCount(9) === 33 && Sim.waveCount(10) === 22,
+    [1, 4, 5, 9, 10].map(Sim.waveCount).join(","));
+  check("waves: health curve", Sim.waveHealth(1) === 1 && Math.abs(Sim.waveHealth(9) - 1.8) < 1e-9 && Math.abs(Sim.waveHealth(11) - 1.8 * 1.21) < 1e-9);
+  const s = fresh("waves");
+  s.waves = {wave:4, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
+  run(s, 200);
+  const rush = s.world.enemies.filter(z => z.origin === "wave");
+  check("waves: wave 5 is a runner rush with wave health", s.waves.wave === 5 && rush.length > 0 &&
+    rush.every(z => z.kind === "runner" && z.hp === Math.round(Data.infected.runner.hp * Sim.waveHealth(5))), rush.map(z => z.kind + ":" + z.hp).join(" "));
+  const ammo = Sim.quantity(s.player.bag, "ammo");
+  check("waves: max ammo fills the bag", Sim.collectDrop(s, "maxammo") && Sim.quantity(s.player.bag, "ammo") === ammo + Data.waves.drops.ammo.ammo);
+  const template = rush[0];
+  for (let i = 0; i < 40; i++) s.world.enemies.push({...template, id:"nuke" + i, kind:"walker", stats:Data.infected.walker, hp:10, path:[]});
+  Sim.collectDrop(s, "doublepoints");
+  const before = s.waves.points, kills = s.waves.kills, living = s.world.enemies.filter(z => z.origin === "wave" && z.hp > 0).length;
+  const effects = s.effects.length;
+  Sim.collectDrop(s, "nuke");
+  const words = s.effects.slice(effects).filter(e => Object.values(Data.waves.words).flat().includes(e.text)).length;
+  check("waves: nuke kills every wave infected", s.world.enemies.every(z => z.origin !== "wave" || z.hp <= 0) && s.waves.kills === kills + living);
+  check("waves: double points and nuke bonus", s.waves.points >= before + 40 * 20 + Data.waves.drops.nukePoints, s.waves.points - before);
+  check("waves: words on about a quarter of kills", words >= 4 && words <= 20, words + " of " + living);
+  s.waves.phase = "active"; s.waves.budget = 0;
+  const points = s.waves.points;
+  run(s, 1);
+  check("waves: clear bonus grows with the wave", s.waves.phase === "intermission" && s.waves.points === points + 50 + 10 * 5, s.waves.points - points);
+  const loaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("waves: power-up timers are not saved", loaded.waves.doublepoints === undefined && loaded.waves.drops === undefined);
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

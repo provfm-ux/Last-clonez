@@ -429,11 +429,26 @@
     } catch { deathSummary(); }
   }
 
+  function bestWave() {
+    const best = Math.max(Number(read("clonez-waves-best")) || 0, state.waves?.wave ?? 0);
+    write("clonez-waves-best", String(best));
+    return best;
+  }
+  // "I just want to kill zombies": its own title button. The setup form keeps the player's own preset afterwards.
+  function startWaves() {
+    const previous = $("difficulty").value;
+    runLevel = null;
+    $("difficulty").value = "waves"; $("start-point").value = "shelter";
+    start();
+    $("difficulty").value = previous;
+    rememberSetup();
+  }
   function deathSummary() {
     deathOfferUntil = null;
     const checkpoint = read(permadeathKey) !== "1" && dayCheckpoint();
     show("Your story ends here", "<p>" + esc(state.player.name) + " survived until day " + day() + " at " + time(state.minutes) +
       " and killed " + state.kills + " infected.</p>" +
+      (state.waves ? "<p>Reached wave " + state.waves.wave + " with " + state.waves.kills + " wave kills. Best: wave " + bestWave() + ".</p>" : "") +
       "<p>Cause of death: " + esc(state.deathCause || "unknown causes") + ".</p>" +
       (afterlifeResult ? "<p>After death: " + esc(afterlifeResult) + "</p>" : "") +
       (assistsOn() ? "<p>Assists on</p>" : "") +
@@ -1077,7 +1092,12 @@
     show("Stash", "<p>Wave " + w.wave + " cleared. " + w.points + " points. Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" + rows + box + pap + button("Next wave now", "wave-start"), "waves");
   }
   function hudGoal() {
-    if (state.waves) return "Wave " + state.waves.wave + " · " + state.waves.points + " points" + (state.waves.phase === "intermission" ? " · stash open" : "");
+    if (state.waves) {
+      const w = state.waves, left = w.budget + state.world.enemies.filter(z => z.hp > 0 && z.origin === "wave").length;
+      if (!w.wave) return "First wave in " + Math.ceil(Math.max(0, w.timer)) + "s · find a weapon";
+      return "Wave " + w.wave + " · " + (w.phase === "intermission" ? "stash open" : left + " left") + " · " + w.points + " pts" +
+        ((w.doublepoints ?? 0) > 0 ? " · DOUBLE POINTS" : "") + ((w.instakill ?? 0) > 0 ? " · INSTA-KILL" : "");
+    }
     const run = state.longHaul;
     if (!run) return Sim.pinnedGoal(state) ?? "";
     const next = run.complete ? null : Sim.longHaulGoals(state).find(g => !g.done && g.text !== "Survive 30 days");
@@ -1088,7 +1108,7 @@
   function updateHud() {
     const phase = state.waves?.phase;
     if (phase !== "intermission" && waveShopOpen) { waveShopOpen = false; if (phase === "active") close(); }
-    if (phase === "intermission" && !waveShopOpen) waveShop();
+    if (phase === "intermission" && state.waves.wave > 0 && !waveShopOpen) waveShop();
     if ((state.waves?.wave ?? 0) >= Data.waves.surviveWave) { try { localStorage.setItem("clonez-waves-survived", "1"); } catch {} }
     const mapName = $("map-card-name"), regionName = Regions.definitions[state.world.region].name.toUpperCase();
     if (mapName && mapName.textContent !== regionName) mapName.textContent = regionName;
@@ -3151,7 +3171,7 @@
     "opening-btn":opening, "intro-btn":startLesson,
     "opening-skip": () => { if (Sim.skipOpening(state)) { updateHud(); save(); } },
     "hint-hide": () => { hiddenHint = $("guide-hint").textContent; updateHud(); }, "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
-    "start-btn": () => { runLevel = null; start(); }, "story-btn": () => chooseLevel("story"), "recommended-btn": () => chooseLevel("survival"), "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
+    "start-btn": () => { runLevel = null; start(); }, "waves-btn": startWaves, "story-btn": () => chooseLevel("story"), "recommended-btn": () => chooseLevel("survival"), "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),
     "shove-btn": shoveOrBrake, "pack-btn": bag, "gear-btn": gear, "craft-btn": crafting,
@@ -3408,7 +3428,7 @@
   startPoint.addEventListener("change", showStartDetail);
   const presets = $("difficulty");
   const headline = ["campaign","longhaul","relaxed","survival","harsh"];
-  const presetOption = id => '<option value="' + id + '">' + Data.modes[id].name + '</option>';
+  const presetOption = id => '<option value="' + id + '"' + (Data.modes[id].parallel ? " hidden" : "") + '>' + Data.modes[id].name + '</option>';   // parallel modes have their own button
   presets.innerHTML = headline.map(presetOption).join("") + '<optgroup label="More modes">' +
     Object.keys(Data.modes).filter(id => !headline.includes(id)).map(presetOption).join("") +
     '<option value="custom">Custom</option></optgroup>';

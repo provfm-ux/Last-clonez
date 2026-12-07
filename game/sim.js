@@ -3000,26 +3000,75 @@ const Sim = (() => {
 
   // Waves mode: rounds of infected that come at the house, kills pay points, the stash opens between waves.
   function newWaves() { return {wave:0, phase:"intermission", timer:Data.waves.intermission, budget:0, spawnTimer:0, points:0, kills:0}; }
+  const rushWave = wave => wave > 0 && wave % Data.waves.special === 0;
+  function waveCount(wave) {
+    const c = Data.waves.count, n = Math.round(c.base + c.linear * wave + c.square * wave * wave);
+    return rushWave(wave) ? Math.round(n * .6) : n;
+  }
+  function waveHealth(wave) {
+    const h = Data.waves.hp;
+    return (1 + h.step * (Math.min(wave, h.until) - 1)) * h.growth ** Math.max(0, wave - h.until);
+  }
+  // A position-free hash per kill, so drops and words never touch the world rng.
+  const waveRoll = (s, salt) => (Math.imul(s.waves.kills * 31 + salt, 2654435761) >>> 0) / 4294967296;
+  const waveLiving = s => s.world.enemies.filter(z => z.hp > 0 && z.origin === "wave");
   function spawnWaveInfected(s) {
-    const routes = Atmosphere.arrivals[s.world.region] ?? [], spots = routes.flatMap(route => waveSpots(s, route));
+    const w = s.waves, routes = Atmosphere.arrivals[s.world.region] ?? [], spots = routes.flatMap(route => waveSpots(s, route));
     if (!spots.length) return false;
-    const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)];
-    const z = newInfected(s, point, "wave", rng);
+    const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)], rush = rushWave(w.wave);
+    const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, rush ? "runners" : w.wave < 3 ? "walkers" : "mixed", rng, "wave");
+    if (rush && z.kind !== "runner") { z.kind = "runner"; z.stats = Data.infected.runner; }
+    z.hp = Math.round(z.stats.hp * waveHealth(w.wave));
     Object.assign(z, {alert:72, chaseX:s.player.x, chaseY:s.player.y, replan:0});
+    s.world.enemies.push(z);
     s.atmosphere.rng = rng.state();
+    return true;
+  }
+  // Wave kill: points (doubled by Double Points), sometimes a power-up on the ground, sometimes a word over the body.
+  function waveKill(s, enemy) {
+    const w = s.waves, cfg = Data.waves;
+    w.kills++;
+    w.points += (cfg.points[enemy.kind] ?? cfg.points.default) * ((w.doublepoints ?? 0) > 0 ? 2 : 1);
+    if (waveRoll(s, 1) < cfg.drops.chance) {
+      (w.drops ??= []).push({x:enemy.x, y:enemy.y, kind:cfg.drops.kinds[Math.floor(waveRoll(s, 2) * cfg.drops.kinds.length)], life:cfg.drops.life});
+    }
+    if (waveRoll(s, 3) < cfg.wordChance) {
+      const words = cfg.words[Data.items[weapon(s).id]?.combat] ?? cfg.words.unarmed;
+      s.effects.push({x:enemy.x, y:enemy.y, text:words[Math.floor(waveRoll(s, 4) * words.length)], life:.9, span:.9, color:"#ffd23a"});
+    }
+  }
+  function collectDrop(s, kind) {
+    const w = s.waves, cfg = Data.waves.drops;
+    if (!w || !cfg.kinds.includes(kind)) return false;
+    if (kind === "maxammo") for (const [id, qty] of Object.entries(cfg.ammo)) add(s.player.bag, id, qty);
+    else if (kind === "doublepoints") w.doublepoints = cfg.doublepoints;
+    else if (kind === "instakill") w.instakill = cfg.instakill;
+    else if (kind === "nuke") {
+      for (const z of waveLiving(s)) { z.hp = 0; defeat(s, z); }
+      w.points += cfg.nukePoints;
+    }
+    s.effects.push({x:s.player.x, y:s.player.y, text:cfg.labels[kind], life:1, span:1, color:"#7dff6a"});
+    notify(s, cfg.labels[kind] + "!", true);
     return true;
   }
   function updateWaves(s, dt) {
     if (!Data.modes[s.difficulty]?.waves || s.mode !== "play") return;
     const w = s.waves ??= newWaves(), cfg = Data.waves;
+    w.doublepoints = Math.max(0, (w.doublepoints ?? 0) - dt);
+    w.instakill = Math.max(0, (w.instakill ?? 0) - dt);
+    if (w.drops?.length) {
+      for (const d of w.drops) d.life -= dt;
+      for (const d of w.drops) if (d.life > 0 && distance(d, s.player) <= cfg.drops.reach) { d.life = 0; collectDrop(s, d.kind); }
+      w.drops = w.drops.filter(d => d.life > 0);
+    }
     if (w.phase === "intermission") {
       w.timer -= dt;
       if (w.timer > 0) return;
-      w.wave++; w.phase = "active"; w.budget = cfg.baseBudget + (w.wave - 1) * cfg.step; w.spawnTimer = 0;
-      notify(s, "Wave " + w.wave + ". They are coming.", true);
+      w.wave++; w.phase = "active"; w.budget = waveCount(w.wave); w.spawnTimer = 0;
+      notify(s, rushWave(w.wave) ? "Wave " + w.wave + ". Runners. Hold the doors." : "Wave " + w.wave + ". They are coming.", true);
       return;
     }
-    const living = s.world.enemies.reduce((n, z) => n + Number(z.hp > 0 && z.origin === "wave"), 0);
+    const living = waveLiving(s).length;
     if (w.budget > 0) {
       w.spawnTimer -= dt;
       if (w.spawnTimer <= 0 && living < cfg.cap && encounterSlots(s) > 0) {
@@ -3027,8 +3076,9 @@ const Sim = (() => {
         if (spawnWaveInfected(s)) w.budget--;
       }
     } else if (living === 0) {
-      w.phase = "intermission"; w.timer = cfg.intermission;
-      notify(s, "Wave " + w.wave + " cleared. Stash open.", true);
+      const bonus = cfg.clearBonus.base + cfg.clearBonus.perWave * w.wave;
+      w.phase = "intermission"; w.timer = cfg.intermission; w.points += bonus;
+      notify(s, "Wave " + w.wave + " cleared. +" + bonus + " points. Stash open.", true);
     }
   }
   function startWave(s) {
@@ -4174,7 +4224,7 @@ const Sim = (() => {
 
   function defeat(s, enemy) {
     s.kills++;
-    if (s.waves && enemy.origin === "wave") { s.waves.points += Data.waves.points[enemy.kind] ?? Data.waves.points.default; s.waves.kills++; }
+    if (s.waves && enemy.origin === "wave") waveKill(s, enemy);
     recordDaily(s,enemy.kind);
     fathillFear(s, enemy);
     if (enemy.kind === "david") fathillFinale(s, enemy);
@@ -4256,7 +4306,7 @@ const Sim = (() => {
     hear(s,w.firearm ? "shot" : "swing",p);                 // the swing whooshes; the impact below is flesh, not the weapon ringing
     const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
     const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
-    const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1)) : 0;
+    const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1) * ((s.waves?.instakill ?? 0) > 0 && z.origin === "wave" ? 100 : 1)) : 0;
     const counter = hit && (z.exposed ?? 0) > s.elapsed;  // a freshly shaken-off infected takes a counter hit
     if (hit && !w.firearm) hear(s, cutting.has(item.id) ? "hitBlade" : "hitBlunt", z, z.hp - amount <= 0 ? 1.15 : 1, .03);
     const dealt = bossDamage(s, z, counter ? Math.round(amount * Data.grab.counterMult) : amount);
@@ -5339,7 +5389,8 @@ const Sim = (() => {
       guideStep:s.guideStep, opening:s.opening ? {...s.opening} : null, firstSleep:s.firstSleep, pinStory:s.pinStory, assist:s.assist, playtest:s.playtest,
       fungalAlert:s.fungalAlert ? {...s.fungalAlert} : null, nextFungalAlert:s.nextFungalAlert,
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
-      waves:s.waves ? {...s.waves} : undefined,
+      waves:s.waves ? {wave:s.waves.wave, phase:s.waves.phase, timer:s.waves.timer, budget:s.waves.budget, spawnTimer:s.waves.spawnTimer,
+        points:s.waves.points, kills:s.waves.kills} : undefined,   // power-ups and their timers are not saved
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
         ridge:{nights:s.campaign.ridge.nights, night:s.campaign.ridge.night && {...s.campaign.ridge.night}}, eva:s.campaign.eva, grotto:s.campaign.grotto, fields:{...s.campaign.fields}, fathill:{...s.campaign.fathill}, chat:{...s.campaign.chat, log:s.campaign.chat.log.map(l => ({...l}))}, opt:[...s.campaign.opt], tide:{...s.campaign.tide}, epilogue:s.campaign.epilogue} : undefined,
       difficultyOptions:s.difficultyOptions, difficultyChanges:s.difficultyChanges,
@@ -5735,7 +5786,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {startWave, buyWave, openBox, upgradeWeapon, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {startWave, buyWave, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

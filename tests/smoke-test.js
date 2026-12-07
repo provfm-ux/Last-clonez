@@ -3291,6 +3291,13 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const make = region => Sim.create(42, "survival", "carer", Expedition.generator, undefined, region);
   const fields = make("fields"), w = fields.world, pub = w.buildings.find(b => b.name === "Malt house");
   const rack = w.objects.find(o => o.id === "piece-pub-rifle");
+  // On a real wall in every layout: the three wall tiles behind the board are solid, with no door or window among them.
+  const onWall = seed => { const ws = Sim.create(seed, "survival", "carer", Expedition.generator, undefined, "fields").world, r = ws.objects.find(o => o.id === "piece-pub-rifle");
+    const x = Math.floor(r.x), y = Math.floor(r.y);
+    return [-1, 0, 1].every(d => World.tileAt(ws, x + d, y - 1)?.solid &&
+      !ws.objects.some(o => (o.action === "door" || o.kind === "window") && Math.floor(o.x) === x + d && Math.floor(o.y) === y - 1)); };
+  const walls = Array.from({length: 30}, (_, i) => onWall(1000 + i * 7919)).filter(Boolean).length;
+  check("espingarda: fica sempre numa parede inteira, nunca por cima de uma porta ou janela (30 mapas)", walls === 30, walls + "/30");
   check("espingarda: está na parede do Malt house com 4 balas, e há placa e barris à porta",
     rack?.building === pub?.id && rack.action === "loot" && Sim.quantity(rack.loot, "leverrifle") === 1 && Sim.quantity(rack.loot, "rifleammo") === 4 &&
     w.objects.some(o => o.id === "piece-pub-pubsign" && o.action === "landmark") && w.objects.some(o => o.id === "piece-pub-kegs") &&

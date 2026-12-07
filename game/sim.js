@@ -2250,8 +2250,11 @@ const Sim = (() => {
   function placePub(world, region) {
     const pub = Data.setPieces.pub, b = region === pub.region && world.buildings.find(x => x.name === pub.building);
     if (!b?.door) return;
-    const doorX = Math.floor(b.door.x), wall = t => World.tileAt(world, t.x, t.y - 1)?.solid;
-    const spot = roomSpots(world, b).find(t => wall(t) && t.x !== doorX) ?? roomSpots(world, b).find(t => t.x !== doorX);
+    // A solid stretch of back wall three tiles wide (the board is wider than a tile), with no door or window in it.
+    const doorX = Math.floor(b.door.x), opening = (x, y) => world.objects.some(o => (o.action === "door" || o.kind === "window") &&
+      Math.floor(o.x) === x && Math.floor(o.y) === y);
+    const wall = t => [-1, 0, 1].every(d => World.tileAt(world, t.x + d, t.y - 1)?.solid && !opening(t.x + d, t.y - 1));
+    const spot = roomSpots(world, b).find(wall) ?? roomSpots(world, b).find(t => t.x !== doorX);
     if (spot) world.objects.push({id:"piece-pub-rifle", kind:"riflemount", name:pub.rifle.name, story:pub.rifle.story, x:spot.x + .5, y:spot.y + .5,
       building:b.id, zone:b.id, tint:.5, active:true, solid:false, action:"loot", searched:false,
       loot:[{id:"leverrifle", qty:1, born:0, condition:pub.condition}, {id:"rifleammo", qty:pub.rounds, born:0, condition:100}]});

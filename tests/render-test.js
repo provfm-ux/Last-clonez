@@ -754,6 +754,12 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const drawn = () => { charDraws.length = 0; counts.clip = 0; View.render(cs, .6, 1 / 60); return counts.clip; };
       const whole = drawn(); z.headless = true; const cut = drawn(); delete z.headless;
       check("gore: o infetado sem cabeça desenha-se recortado acima do pescoço", cut > whole, whole + " -> " + cut);
+      // a headless kill falls with the usual death animation (stagger, knees, topple), still cut above the neck
+      const hpWas = z.hp; z.headless = true; drawn(); z.hp = 0;
+      rotations.length = 0; counts.clip = 0; View.render(cs, .7, 1 / 60); View.render(cs, 1.2, 1 / 60); View.render(cs, 1.8, 1 / 60);
+      const tipped = Math.max(0, ...rotations.map(Math.abs)), clips = counts.clip;
+      Object.assign(z, {hp: hpWas}); delete z.headless;
+      check("gore: o cadáver sem cabeça cai com a animação de morte e continua sem cabeça", tipped > 1 && clips >= 3, tipped.toFixed(2) + " rad, " + clips + " recortes");
     }
     { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
       const walkerZ = cs.world.enemies[0], keep = {...walkerZ};

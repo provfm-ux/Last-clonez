@@ -253,6 +253,8 @@ WEAPON_ART = {       # the held-weapon art of game/view.js (weaponArt), so the i
     "carvedspear": [[1, 0, 12, 1, LIGHT_WOOD], [11, -1, 3, 3, LIGHT_WOOD], [14, 0, 2, 1, LIGHT_WOOD]],
     "spear": [[1, 0, 12, 1, LIGHT_WOOD], [12, -1, 3, 3, WSTEEL], [15, 0, 1, 1, WLSTEEL]],
     "axe": [[1, 0, 10, 2, WOOD_GRIP], [8, -3, 4, 4, WDSTEEL], [11, -4, 2, 5, WLSTEEL]],
+    "leverrifle": [[-3, -1, 5, 3, WOOD_GRIP], [-2, -1, 3, 1, LIGHT_WOOD], [2, -2, 4, 3, WDSTEEL], [3, 1, 2, 2, WDSTEEL],
+                   [6, -1, 6, 2, WOOD_GRIP], [6, -2, 11, 1, WDSTEEL], [16, -3, 1, 1, WSTEEL]],
     "knife": [[1, 0, 2, 2, WOOD_GRIP], [3, -1, 4, 2, WLSTEEL], [7, -1, 1, 1, WSTEEL]],
     "machete": [[1, 0, 3, 2, WDSTEEL], [4, -2, 7, 3, WSTEEL], [5, -2, 7, 1, WLSTEEL]],
     "shovel": [[1, 0, 9, 2, LIGHT_WOOD], [9, -2, 4, 5, WSTEEL], [12, -1, 2, 3, WLSTEEL]],
@@ -1033,6 +1035,38 @@ def ammo(i):
 
 
 @recipe
+def vinyl(i):
+    """A black record with a red label, half out of its paper sleeve."""
+    i.rect(1, 2, 9, 13, i.m("#d8cfb4"))
+    i.ell(9, 8, 6, 6, i.m("#1e1e22"))
+    i.ell(9, 8, 4.4, 4.4, i.m("#2c2c32", flat=True))
+    i.ell(9, 8, 2.2, 2.2, i.m("#c0392e", flat=True))
+    i.px(9, 8, "#101012")
+    i.pxs([(6, 5), (7, 4), (12, 11)], "#5a5a66")
+
+
+@recipe
+def cd(i):
+    """A silver compact disc with a rainbow sheen and a clear centre."""
+    i.ell(7.5, 7.5, 6.2, 6.2, i.m("#b8c0c8"))
+    i.ell(7.5, 7.5, 4.5, 4.5, i.m("#d8dee4", flat=True))
+    i.pxs([(4, 5), (5, 4), (6, 4)], "#e0a0d8")
+    i.pxs([(10, 10), (11, 9), (9, 11)], "#90d0e8")
+    i.ell(7.5, 7.5, 1.6, 1.6, i.m("#3a4048", flat=True))
+
+
+@recipe
+def rifleammo(i):
+    """Rifle cartridges: taller than the 9 mm rounds, with a bottleneck and a pointed copper bullet."""
+    for x in (2, 7, 12):
+        i.rect(x, 7, x + 2, 14, i.m("#c9a24e"))
+        i.px(x + 1, 6, "#c9a24e")
+        i.rect(x + 1, 3, x + 1, 5, i.m("#a0643a"))
+        i.px(x + 1, 2, "#c98a5a")
+        i.rect(x, 14, x + 2, 14, i.m("#7a5a28"))
+
+
+@recipe
 def fuel(i):
     f = i.m("#9a3b2e")
     i.rect(2, 4, 12, 14, f)
@@ -1132,6 +1166,15 @@ def pistol(i):
     i.rect(7, 8, 9, 9, s)
     i.px(8, 10, WDSTEEL)
     i.pxs([(4, 4), (5, 4), (6, 4)], WLSTEEL)
+
+
+@recipe
+def overduetape(i):
+    i.rect(1, 4, 14, 12, i.m("#2a2b30"))
+    i.rect(3, 5, 12, 7, i.m("#e2dccb"))
+    i.rect(4, 8, 11, 10, i.m("#4b4f57", flat=True))
+    i.pxs([(5, 9), (10, 9)], "#d9d3c1")
+    i.rect(8, 5, 12, 6, i.m("#c0392f", flat=True))   # the LATE stamp
 
 
 # ---------------------------------------------------------------- build

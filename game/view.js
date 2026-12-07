@@ -767,6 +767,46 @@ const View = (() => {
 
   // Set pieces (Data.setPieces): bigger one-off scenery, painted once with the box primitives into a cached canvas.
   // [canvas width, height, origin x, origin y, painter]
+  // A bus shelter on the marsh with a water-park octopus wrapped round it (the unlikely encounter in Lowtide), or the same
+  // octopus let down over the roof once its valve is turned.
+  function paintShelter(flat) {
+    const steel = ["#8f9690", "#6b726d", "#515752"], glass = ["#7d949a", "#5d7379", "#4a5c61"];
+    const pink = ["#e0697f", "#b84a61", "#8e3549"], light = "#f2a3b3";
+    shadow(0, 0, 50, 14, "#0d120f70");
+    box(-1, -.32, 0, 2, .04, 28, glass);                                     // back panel
+    for (const px of [-1, .94]) box(px, -.32, 0, .06, .06, 30, steel);
+    box(-.8, -.25, 0, 1.5, .2, 8, ["#7a6a55", "#5a4d3e", "#41372c"]);       // bench
+    box(-.3, -.15, 8, .07, .06, 4, ["#e5c13a", "#b79a2c", "#8b7521"]);      // the very small wellies
+    box(-.2, -.15, 8, .07, .06, 4, ["#e5c13a", "#b79a2c", "#8b7521"]);
+    dot(...p(.2, -.1, 9), 4, 2, "#e8e1cc");                                  // the note
+    box(1.15, .2, 0, .05, .05, 30, steel);                                   // timetable post and board
+    box(1.05, .17, 22, .25, .1, 12, ["#e5e0cd", "#bdb8a6", "#97927f"]);
+    box(-1.05, -.45, 30, 2.15, .8, 3, steel);                                // roof
+    if (flat) {
+      poly([p(-.9, -.4, 34), p(.9, -.45, 34), p(1.0, .35, 33), p(-.6, .4, 33)], pink[1]);
+      poly([p(-.5, -.25, 36), p(.5, -.3, 37), p(.6, .2, 35), p(-.3, .25, 35)], pink[0]);
+      dot(...p(.1, .05, 37), 3, 1, "#3a2a2e"); dot(...p(.3, 0, 37), 3, 1, "#3a2a2e");    // squashed eyes
+      for (const [tx, ty] of [[-.95, .3], [-.2, .42], [.5, .42], [1.0, .1]]) line(p(tx, ty, 33), p(tx + .02, ty + .05, 12), pink[2], 3);
+      dot(...p(1.17, .27, 28), 6, 1, "#3d3f3a"); dot(...p(1.17, .27, 26), 5, 1, "#3d3f3a");   // timetable now readable
+    } else {
+      for (const [tx, ty, ex, ey, ez] of [[-.6, .3, -1.15, .45, 4], [-.1, .35, -.35, .55, 2], [.4, .35, .65, .6, 3], [.75, .15, 1.2, .25, 27], [-.8, -.2, -1.2, -.3, 18]]) {
+        line(p(tx, ty, 40), p(ex, ey, ez + 8), pink[2], 8);
+        line(p(tx, ty, 40), p(ex, ey, ez + 8), pink[1], 4);
+        line(p(ex, ey, ez + 8), p(ex + .1, ey + .06, ez), pink[1], 5);
+        line(p(ex + .1, ey + .06, ez), p(ex + .2, ey + .02, ez + 3), pink[0], 3);   // the curled tip
+        dot(...p(ex + .2, ey + .02, ez + 3), 2, 2, light);
+      }
+      // the head: a big round inflated dome sitting on the roof, shaded like vinyl
+      const [hx, hy] = p(.05, .05, 52), blob = (dx, dy, rx, ry, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(hx + dx, hy + dy, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
+      blob(0, 16, 30, 11, pink[2]);                                          // the skirt where the arms start
+      blob(0, 0, 29, 25, pink[1]);
+      blob(-5, -6, 22, 18, pink[0]);
+      blob(-11, -14, 6, 4, light);                                           // shine on the vinyl
+      for (const ex of [-9, 9]) { blob(ex, 8, 6, 6, "#f4efe6"); blob(ex + 1, 9, 3, 4, "#1a1416"); }   // eyes
+      for (const [ax, ay] of [[-14, 20], [-4, 22], [6, 22], [15, 19]]) for (let k = 0; k < 3; k++) blob(ax + k * 2, ay + k * 4, 2, 1, light);   // suckers
+    }
+  }
+
   const pieceSprites = new Map();
   const pieceArt = {
     whale:[270, 175, 135, 112, () => {
@@ -840,6 +880,34 @@ const View = (() => {
       }
       dot(...p(.3, .35, 1), 4, 2, "#a33b4a"); dot(...p(.32, .37, 2), 2, 1, "#d46a7a");   // flowers someone left
     }],
+    // The Malt house rifle (Data.setPieces.pub): on two brass hooks over a wooden board on the back wall; hooks alone once taken.
+    riflemount:[80, 70, 40, 52, () => pubRifle(true)],
+    riflehooks:[80, 70, 40, 52, () => pubRifle(false)],
+    pubsign:[90, 110, 30, 86, () => {
+      shadow(0, 0, 10, 4, "#0d120f70");
+      const post = ["#5b4632", "#433426", "#30251b"];
+      box(-.06, -.06, 0, .12, .12, 62, post);                                    // the post
+      box(-.06, -.05, 60, .78, .08, 4, post);                                    // the arm
+      line(p(.14, 0, 60), p(.14, 0, 54), "#2a2a26"); line(p(.62, 0, 60), p(.62, 0, 54), "#2a2a26");
+      box(.06, -.03, 26, .64, .05, 28, ["#3c4a3b", "#2e3a2e", "#202a21"]);       // the board, green with a gold frame
+      for (const z of [27, 52]) line(p(.08, .03, z), p(.7, .03, z), "#b49452", 2);
+      line(p(.08, .03, 27), p(.08, .03, 52), "#b49452", 2); line(p(.7, .03, 27), p(.7, .03, 52), "#b49452", 2);
+      box(.3, .03, 32, .14, .01, 12, ["#e3c27a", "#d2a85a", "#a0803f"]);        // the pint
+      dot(...p(.31, .03, 46), 8, 2, "#f1ead6");                                 // its head
+      line(p(.55, .03, 31), p(.6, .03, 47), "#d3b25e", 2);                     // a barley ear
+      for (const z of [37, 41, 45]) dot(...p(.58, .03, z), 2, 1, "#e9cf7a");
+      dot(...p(.03, .08, 18), 4, 6, "#d9d2bd");                                 // the chalked note on the post
+    }],
+    kegs:[70, 54, 35, 38, () => {
+      shadow(0, 0, 20, 7, "#0d120f70");
+      const steel = ["#9aa3a0", "#737c79", "#545c5a"];
+      for (const [kx, ky, kz] of [[-.32, -.12, 0], [.08, -.18, 0], [-.12, .1, 0], [-.1, -.15, 14]]) {
+        box(kx, ky, kz, .26, .26, 13, steel);
+        line(p(kx, ky + .26, kz + 4), p(kx + .26, ky + .26, kz + 4), "#454c4a");
+        line(p(kx, ky + .26, kz + 9), p(kx + .26, ky + .26, kz + 9), "#454c4a");
+        dot(...p(kx + .13, ky + .13, kz + 13), 2, 1, "#2f3433");
+      }
+    }],
     oldsedan:[150, 96, 75, 62, () => {
       const paint = ["#6f8782", "#516763", "#3c4d4a"], glass = ["#4d5f68", "#3b4a52", "#2c383f"], tyre = ["#262624", "#1b1b1a", "#121211"];
       shadow(0, 0, 50, 15, "#0d120f80");
@@ -852,8 +920,204 @@ const View = (() => {
       dot(...p(.98, -.25, 9), 3, 2, "#e8dca0"); dot(...p(.98, .25, 9), 3, 2, "#e8dca0");
       line(p(-.3, .41, 11), p(.4, .41, 11), "#4a4d44");
       dot(...p(.1, .35, 15), 3, 2, "#e9e3cc");                                // the note on the dash
-    }]
+    }],
+    octopus:[180, 160, 90, 118, () => paintShelter(false)],
+    "octopus-flat":[180, 160, 90, 118, () => paintShelter(true)],
+    vhsvan:[180, 124, 90, 88, () => {
+      const body = ["#d9d3c1", "#b3ad9c", "#8c8779"], tyre = ["#262624", "#1b1b1a", "#121211"];
+      shadow(0, 0, 52, 15, "#0d120f80");
+      for (const [wx, wy] of [[-.75, -.4], [.55, -.4], [-.75, .32], [.55, .32]]) box(wx, wy, 0, .2, .08, 7, tyre);
+      box(-1.0, -.4, 3, 2.0, .8, 22, body);
+      box(.55, -.4, 3, .45, .8, 14, body);                                     // the cab, lower
+      box(.62, -.36, 17, .3, .72, 7, ["#4d5f68", "#3b4a52", "#2c383f"]);       // windscreen
+      for (const [z, c] of [[11, "#c0477e"], [14, "#3fa6b8"]]) line(p(-.95, .41, z), p(.5, .41, z), c, 2);   // 80s stripes
+      for (let k = 0; k < 5; k++) dot(...p(-.75 + k * .14, .41, 19), 3, 2, "#2c2a35");   // VIDEO in block letters
+      box(-.35, .4, 6, .34, .02, 5, ["#3a3d42", "#2a2c30", "#1f2124"]);        // the return slot
+      dot(...p(-.18, .43, 9), 3, 1, "#e0473c");
+      for (let k = 0; k < 4; k++) box(-.9 + k * .16, .41, 4, .1, .01, 3, [["#7a3b3b", "#3b5a7a", "#6a6a3b", "#4a3b6a"][k], "#222", "#222"]);   // tapes in the hatch
+    }],
+    rentlocker:[64, 70, 32, 54, () => {
+      shadow(0, 0, 12, 4, "#0d120f70");
+      box(-.18, -.14, 0, .36, .28, 24, ["#8d948f", "#6a716d", "#4f5552"]);
+      line(p(-.14, .15, 3), p(-.14, .15, 22), "#3d4240"); dot(...p(.1, .15, 13), 2, 2, "#c9b37a");
+    }],
+    "rentlocker-open":[64, 70, 32, 54, () => {
+      shadow(0, 0, 12, 4, "#0d120f70");
+      box(-.18, -.14, 0, .36, .28, 24, ["#8d948f", "#6a716d", "#4f5552"]);
+      poly([p(-.15, .15, 2), p(.15, .15, 2), p(.15, .15, 22), p(-.15, .15, 22)], "#1d2120");
+      poly([p(.16, .15, 2), p(.4, .38, 2), p(.4, .38, 22), p(.16, .15, 22)], "#7c837f");   // the door swung open
+    }],
+    forecast:[76, 112, 38, 94, () => {
+      shadow(0, 0, 12, 4, "#0d120f70");
+      box(-.04, -.04, 0, .08, .08, 44, ["#9aa09a", "#727872", "#565b56"]);     // mast
+      box(-.16, -.1, 14, .32, .2, 14, ["#cfcbbd", "#a9a597", "#848173"]);     // instrument box
+      poly([p(-.12, .105, 17), p(.12, .105, 17), p(.12, .105, 22), p(-.12, .105, 22)], "#23272a");   // split-flap board
+      for (let k = 0; k < 5; k++) dot(...p(-.1 + k * .045, .11, 21), 1, 2, "#e6dfc6");
+      line(p(.17, 0, 20), p(.3, .05, 18), "#6b5a44", 2); dot(...p(.3, .05, 18), 2, 2, "#8a7356");   // crank
+      for (const a of [0, 2.1, 4.2]) line(p(0, 0, 46), p(Math.cos(a) * .12, Math.sin(a) * .12, 46), "#8f958f");   // anemometer
+      for (const a of [0, 2.1, 4.2]) dot(...p(Math.cos(a) * .12, Math.sin(a) * .12, 46), 2, 2, "#d0ccbd");
+    }],
   };
+
+  // Dressing (see `dressing` below): small props that give each kind of place its own look. [w, h, origin x, origin y, painter].
+  const small = paint => [64, 64, 32, 48, paint];
+  const can = (x, y, r, h, c, z = 0) => box(x - r, y - r, z, r * 2, r * 2, h, c);
+  const green = ["#4f6b4a", "#3a5237", "#2a3c28"], terracotta = ["#b46a48", "#8d4f36", "#6a3a28"], orange = ["#e07a32", "#b85e22", "#8a4518"];
+  const crate = ["#a2845c", "#7c6344", "#5a4732"], tyre = ["#2e302e", "#202220", "#161716"], card = ["#b49a6a", "#8f7a52", "#6b5b3e"];
+  Object.assign(pieceArt, {
+    "d-bin":small(() => { shadow(0, 0, 9, 4, "#0d120f70"); box(-.16, -.16, 0, .32, .32, 17, green); box(-.18, -.18, 17, .36, .36, 2, ["#5f7d58", "#46603f", "#33472f"]);
+      dot(...p(.1, .17, 2), 2, 2, "#141614"); dot(...p(-.12, .17, 2), 2, 2, "#141614"); }),
+    "d-pots":small(() => { shadow(0, 0, 12, 4, "#0d120f60");
+      for (const [x, y, h, c] of [[-.22, -.05, 6, "#4f7a43"], [.05, -.15, 8, "#6a8f4c"], [.08, .12, 5, "#a84a86"]]) {
+        can(x, y, .09, h, terracotta); dot(...p(x, y, h + 1), 5, 3, c); dot(...p(x + .02, y, h + 3), 2, 2, c === "#a84a86" ? "#e08cc4" : "#8fbf6a"); } }),
+    "d-gnome":small(() => { shadow(0, 0, 5, 2, "#0d120f70"); can(0, 0, .06, 6, ["#4a6aa0", "#38527c", "#283c5c"]);
+      dot(...p(0, 0, 9), 3, 3, "#e8d0b0"); dot(...p(0, .02, 8), 3, 3, "#eeeae0"); poly([p(-.07, 0, 10), p(.07, 0, 10), p(0, 0, 17)], "#c03a2e"); }),
+    "d-bike":small(() => { shadow(0, 0, 14, 3, "#0d120f50");
+      for (const x of [-.3, .3]) { ctx.strokeStyle = "#1c1e1c"; ctx.lineWidth = 2; ctx.beginPath(); const [cx, cy] = p(x, .05, 7); ctx.ellipse(cx, cy, 6, 7, 0, 0, 6.3); ctx.stroke(); }
+      line(p(-.3, .05, 7), p(0, .05, 7), "#a83a32", 2); line(p(0, .05, 7), p(.3, .05, 7), "#a83a32", 2); line(p(-.12, .05, 14), p(.18, .05, 14), "#a83a32", 2);
+      line(p(0, .05, 7), p(-.12, .05, 14), "#a83a32", 2); line(p(.3, .05, 7), p(.2, .05, 17), "#888"); dot(...p(-.14, .05, 16), 4, 2, "#222"); ctx.lineWidth = 1; }),
+    "d-mailbox":small(() => { shadow(0, 0, 5, 2, "#0d120f70"); box(-.03, -.03, 0, .06, .06, 14, wood); box(-.1, -.07, 14, .2, .14, 7, ["#c0392e", "#952a22", "#6e1e18"]);
+      dot(...p(-.02, .08, 18), 4, 1, "#2a1a14"); }),
+    "d-wheelchair":small(() => { shadow(0, 0, 10, 4, "#0d120f70"); box(-.15, -.12, 7, .3, .24, 2, ["#3a4a5a", "#2c3a48", "#1e2934"]);
+      box(-.15, -.14, 9, .04, .28, 9, ["#3a4a5a", "#2c3a48", "#1e2934"]);
+      for (const y of [-.16, .16]) { ctx.strokeStyle = "#9aa3a8"; ctx.beginPath(); const [cx, cy] = p(-.02, y, 6); ctx.ellipse(cx, cy, 5, 6, 0, 0, 6.3); ctx.stroke(); } }),
+    "d-medbin":small(() => { shadow(0, 0, 7, 3, "#0d120f70"); box(-.12, -.12, 0, .24, .24, 11, ["#e2c33a", "#b89c28", "#8a741c"]); box(-.13, -.13, 11, .26, .26, 2, ["#c0392e", "#952a22", "#6e1e18"]);
+      dot(...p(0, .12, 6), 3, 3, "#2a2a2a"); }),
+    "d-tyres":small(() => { shadow(0, 0, 10, 4, "#0d120f80"); for (let i = 0; i < 3; i++) { can(0, 0, .17, 4, tyre, i * 4.5); dot(...p(0, 0, i * 4.5 + 4), 5, 2, "#0c0c0c"); } }),
+    "d-pallet":small(() => { shadow(0, 0, 14, 5, "#0d120f60"); for (const x of [-.28, -.08, .12]) box(x, -.25, 0, .14, .5, 3, crate);
+      for (const y of [-.25, -.05, .15]) box(-.3, y, 3, .58, .1, 2, ["#b3966a", "#8c7350", "#6a563c"]); }),
+    "d-drum":small(() => { shadow(0, 0, 7, 3, "#0d120f80"); can(0, 0, .13, 17, ["#4c6a86", "#3a5268", "#2a3c4c"]);
+      for (const z of [5, 11]) line(p(-.13, .13, z), p(.13, .13, z), "#7a5a3a"); dot(...p(.05, .13, 13), 3, 2, "#8a5a32"); }),
+    "d-gasbottles":small(() => { shadow(0, 0, 8, 3, "#0d120f70"); for (const [x, c] of [[-.1, ["#c8c4b8", "#a09c90", "#7a776e"]], [.12, ["#2f6a3a", "#24522c", "#1a3c20"]]]) {
+      can(x, 0, .07, 18, c); can(x, 0, .03, 3, ["#a0a0a0", "#7a7a7a", "#555"], 18); } }),
+    "d-trolley":small(() => { shadow(0, 0, 11, 4, "#0d120f60"); const m = "#a8b0ae";
+      for (const [x, y] of [[-.2, -.12], [.2, -.12], [-.2, .12], [.2, .12]]) dot(...p(x, y, 1), 2, 2, "#1a1a1a");
+      for (const z of [4, 9, 14]) { line(p(-.22, .14, z), p(.22, .14, z), m); line(p(.22, .14, z), p(.22, -.14, z), m); }
+      line(p(-.22, .14, 4), p(-.22, .14, 16), m); line(p(.22, .14, 4), p(.22, .14, 14), m); line(p(-.24, -.16, 16), p(-.24, .16, 16), "#c03a2e", 2); }),
+    "d-produce":small(() => { shadow(0, 0, 12, 4, "#0d120f60"); box(-.25, -.12, 0, .26, .24, 7, crate); box(.04, -.12, 0, .26, .24, 7, crate);
+      for (const [x, c] of [[-.12, "#b8352c"], [-.18, "#c94a2c"], [-.06, "#a52a24"], [.12, "#6f9a3c"], [.2, "#86b048"]]) dot(...p(x, 0, 8), 3, 3, c); }),
+    "d-aboard":small(() => { shadow(0, 0, 7, 3, "#0d120f60"); poly([p(-.1, .1, 0), p(.12, -.12, 0), p(0, 0, 20)], "#5a4632");
+      poly([p(-.08, .08, 2), p(.1, -.1, 2), p(.06, -.06, 17), p(-.04, .04, 17)], "#26302a");
+      for (const z of [6, 10, 14]) line(p(-.04, .04, z), p(.06, -.06, z), "#d8d2c0"); }),
+    "d-cones":small(() => { for (const [x, y] of [[-.15, .05], [.15, -.08]]) { shadow(x, y, 5, 2, "#0d120f70"); box(x - .08, y - .08, 0, .16, .16, 2, orange);
+      poly([p(x - .06, y + .06, 2), p(x + .06, y - .06, 2), p(x, y, 14)], "#e07a32"); line(p(x - .03, y + .03, 7), p(x + .03, y - .03, 7), "#f2efe6", 2); } }),
+    "d-barrier":small(() => { shadow(0, 0, 14, 3, "#0d120f60"); for (const x of [-.3, .3]) box(x - .03, -.03, 0, .06, .06, 12, ["#cfcfc6", "#a4a49c", "#7a7a74"]);
+      for (let i = 0; i < 6; i++) line(p(-.33 + i * .11, 0, 12), p(-.22 + i * .11, 0, 12), i % 2 ? "#f0ece0" : "#c0392e", 3); }),
+    "d-oilcans":small(() => { shadow(0, 0, 8, 3, "#0d120f60"); for (const [x, y, c] of [[-.12, 0, "#c0392e"], [.05, -.1, "#2e5a8a"], [.1, .1, "#c0392e"]]) {
+      box(x - .05, y - .04, 0, .1, .08, 8, [c, c, "#222"]); dot(...p(x, y, 9), 2, 1, "#ddd"); } }),
+    "d-haybale":small(() => { shadow(0, 0, 13, 5, "#0d120f70"); box(-.28, -.18, 0, .56, .36, 11, ["#d2b85e", "#b0983e", "#8a7630"]);
+      for (const x of [-.1, .1]) line(p(x, .18, 0), p(x, .18, 11), "#7a5a2a"); dot(...p(-.2, .18, 6), 2, 1, "#e8d27a"); }),
+    "d-churns":small(() => { shadow(0, 0, 9, 3, "#0d120f70"); for (const x of [-.12, .12]) { can(x, 0, .08, 12, ["#b8c0be", "#8e9694", "#6a7270"]); can(x, 0, .05, 4, ["#b8c0be", "#8e9694", "#6a7270"], 12); } }),
+    "d-wheelbarrow":small(() => { shadow(0, 0, 12, 4, "#0d120f60"); box(-.16, -.15, 5, .32, .3, 6, ["#5e7a6a", "#44594d", "#334338"]);
+      dot(...p(.26, 0, 4), 4, 5, "#1c1c1c"); line(p(-.16, -.1, 7), p(-.38, -.12, 6), "#6a5038", 2); line(p(-.16, .1, 7), p(-.38, .12, 6), "#6a5038", 2); dot(...p(.0, 0, 11), 6, 2, "#5a4a32"); }),
+    "d-logpile":small(() => { shadow(0, 0, 14, 5, "#0d120f70");
+      for (const [y, z] of [[-.15, 0], [0, 0], [.15, 0], [-.07, 6], [.08, 6], [0, 12]]) { box(-.3, y - .06, z, .55, .12, 6, ["#7a5a3a", "#5a4228", "#40301e"]); dot(...p(.25, y, z + 3), 4, 4, "#c8a878"); } }),
+    "d-stump":small(() => { shadow(0, 0, 8, 3, "#0d120f70"); can(0, 0, .14, 7, ["#c8a878", "#6a5038", "#4a3826"]);
+      line(p(0, 0, 7), p(.1, .05, 17), "#8a6a48", 2); box(.06, .02, 14, .1, .03, 5, ["#9aa3a0", "#737c79", "#545c5a"]); }),
+    "d-lobsterpots":small(() => { shadow(0, 0, 12, 4, "#0d120f60"); for (const [x, z] of [[-.15, 0], [.15, 0], [0, 8]]) {
+      box(x - .13, -.13, z, .26, .26, 8, ["#6a7a5e", "#4c5a44", "#36402f"]); line(p(x - .13, .13, z + 4), p(x + .13, .13, z + 4), "#a89870"); } }),
+    "d-buoys":small(() => { shadow(0, 0, 9, 3, "#0d120f60"); for (const [x, y, c] of [[-.12, .04, "#e0562e"], [.1, -.08, "#e8c23a"], [.12, .12, "#e0562e"]]) {
+      const [sx, sy] = p(x, y, 4); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(sx, sy, 4, 0, 6.3); ctx.fill(); dot(sx - 2, sy - 3, 2, 1, "#fff6"); } }),
+    "d-rope":small(() => { shadow(0, 0, 9, 4, "#0d120f50"); for (let r = 8; r > 2; r -= 2) { ctx.strokeStyle = r % 4 ? "#b09a6a" : "#8a7650"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0, -2, r, r / 2, 0, 0, 6.3); ctx.stroke(); } ctx.lineWidth = 1; }),
+    "d-plant":small(() => { shadow(0, 0, 6, 3, "#0d120f70"); can(0, 0, .09, 7, terracotta);
+      for (const [dx, z, w] of [[-4, 12, 4], [2, 15, 4], [-1, 19, 3], [-5, 17, 3], [3, 10, 3]]) dot(...p(0, 0, z), w + 2, 3, "#4f7a43"), dot(p(0, 0, z)[0] + dx, p(0, 0, z)[1], w, 2, "#6a9a52"); }),
+    "d-boxes":small(() => { shadow(0, 0, 11, 4, "#0d120f70"); box(-.22, -.18, 0, .3, .3, 9, card); box(.06, -.12, 0, .22, .22, 7, card); box(-.16, -.14, 9, .22, .22, 7, card);
+      line(p(-.22, .12, 9), p(.08, .12, 9), "#c8b080"); line(p(-.05, -.03, 16), p(-.05, .08, 16), "#d8c8a0"); }),
+    "d-laundry":small(() => { shadow(0, 0, 8, 3, "#0d120f60"); box(-.14, -.1, 0, .28, .2, 7, ["#c8c0a8", "#a09880", "#7a7460"]);
+      for (const [x, c] of [[-.08, "#6a8ab0"], [0, "#c06a6a"], [.08, "#e8e4d8"]]) dot(...p(x, 0, 8), 4, 2, c); }),
+    "d-lamp":small(() => { shadow(0, 0, 5, 2, "#0d120f70"); can(0, 0, .07, 2, rubber); line(p(0, 0, 2), p(0, 0, 26), "#3a3a36", 2);
+      poly([p(-.09, 0, 24), p(.09, 0, 24), p(.06, 0, 31), p(-.06, 0, 31)], "#d8c8a0"); }),
+    "d-toolbox":small(() => { shadow(0, 0, 8, 3, "#0d120f70"); box(-.16, -.09, 0, .32, .18, 7, ["#c0392e", "#952a22", "#6e1e18"]); line(p(-.06, 0, 9), p(.06, 0, 9), "#333", 2); }),
+    "d-drip":small(() => { shadow(0, 0, 6, 2, "#0d120f70"); line(p(0, 0, 0), p(0, 0, 30), "#a0a8aa", 2); line(p(-.08, 0, 28), p(.08, 0, 28), "#a0a8aa");
+      box(.02, -.02, 20, .07, .04, 7, ["#d8e8ec", "#b0c4c8", "#8aa0a4"]); for (const [x, y] of [[-.1, -.1], [.1, .1], [-.1, .1]]) dot(...p(x, y, 0), 2, 1, "#555"); }),
+    "d-jukebox":small(() => { shadow(0, 0, 8, 3, "#0d120f70"); box(-.15, -.12, 0, .3, .24, 22, ["#8a4a2a", "#6a3a20", "#4a2816"]);
+      poly([p(-.12, .12, 12), p(.12, .12, 12), p(.12, .12, 20), p(-.12, .12, 20)], "#e8b048"); for (const x of [-.06, 0, .06]) line(p(x, .12, 3), p(x, .12, 10), "#c8783a"); }),
+    "d-stools":small(() => { for (const [x, y] of [[-.15, 0], [.15, -.05]]) { shadow(x, y, 4, 2, "#0d120f70"); line(p(x, y, 0), p(x, y, 13), "#3a3a36", 2); can(x, y, .07, 2, ["#8a3a2a", "#6a2a1e", "#4a1e16"], 13); } })
+  });
+
+  function pubRifle(loaded) {
+    const board = ["#8a6642", "#6b4e33", "#4e3926"], brass = "#e0c070", y = -.47;
+    box(-.46, -.5, 17, .92, .03, 20, board);
+    line(p(-.46, y, 37), p(.46, y, 37), "#a37c52");
+    for (const hx of [-.24, .18]) { dot(...p(hx, y, 27), 3, 2, brass); dot(...p(hx, y, 25), 2, 3, brass); }
+    if (!loaded) { dot(...p(-.05, y, 21), 10, 1, "#3a2a1c"); return; }                       // a paler patch where it hung
+    poly([p(-.43, y, 21), p(-.2, y, 25), p(-.2, y, 30), p(-.43, y, 30)], "#a8693a");           // stock
+    line(p(-.42, y, 29), p(-.22, y, 29), "#cf9258");
+    poly([p(-.2, y, 25), p(-.04, y, 25), p(-.04, y, 30), p(-.2, y, 30)], "#454c4e");            // receiver
+    line(p(-.19, y, 29), p(-.06, y, 29), "#8e989a");
+    line(p(-.17, y, 24), p(-.08, y, 22), "#2b2f30", 2); line(p(-.08, y, 22), p(-.05, y, 25), "#2b2f30", 2);   // the lever loop
+    line(p(-.04, y, 29), p(.44, y, 29), "#353b3c", 3);                                          // barrel
+    line(p(-.04, y, 30), p(.44, y, 30), "#7d8789");
+    line(p(-.04, y, 26.5), p(.26, y, 26.5), "#a8693a", 3);                                      // forend
+    dot(...p(.43, y, 32), 1, 2, "#b8c0c2");                                                      // front sight
+  }
+
+  // Dressing: a few view-only props around and inside every building, picked by kind of place. Chosen once per world by a position
+  // hash (no rng, nothing saved, no collision: they stand against walls and in corners, clear of doors, windows, exits and furniture).
+  const dressOutside = {
+    home:["d-bin", "d-pots", "d-gnome", "d-bike", "d-mailbox", "d-pots", "d-bin"], clinic:["d-wheelchair", "d-medbin", "d-bin"],
+    workshop:["d-tyres", "d-pallet", "d-drum", "d-gasbottles"], industrial:["d-drum", "d-pallet", "d-gasbottles", "d-tyres"],
+    warehouse:["d-pallet", "d-drum", "d-boxes", "d-pallet"], market:["d-trolley", "d-produce", "d-aboard", "d-trolley"],
+    police:["d-cones", "d-barrier", "d-bin"], fuel:["d-tyres", "d-oilcans", "d-cones"], farm:["d-haybale", "d-churns", "d-wheelbarrow", "d-haybale"],
+    ranger:["d-logpile", "d-stump", "d-logpile"], coastal:["d-lobsterpots", "d-buoys", "d-rope"], house:["d-pots", "d-bin", "d-logpile"],
+    store:["d-pallet", "d-drum"], office:["d-bin", "d-cones"], tower:["d-drum", "d-rope"], district:["d-bin", "d-pallet", "d-cones", "d-bike", "d-boxes"]
+  };
+  const dressInside = {
+    home:["d-plant", "d-boxes", "d-laundry", "d-lamp"], clinic:["d-drip", "d-boxes", "d-plant"], workshop:["d-toolbox", "d-drum", "d-boxes"],
+    industrial:["d-toolbox", "d-boxes"], warehouse:["d-boxes", "d-pallet"], market:["d-boxes", "d-produce"], police:["d-boxes", "d-plant"],
+    fuel:["d-oilcans", "d-boxes"], farm:["d-churns", "d-boxes"], ranger:["d-logpile", "d-boxes"], coastal:["d-rope", "d-lobsterpots"],
+    house:["d-plant", "d-lamp"], store:["d-boxes"], office:["d-plant", "d-boxes"], tower:["d-boxes"], district:["d-boxes", "d-plant", "d-lamp"]
+  };
+  const pubInside = ["d-jukebox", "d-stools"];
+  const dressings = new WeakMap();
+  function dressing(world) {
+    let list = dressings.get(world);
+    if (list) return list;
+    list = [];
+    dressings.set(world, list);
+    if (world.underground || world.region === "cinema") return list;
+    const hash = (x, y, k) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(k + 7, 83492791)) >>> 0;
+    const taken = new Set(world.objects.map(o => Math.floor(o.x) + "," + Math.floor(o.y)));
+    const openings = world.objects.filter(o => o.action === "door" || o.action === "travel" || o.kind === "window" || o.kind === "exit");
+    const clearOf = (x, y, r) => !openings.some(o => Math.abs(o.x - x - .5) < r && Math.abs(o.y - y - .5) < r);
+    const solid = (x, y) => { const t = World.tileAt(world, x, y); return !t || t.solid || t.baseSolid; };
+    const outdoor = new Set(["grass", "path", "concrete", "field", "sand"]);
+    for (const b of world.buildings) {
+      const seed = [...b.id].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261);
+      const outside = dressOutside[b.type] ?? dressOutside.district, inside = b.name === Data.setPieces.pub.building ? pubInside : dressInside[b.type] ?? dressInside.district;
+      // Against the outer walls: one tile out, leaning towards the wall.
+      let placed = 0;
+      for (let y = b.y - 1; y <= b.y + b.h && placed < 4; y++) for (let x = b.x - 1; x <= b.x + b.w && placed < 4; x++) {
+        const ring = x === b.x - 1 || x === b.x + b.w || y === b.y - 1 || y === b.y + b.h;
+        const corner = (x === b.x - 1 || x === b.x + b.w) && (y === b.y - 1 || y === b.y + b.h);
+        const t = World.tileAt(world, x, y);
+        if (!ring || corner || !t || t.solid || t.building || !outdoor.has(t.surface) || taken.has(x + "," + y) || !clearOf(x, y, 1.8)) continue;
+        const h = hash(x, y, seed);
+        if (h % 4) continue;
+        const dx = x < b.x ? .22 : x >= b.x + b.w ? -.22 : 0, dy = y < b.y ? .22 : y >= b.y + b.h ? -.22 : 0;
+        list.push({id:"dress-" + x + "-" + y, kind:outside[(h >>> 5) % outside.length], x:x + .5 + dx, y:y + .5 + dy, building:null, active:true, decor:true});
+        taken.add(x + "," + y); placed++;
+      }
+      if (b.base || b.id === world.base?.id) continue;
+      // Inside: corners and wall sides of the rooms, never next to furniture or a door.
+      let indoors = 0;
+      for (let y = b.y + 1; y < b.y + b.h - 1 && indoors < (b.name === Data.setPieces.pub.building ? 2 : 3); y++) for (let x = b.x + 1; x < b.x + b.w - 1; x++) {
+        const t = World.tileAt(world, x, y);
+        if (!t || t.solid || t.building !== b.id || !clearOf(x, y, 1.6)) continue;
+        if ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([u, v]) => taken.has((x + u) + "," + (y + v)))) continue;
+        const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([u, v]) => solid(x + u, y + v));
+        const h = hash(x, y, seed + 1);
+        if (walls.length < 2 && h % 3) continue;
+        if (!walls.length) continue;
+        const [u, v] = walls[0];
+        list.push({id:"dress-" + x + "-" + y, kind:inside[(h >>> 4) % inside.length], x:x + .5 + u * .2, y:y + .5 + v * .2, building:b.id, active:true, decor:true});
+        taken.add(x + "," + y); indoors++;
+        if (indoors >= 3) break;
+      }
+    }
+    return list;
+  }
 
   function drawPiece(kind, x, y) {
     const [w, h, ox, oy, paint] = pieceArt[kind];
@@ -897,7 +1161,12 @@ const View = (() => {
   function prop(o, state, clock, motion, smoke) {
     const {x, y, kind, tint: tone} = o;
     if (kind === "piece-block") return;
-    if (Object.hasOwn(pieceArt, kind)) { drawPiece(kind, x, y); return; }
+    if (kind === "riflemount") { drawPiece(o.loot?.some(item => item.id === "leverrifle") ? "riflemount" : "riflehooks", x, y); return; }
+    if (Object.hasOwn(pieceArt, kind)) {
+      drawPiece(kind === "octopus" && o.turned ? "octopus-flat" : kind === "rentlocker" && (o.loot?.length || o.searched) ? "rentlocker-open" : kind, x, y);
+      if (kind === "forecast" && Math.floor(clock * 1.5) % 2 === 0) { const [bx, by] = p(x - .1, y + .11, 25); dot(bx, by, 3, 2, "#9be07a"); }   // ALL CLEAR
+      return;
+    }
     if (darkLook) {
       const furniture = kind === "locker" && !o.opened && World.tileAt(state.world, x, y)?.room === "Bedroom" ? "cupboard" : kind;
       if (kind === "tent" && drawPropSprite("tent", x, y)) return;
@@ -1831,6 +2100,7 @@ const View = (() => {
     spear: [[1,0,12,1,lightWood],[12,-1,3,3,steel],[15,0,1,1,lightSteel]],
     axe: [[1,0,10,2,woodGrip],[8,-3,4,4,darkSteel],[11,-4,2,5,lightSteel]],
     pistol: [[1,-2,7,2,darkSteel],[2,-3,6,1,steel],[2,0,2,3,darkSteel]],
+    leverrifle: [[-3,-1,5,3,woodGrip],[-2,-1,3,1,lightWood],[2,-2,4,3,darkSteel],[3,1,2,2,darkSteel],[6,-1,6,2,woodGrip],[6,-2,11,1,darkSteel],[16,-3,1,1,steel]],
     knife: [[1,0,2,2,woodGrip],[3,-1,4,2,lightSteel],[7,-1,1,1,steel]],
     machete: [[1,0,3,2,darkSteel],[4,-2,7,3,steel],[5,-2,7,1,lightSteel]],
     shovel: [[1,0,9,2,lightWood],[9,-2,4,5,steel],[12,-1,2,3,lightSteel]],
@@ -1848,6 +2118,7 @@ const View = (() => {
   const weaponSprites = new Map();
   const weaponAngles = [-1.15, -.45, .38, .95, 0, -.25, 1.28, -1.9, -.35, 1.2];   // 7-9: overhead chop (raised, mid, down)
   const chopWeapons = new Set(["axe", "hatchet", "foundrymaul"]);
+  const guns = new Set(["pistol", "leverrifle"]);                                      // aimed and fired: no swing
   const chopPhase = t => t > .17 ? 7 : t > .09 ? 8 : 9;                                // swing time left -> chop phase
   const weaponExtent = 36;
 
@@ -1868,11 +2139,12 @@ const View = (() => {
             pivot + Math.round(dx * sin + dy * cos), 1, 1);
         }
       }
-      if (id === "pistol" && phase === 5) {
+      if (guns.has(id) && phase === 5) {                       // muzzle flash at the end of the barrel
+        const reach = id === "leverrifle" ? 16 : 10;
         c.fillStyle = "#e59f52";
-        c.fillRect(pivot + side * 10 - 1, pivot - 6, 3, 3);
+        c.fillRect(pivot + side * reach - 1, pivot - 6, 3, 3);
         c.fillStyle = "#ffdf98";
-        c.fillRect(pivot + side * 10, pivot - 5, 1, 1);
+        c.fillRect(pivot + side * reach, pivot - 5, 1, 1);
       }
       weaponSprites.set(key, sprite);
     }
@@ -1883,13 +2155,13 @@ const View = (() => {
   function weaponIcon(id) {
     if (!Object.hasOwn(weaponArt,id)) return "";
     if (!weaponIcons.has(id)) {
-      const canvas = document.createElement("canvas");
-      canvas.width = 34;
+      const canvas = document.createElement("canvas"), left = Math.min(0, ...weaponArt[id].map(r => r[0]));   // the rifle stock starts behind the grip
+      canvas.width = Math.max(34, 2 * Math.max(...weaponArt[id].map(r => r[0] + r[2])) - 2 * left);
       canvas.height = 20;
       const icon = canvas.getContext("2d");
       for (const [x,y,w,h,color] of weaponArt[id]) {
         icon.fillStyle = color;
-        icon.fillRect(x*2,(y+5)*2,w*2,h*2);
+        icon.fillRect((x-left)*2,(y+5)*2,w*2,h*2);
       }
       weaponIcons.set(id,canvas.toDataURL());
     }
@@ -2464,10 +2736,10 @@ const View = (() => {
     const reachSide = (lunging || tearing) && victim ?
       (Math.sign((victim.x - a.x) - (victim.y - a.y)) || 1) : 0;
     // Held weapon angle, and the baked player animation that goes with it (raised, swing, follow-through; guard or aim when ready).
-    const weaponPhase = swing ? (heldId === "pistol" ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
-      chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (heldId === "pistol" ? 4 : 0) : 6;
+    const weaponPhase = swing ? (guns.has(heldId) ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
+      chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (guns.has(heldId) ? 4 : 0) : 6;
     const anim = !isPlayer || !alive ? null : swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
-      pose === "ready" ? ["strike", heldId === "pistol" ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
+      pose === "ready" ? ["strike", guns.has(heldId) ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
       pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
     const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide, anim);
     const imported = chars || alive && a.stats && !isPlayer && drawZombieSprite(a, x, y, scale, direction, stride.phase, clock);
@@ -2685,7 +2957,7 @@ const View = (() => {
     }
     if (isPlayer && alive) {
       const id = a.swing > 0 && state.swingVisual ? state.swingVisual.weapon : Sim.weapon(state).id;
-      const phase = a.swing > 0 ? id === "pistol" ? 5 : chopWeapons.has(id) ? chopPhase(a.swing) : a.swing > .12 ? 0 : a.swing > .06 ? 1 : 2 : 4;
+      const phase = a.swing > 0 ? guns.has(id) ? 5 : chopWeapons.has(id) ? chopPhase(a.swing) : a.swing > .12 ? 0 : a.swing > .06 ? 1 : 2 : 4;
       drawHeldWeapon(id,handX,handY,1,phase);
     }
     if (a.origin === "cinema-winner") {
@@ -3624,6 +3896,7 @@ const View = (() => {
       }
     }
     let fireBudget = full ? 8 : 4, smokeBudget = full ? 6 : 2;
+    if (!menu) for (const d of dressing(world)) if (onScreen(d.x, d.y) && shown(d.x, d.y) && !covered(d)) stack.push({kind:"prop", obj:d, depth:d.x + d.y});
     for(const o of world.objects) {
       if(o.active&&onScreen(o.x,o.y)&&shown(o.x,o.y)&&(!covered(o)||o.action==="door"))stack.push({kind:"prop",obj:o,depth:o.x+o.y});
       if (o.active && o.kind === "campfire" && onScreen(o.x,o.y) && (!cave || shown(o.x,o.y))) {
@@ -3954,5 +4227,5 @@ const View = (() => {
     c.font="700 10px monospace";c.fillStyle="#d6d7ba";c.textAlign="center";
     if(world.base)c.fillText("SHELTER",ox+10*unit,oy+40*unit+15);
   }
-  return {prepare,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait};
+  return {prepare,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing};
 })();

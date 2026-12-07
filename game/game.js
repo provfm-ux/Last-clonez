@@ -111,7 +111,7 @@
 
   const esc = value => String(value).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const icon = name => '<svg class="icon"><use href="#' + name + '"/></svg>';
-  const itemIconsVersion = "icons-2";                     // also in style.css .item-icon: bump both after pixelforge icons
+  const itemIconsVersion = "icons-6";                     // also in style.css .item-icon: bump both after pixelforge icons
   const button = (label, action, disabled = false, extra = "") => navigation === "discover" && mapAction.test(action) ? "" : '<button type="button" class="small-button ' + extra + '" data-action="' + action + '"' + (disabled ? " disabled" : "") + ">" + label + "</button>";
   const time = minutes => {
     const n = Math.floor(minutes % 1440);
@@ -1072,6 +1072,7 @@
     return (next ? next.text + " · " : "") + "Day " + run.days + "/30" + (run.complete ? " · complete" : "");
   }
 
+  let hiddenHint = "";
   function updateHud() {
     const mapName = $("map-card-name"), regionName = Regions.definitions[state.world.region].name.toUpperCase();
     if (mapName && mapName.textContent !== regionName) mapName.textContent = regionName;
@@ -1088,7 +1089,9 @@
     const tip = inRun ? Sim.openingHint(state) || (!state.longHaul ? Sim.campaignTip(state) : "") : "";   // campaign: always a next step, whatever the guide toggle says
     const radio = inRun ? Sim.radioChecklist(state) : "";
     const guide = inRun && $("guide-enabled").checked && Sim.assistLevel(state) !== "off";   // Survival: never
-    const hint = [onScreen ? tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : "") : "", radio].filter(Boolean).join(" · ");
+    const fullHint = [onScreen ? tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : "") : "", radio].filter(Boolean).join(" · ");
+    const hint = fullHint === hiddenHint ? "" : fullHint;   // Hide: the hint stays away until the next one comes
+    $("hint-hide").hidden = !hint;
     $("onboarding").hidden = !goal && !hint;
     $("opening-skip").hidden = !(inRun && state.opening);
     $("hint-btn").hidden = !(inRun && !state.opening && goal && Sim.assistLevel(state) === "standard");
@@ -1162,7 +1165,7 @@
     $("weapon").hidden = $("condition").hidden = !showEquipment;
     $("weapon").textContent = car ? "Vehicle" : w?.name ?? "";
     $("condition").textContent = car ? Math.round(car.fuel) + "% fuel · " + Math.round(car.hp/1.4) + "% condition" :
-      w ? weaponCondition(item) + (w.firearm ? " · " + itemCount("ammo") + " rounds" : "") : "";
+      w ? weaponCondition(item) + (w.firearm ? " · " + itemCount(Sim.ammoFor(item.id)) + " rounds" : "") : "";
     $("shove-label").textContent = car ? "Brake" : "Shove";
     $("destination-btn").hidden = !active() || state.hideNavigation;
     $("world-tools").hidden = !active();
@@ -1384,7 +1387,7 @@
       const pinned = state.player.pinned.includes(item.id);
       const useLabel = item.id === "flashlight" ? item === Sim.activeLight(state) ? "Switch off" : "Switch on" :
         d.damage ? equipped ? "Unequip" : "Equip" : d.slot ? worn ? "Remove" : "Equip" :
-        ({book:state.player.readBooks?.includes(item.id) ? "Studied" : "Read", food:"Eat", water:"Drink", bandage:"Bandage", disinfectant:"Disinfect", backpack:"Equip pack", painkiller:"Take", serum:"Inject", violin:"Play",molotov:"Throw"}[d.use] || "");
+        ({book:state.player.readBooks?.includes(item.id) ? "Studied" : "Read", food:"Eat", water:"Drink", bandage:"Bandage", disinfectant:"Disinfect", backpack:"Equip pack", painkiller:"Take", serum:"Inject", violin:"Play",molotov:"Throw",record:"Throw"}[d.use] || "");
       return '<div class="item-row bag-item ' + (equipped || worn ? "equipped-item" : "") + '"><div><div class="item-top">' +
         itemIcon(item.id) + "<b>" + esc(Sim.itemName(state,item.id)) + " ×" + item.qty + '</b></div><div class="item-meta">' + itemDescription(item) + '</div></div><div class="item-actions">' +
         (useLabel ? button(useLabel, (equipped ? "unequip-" : "use-") + index, (d.use === "food" && Sim.isSpoiled(state,item)) || (d.use === "book" && state.player.readBooks?.includes(item.id)), "primary") : "") +
@@ -1556,7 +1559,7 @@
       if (!d.damage && !d.slot && !backpack) return;
       const equipped = item === current || (backpack && p.backpack);
       const worn = d.slot && Sim.wornItem(state,d.slot) === item;
-      const details = itemDescription(item) + (d.firearm ? " · " + itemCount("ammo") + " rounds" : "") +
+      const details = itemDescription(item) + (d.firearm ? " · " + itemCount(Sim.ammoFor(item.id)) + " rounds" : "") +
         (backpack ? " · Adds 10 kg of capacity" : "");
       const recipe = d.damage ? repair : Sim.canMend(item) ? mend : null;
       const needsRepair = recipe && item.condition < 100;
@@ -2255,7 +2258,9 @@
     if (o.action === "landmark") {
       const first = !o.seen;
       if (Sim.contextual(state, o) && first) save();
-      show(o.name, "<p>" + esc(o.story) + '</p><div class="item-actions">' + button("Back", "resume", false, "primary") + "</div>", "object-" + id);
+      const verb = {valve:o.turned ? "" : "Turn the valve", return:o.turned ? "" : "Return a tape", crank:"Turn the crank"}[o.use] ?? "";
+      show(o.name, "<p>" + esc(Sim.landmarkText(state, o)) + "</p>" + (feedback ? '<p class="bag-feedback" role="status">' + esc(feedback) + "</p>" : "") +
+        '<div class="item-actions">' + (verb ? button(verb, "landmarkuse-" + id, false, "primary") : "") + button("Back", "resume", false, verb ? "" : "primary") + "</div>", "object-" + id);
       return;
     }
     if (o.action === "crib") {
@@ -2854,6 +2859,12 @@
         updateHud();
         return;
       }
+      if (kind === "landmarkuse" && dialogView === "object-" + index) {
+        if (Sim.landmarkUse(state, o)) save();
+        objectPanel(o, state.notice?.text ?? state.messages.at(-1)?.text ?? "");
+        updateHud();
+        return;
+      }
       if (kind === "touchfungus" && dialogView === "object-" + index) {
         if (Sim.touchFungus(state,o)) close();
         updateHud();
@@ -3119,7 +3130,7 @@
   const handlers = {
     "opening-btn":opening, "intro-btn":startLesson,
     "opening-skip": () => { if (Sim.skipOpening(state)) { updateHud(); save(); } },
-    "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
+    "hint-hide": () => { hiddenHint = $("guide-hint").textContent; updateHud(); }, "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
     "start-btn": () => { runLevel = null; start(); }, "story-btn": () => chooseLevel("story"), "recommended-btn": () => chooseLevel("survival"), "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),

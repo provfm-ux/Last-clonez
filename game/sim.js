@@ -561,6 +561,8 @@ const Sim = (() => {
     }
     if (region !== "cinema") placeRandomFinds(world, seed, region);
     placeSetPieces(world, seed, region);
+    placePub(world, region);
+    placeLateRounds(world, seed, region);
     if (difficulty === "longhaul") {
       s.longHaul = newLongHaul();
       s.waypoint = "";
@@ -1194,6 +1196,7 @@ const Sim = (() => {
     if (item.id === "flashlight") return toggleLight(s, item);
     if (item.id === "violin") return playViolin(s);
     if (item.id === "molotov") return throwMolotov(s, index);
+    if (data.use === "record") return throwRecord(s, index);
     if (item.id === "sleepingbag") {
       if (!startSleep(s)) return false;
       s.sleepGear = "bag"; s.sleepPending = true; p.path = [];
@@ -2202,9 +2205,13 @@ const Sim = (() => {
         const t = World.tileAt(world, x, y);
         return t && !t.solid && !t.building && !t.baseSolid && !["water", "bridge", "road", "rock"].includes(t.surface) && !taken.has(y * world.width + x);
       };
+      // `near`: somewhere around the middle of the named buildings (a patch of up to 30 x 30 tiles), else anywhere
+      const anchors = (piece.near ?? []).map(name => world.buildings.find(b => b.name === name)).filter(Boolean);
+      const mid = anchors.length && {x:anchors.reduce((t, b) => t + b.x + b.w / 2, 0) / anchors.length, y:anchors.reduce((t, b) => t + b.y + b.h / 2, 0) / anchors.length};
       let spot = null;
       for (let tries = 0; tries < 600 && !spot; tries++) {
-        const x0 = 3 + Math.floor(rng() * (world.width - piece.w - 6)), y0 = 3 + Math.floor(rng() * (world.height - piece.h - 6));
+        const x0 = mid ? Math.max(3, Math.min(world.width - piece.w - 4, Math.floor(mid.x - 15 + rng() * 30))) : 3 + Math.floor(rng() * (world.width - piece.w - 6));
+        const y0 = mid ? Math.max(3, Math.min(world.height - piece.h - 4, Math.floor(mid.y - 15 + rng() * 30))) : 3 + Math.floor(rng() * (world.height - piece.h - 6));
         const cx = x0 + piece.w / 2, cy = y0 + piece.h / 2;
         if (Math.hypot(cx - world.start.x, cy - world.start.y) < piece.minStart || exits.some(e => Math.hypot(e.x - cx, e.y - cy) < 8)) continue;
         let ok = true;
@@ -2217,7 +2224,7 @@ const Sim = (() => {
       const zone = World.tileAt(world, cx, cy).zone;
       piece.props.forEach((prop, i) => {
         const o = {id:base + "-" + i, x:cx + prop.dx, y:cy + prop.dy, kind:prop.kind, name:prop.name, zone, building:null, tint:.5, active:true, solid:false};
-        if (prop.action) Object.assign(o, {action:prop.action, story:prop.story});
+        if (prop.action) Object.assign(o, {action:prop.action}, prop.story ? {story:prop.story} : {}, prop.use ? {use:prop.use} : {});
         if (prop.action === "loot") Object.assign(o, {searched:false, loot:prop.loot.map(([id, qty]) => ({id, qty, born:0, condition:100,
           ...(id === "flashlight" ? {uid:base + "-light", charge:0} : {})}))});
         world.objects.push(o);
@@ -2241,6 +2248,60 @@ const Sim = (() => {
     }
     world.initialPopulation = world.enemies.length;
     World.sync(world);
+  }
+
+  // The Malt house was the village pub: the rifle hangs on its back wall with 4 rounds, a pub sign and kegs stand by the front door.
+  // No rng at all (fixed spots), ids start with "piece-" so old saves gain them on load.
+  function placePub(world, region) {
+    const pub = Data.setPieces.pub, b = region === pub.region && world.buildings.find(x => x.name === pub.building);
+    if (!b?.door) return;
+    // A solid stretch of back wall three tiles wide (the board is wider than a tile), with no door or window in it.
+    const doorX = Math.floor(b.door.x), opening = (x, y) => world.objects.some(o => (o.action === "door" || o.kind === "window") &&
+      Math.floor(o.x) === x && Math.floor(o.y) === y);
+    const wall = t => [-1, 0, 1].every(d => World.tileAt(world, t.x + d, t.y - 1)?.solid && !opening(t.x + d, t.y - 1));
+    const spot = roomSpots(world, b).find(wall) ?? roomSpots(world, b).find(t => t.x !== doorX);
+    if (spot) world.objects.push({id:"piece-pub-rifle", kind:"riflemount", name:pub.rifle.name, story:pub.rifle.story, x:spot.x + .5, y:spot.y + .5,
+      building:b.id, zone:b.id, tint:.5, active:true, solid:false, action:"loot", searched:false,
+      loot:[{id:"leverrifle", qty:1, born:0, condition:pub.condition}, {id:"rifleammo", qty:pub.rounds, born:0, condition:100}]});
+    // Outside the front door: the first free grass tiles to either side of the step.
+    const outside = (x, y) => { const t = World.tileAt(world, x, y);
+      return t && !t.solid && !t.building && !t.baseSolid && t.surface !== "water" && t.surface !== "road" &&
+        !world.objects.some(o => o.active && Math.floor(o.x) === x && Math.floor(o.y) === y); };
+    const doorY = Math.floor(b.door.y), front = [[2, 1], [-2, 1], [2, 2], [-2, 2], [3, 1], [-3, 1], [1, 2], [-1, 2]]
+      .map(([dx, dy]) => [doorX + dx, doorY + dy]).filter(([x, y]) => outside(x, y));
+    const box = roomSpots(world, b).find(t => t.x !== doorX && !(spot && t.x === spot.x && t.y === spot.y));
+    if (box) world.objects.push({id:"piece-pub-records", kind:"crate", name:pub.records.name, story:pub.records.story, x:box.x + .5, y:box.y + .5,
+      building:b.id, zone:b.id, tint:.4, active:true, solid:false, action:"loot", searched:false,
+      loot:pub.records.loot.map(([id, qty]) => ({id, qty, born:0, condition:100}))});
+    [["pubsign", pub.sign, "landmark"], ["kegs", pub.kegs, null]].forEach(([kind, about, action], i) => {
+      const at = front[i];
+      if (!at) return;
+      world.objects.push({id:"piece-pub-" + kind, kind, name:about.name, x:at[0] + .5, y:at[1] + .5, zone:World.tileAt(world, at[0], at[1]).zone,
+        building:null, tint:.5, active:true, solid:false, ...(action ? {action, story:about.story} : {})});
+    });
+  }
+
+  // Late rifle cartridges: one small tin per listed region, hidden (inactive) until its day, in a free spot of a seeded building.
+  // Own seeded stream, ids start with "piece-". updateLateRounds shows it once the day comes.
+  function placeLateRounds(world, seed, region) {
+    const late = Data.setPieces.lateRounds, from = late.regions[region];
+    if (!from || world.underground) return;
+    const rng = Level.seeded((seed ^ 0x44c0 ^ [...region].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261)) >>> 0);
+    const homes = world.buildings.filter(b => !b.base && b.id !== world.base?.id);
+    for (let tries = 0; tries < 8 && homes.length; tries++) {
+      const b = homes[Math.floor(rng() * homes.length)], spots = roomSpots(world, b);
+      if (!spots.length) continue;
+      const t = spots[Math.floor(rng() * spots.length)], [low, high] = late.rounds;
+      world.objects.push({id:"piece-rounds", kind:"crate", name:late.names[Math.floor(rng() * late.names.length)], story:late.story,
+        x:t.x + .5, y:t.y + .5, building:b.id, zone:b.id, tint:.4, active:false, solid:false, action:"loot", searched:false, lateFrom:from,
+        loot:[{id:"rifleammo", qty:low + Math.floor(rng() * (high - low + 1)), born:0, condition:100}]});
+      return;
+    }
+  }
+
+  function updateLateRounds(s) {
+    const tin = s.world.objects.find(o => o.id === "piece-rounds");
+    if (tin && !tin.active && !tin.searched && runDay(s.minutes) >= tin.lateFrom) tin.active = true;
   }
 
   // Optional areas: a supply cache in a named place, hidden until the area opens on the calendar (market: weekdays 08:00 to 18:00).
@@ -2392,6 +2453,22 @@ const Sim = (() => {
     hear(s, "molotov", {x, y});
     noise(s, x, y, R.noise);
     notify(s, "The bottle bursts into flames.", true);
+    return true;
+  }
+
+  // Records and CDs: thrown at the target (or where the player faces), they bounce off and do no damage at all. The record is gone.
+  function throwRecord(s, index) {
+    const p = s.player, item = p.bag[index], R = Data.setPieces.records;
+    if (s.mode !== "play" || p.vehicle || !item || Data.items[item.id]?.use !== "record") return false;
+    const z = s.target?.hp > 0 && distance(p, s.target) <= R.range ? s.target : closestInReach(s, R.range);
+    const at = z ?? {x:p.x + (p.headingX || 0) * 2, y:p.y + (p.headingY || 1) * 2};
+    remove(p.bag, item.id, 1);
+    if (z) faceTowards(p, z);
+    s.effects.push({x:at.x, y:at.y, text:z ? "BONK" : "CLATTER", color:"#c8c0a8", life:1});
+    hear(s, "hitBlunt", at, .6, .05);
+    noise(s, at.x, at.y, R.noise);
+    const title = R.titles[Math.floor(s.elapsed * 7) % R.titles.length];
+    notify(s, (item.id === "cd" ? "The CD" : "‘" + title + "’") + (z ? " bounces off its head. It doesn't even notice. " : " skids across the ground. ") + R.quip, true);
     return true;
   }
 
@@ -2640,6 +2717,60 @@ const Sim = (() => {
       (following || s.world.npc.hp <= 0 || distance(s.world.npc, point) >= .65));
   }
 
+  // Pursuit across zones (Data.pursuit). Bosses, guards, set-piece patrols and sleeping or feeding infected never follow.
+  function canPursue(z) {
+    return z.hp > 0 && !Data.infected[z.kind]?.boss && !z.guard && !z.chained && !z.docile && !z.dormant && !z.feedOn &&
+      !(z.lured > 0) && !Data.pursuit.unfollowed.includes(z.origin);
+  }
+
+  // Whether this infected locks on when it sees you: a fixed share per pressure level, from a hash (no shared rng()).
+  function locksOn(s, z) {
+    if (!canPursue(z)) return false;
+    const share = Data.pursuit.lockShare[s.difficultyOptions?.pressure] ?? Data.pursuit.lockShare.standard;
+    let h = [...s.seed + ":lock:" + z.id].reduce((h,c) => Math.imul(h ^ c.charCodeAt(0),16777619) >>> 0,2166136261);
+    h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); h = (h ^ h >>> 16) >>> 0;   // mix: similar ids, spread values
+    return h / 4294967296 < share;
+  }
+
+  // Chasers close behind you (and every locked one) take the same crossing and arrive after their walk.
+  function pursuers(s) {
+    const p = s.player, P = Data.pursuit, car = vehicle(s);
+    return s.world.enemies.filter(z => canPursue(z) && (z.locked ||
+        !car && z.alert > 0 && distance(z, p) <= P.followRange && Math.hypot(z.chaseX - p.x, z.chaseY - p.y) < P.chaseNear))
+      .sort((a,b) => Number(Boolean(b.locked)) - Number(Boolean(a.locked)) || distance(a,p) - distance(b,p)).slice(0, P.maxFollowers)
+      .map(z => {
+        const speed = Math.max(.2, z.stats.speed * (s.rules.speed ?? 100) / 100);
+        const walk = distance(z, p) / speed + 1.5 + (car ? P.carDelay : 0);
+        return {z, delay:clamp(walk, P.minDelay, P.maxDelay + (car ? P.carDelay : 0))};
+      });
+  }
+
+  // Followers arrive one by one at the crossing you came through, still on your trail.
+  function updateIncoming(s) {
+    const list = s.world.incoming;
+    if (!list?.length) return;
+    let arrived = 0;
+    for (const z of [...list]) {
+      if (z.due > s.elapsed) continue;
+      const exit = s.world.objects.find(o => o.id === "exit-" + z.from);
+      const spots = [];
+      if (exit) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) spots.push({x:exit.x + dx, y:exit.y + dy});
+      const spot = spots.sort((a,b) => distance(a, exit) - distance(b, exit)).find(point => World.clear(s.world, point.x, point.y) &&
+        distance(point, s.player) > 2.5 && !s.world.enemies.some(e => e.hp > 0 && distance(e, point) < .75));
+      if (exit && !spot) { z.due = s.elapsed + 1; continue; }
+      list.splice(list.indexOf(z), 1);
+      if (!exit) continue;
+      const {due, from, ...enemy} = z;
+      const fresh = enemy.locked || s.elapsed - due < Data.pursuit.staleAfter;
+      while (s.world.enemies.some(e => e.id === enemy.id)) enemy.id += "~" + from;   // ids are only unique inside one zone
+      s.world.enemies.push({...enemy, ...spot, homeX:spot.x, homeY:spot.y, stats:Data.infected[enemy.kind], path:[], replan:0,
+        cooldown:Math.max(enemy.cooldown ?? 0, .8), windup:0, windupTarget:null, alert:fresh ? 8 : 0,
+        chaseX:fresh ? s.player.x : spot.x, chaseY:fresh ? s.player.y : spot.y});
+      if (fresh) arrived++;
+    }
+    if (arrived && s.mode === "play") { notify(s, Data.pursuit.followed, true); hear(s, "near", s.world.enemies.at(-1)); }
+  }
+
   function travel(s, exit) {
     const problem = travelProblem(s, exit);
     if (problem) { notify(s, problem, true); return null; }
@@ -2648,6 +2779,12 @@ const Sim = (() => {
       const template = create(s.seed, s.difficulty, s.role, s.world.generator, s.rules, to);
       const source = {...snapshotZone(s),leftAt:s.minutes}, target = {...(s.regionStates[to] || snapshotZone(template))};
       const car = vehicle(s), following = source.npc.mode === "follow" && source.npc.hp > 0;
+      const chasers = pursuers(s), gone = new Set(chasers.map(c => c.z.id));
+      source.enemies = source.enemies.filter(z => !gone.has(z.id));
+      target.incoming = [...(target.incoming ?? []), ...chasers.map(({z, delay}) => {
+        const {stats, path, ...enemy} = z;
+        return {...enemy, path:[], moving:false, due:s.elapsed + delay, from};
+      })].slice(-24);
       if (following) {
         target.npc = {...source.npc, ...arrival, replan:0, ridingVehicle:car?.id ?? null};
         source.npc = {id:"eva",name:"Eva",...s.world.start,hp:0,mode:"away",path:[],moving:false};
@@ -3816,8 +3953,56 @@ const Sim = (() => {
   function inspectLandmark(s, o) {
     if (o?.action !== "landmark" || !onFootAt(s, o)) return false;
     if (!o.seen) { o.seen = true; addXp(s, "foraging", 4); }
-    notify(s, o.name + ": " + o.story);
+    notify(s, o.name + ": " + landmarkText(s, o));
     return true;
+  }
+
+  // The one thing to do at an unlikely encounter: deflate the octopus, return the tape, crank the forecast.
+  function landmarkText(s, o) {
+    const piece = Data.setPieces.list.find(p => o.id.startsWith("piece-" + p.id + "-"));
+    const prop = piece?.props.find(p => p.kind === o.kind);
+    return o.turned && prop?.after ? prop.after : o.story;
+  }
+
+  function landmarkUse(s, o) {
+    if (o?.action !== "landmark" || !o.use || !onFootAt(s, o)) return false;
+    const S = Data.setPieces;
+    if (o.use === "valve") {
+      if (o.turned) return false;
+      o.turned = true;
+      hear(s, "doorClose", o, .6);
+      notify(s, S.valveText);
+    } else if (o.use === "return") {
+      if (o.turned) return false;
+      if (!quantity(s.player.bag, "overduetape")) { notify(s, S.tapeReturn.noTape); return false; }
+      remove(s.player.bag, "overduetape", 1);
+      o.turned = true;
+      const locker = s.world.objects.find(x => x.id === o.id.replace(/-\d+$/, "-1"));
+      if (locker) locker.loot = S.tapeReturn.loot.map(([id, qty]) => ({id, qty, born:s.minutes, condition:100}));
+      hear(s, "doorClose", o, 1.2);
+      noise(s, o.x, o.y, S.tapeReturn.noise);
+      notify(s, S.tapeReturn.text, true);
+    } else if (o.use === "crank") {
+      notify(s, forecastText(s, o));
+    } else return false;
+    return true;
+  }
+
+  // The weather station prints real things: when the rain comes, when it gets dark, and where most of the infected are.
+  function forecastText(s, o) {
+    const first = !o.turned;
+    o.turned = true;
+    const hours = m => m < 60 ? "under an hour" : "about " + Math.round(m / 60) + " h";
+    const rain = minutesToRain(s), now = s.minutes % 1440, dark = now < 1200 ? 1200 - now : 0;
+    const awake = s.world.enemies.filter(z => z.hp > 0 && !z.dormant && !z.docile);
+    let crowd = "Nobody about.";
+    if (awake.length) {
+      const cx = awake.reduce((t, z) => t + z.x, 0) / awake.length, cy = awake.reduce((t, z) => t + z.y, 0) / awake.length;
+      const ns = cy < s.world.height / 3 ? "north" : cy > s.world.height * 2 / 3 ? "south" : "", ew = cx < s.world.width / 3 ? "west" : cx > s.world.width * 2 / 3 ? "east" : "";
+      crowd = "Most movement: " + (ns && ew ? ns + "-" + ew : ns || ew || "the middle of the moor") + ", " + awake.length + " sighted.";
+    }
+    return (first ? Data.setPieces.forecastJoke + " " : "") + "Rain: " + (rain === Infinity ? "none due." : rain === 0 ? "now." : "in " + hours(rain) + ".") +
+      " Dark: " + (dark ? "in " + hours(dark) + "." : "already.") + " " + crowd;
   }
 
   function recruit(s) {
@@ -3843,7 +4028,7 @@ const Sim = (() => {
 
   function aimChance(s, enemy = s.target) {
     const aim = enemy && enemy === s.target ? s.aim : 0;
-    return clamp(.5 * trait(s,"aim") + aim * .45 + level(s, "marksmanship") * .015 - s.player.panic * .0015 - s.player.fatigue * .001, .2, .98);
+    return clamp(.5 * trait(s,"aim") + aim * .45 + (weaponData(s).aim ?? 0) + level(s, "marksmanship") * .015 - s.player.panic * .0015 - s.player.fatigue * .001, .2, .98);
   }
 
   function inAttackRange(s, enemy, range = weaponData(s).range) {
@@ -3882,9 +4067,11 @@ const Sim = (() => {
     return target;
   }
 
+  const ammoFor = id => Data.items[id]?.ammo ?? "ammo";   // each firearm takes its own rounds (pistol: 9 mm)
+
   function weaponProblem(s, item = weapon(s)) {
     if (item.condition <= 0) return "Weapon broken";
-    if (Data.items[item.id]?.firearm && !quantity(s.player.bag, "ammo")) return "No ammo";
+    if (Data.items[item.id]?.firearm && !quantity(s.player.bag, ammoFor(item.id))) return "No ammo";
     return "";
   }
 
@@ -3990,7 +4177,7 @@ const Sim = (() => {
     p.cooldown = w.delay * (family ? 1 - .025 * level(s,family) : 1); p.staminaDelay = .7;
     p.swing = ["axe", "hatchet", "foundrymaul"].includes(item.id) ? .26 : .18;   // a chop is drawn raised, mid and down
     p.stamina = Math.max(0, p.stamina - w.effort * staminaCost(s));
-    if (w.firearm) remove(p.bag, "ammo", 1);
+    if (w.firearm) remove(p.bag, ammoFor(item.id), 1);
     const conditionBefore = item.condition;
     item.condition = Math.max(0, item.condition - w.wear * (1 - .035 * level(s,"maintenance")));
     if (conditionBefore > 0 && item.condition === 0) notify(s, w.name + " broke. Repair it in Equipment or switch weapons.", true);
@@ -4527,6 +4714,15 @@ const Sim = (() => {
       if (seen || npcSeen) {
         z.alert = 8; z.chaseX = victim.x; z.chaseY = victim.y;
       }
+      if (seen && !z.locked && locksOn(s, z)) {          // locked on: it follows your trail from now on (Data.pursuit)
+        z.locked = true;
+        if (!s.flags.lockWarned) { s.flags.lockWarned = true; notify(s, Data.pursuit.locked, true); }
+      }
+      if (z.locked && !canPursue(z)) z.locked = false;
+      if (z.locked && p.hp > 0) {                         // it reads your trail a moment late, so it is never quite on you
+        z.alert = 8;
+        if (seen || (z.trail = (z.trail ?? 0) - dt) <= 0) { z.chaseX = p.x; z.chaseY = p.y; z.trail = Data.pursuit.lockTrail; }
+      }
       if (seen && Data.specialInfected.firstSeen[z.kind] && !s.flags["seen_" + z.kind]) {
         s.flags["seen_" + z.kind] = true; notify(s, Data.specialInfected.firstSeen[z.kind], true);
       }
@@ -4727,6 +4923,7 @@ const Sim = (() => {
     updateGas(s, dt);
     advanceOpening(s);
     updateFungalAlert(s);
+    updateIncoming(s);
     updateEnemies(s, dt);
     if (!s.flags.packWarned && s.mode === "play") {          // once per game: the first time a group comes for you
       const p = s.player, pack = s.world.enemies.filter(z => z.hp > 0 && !z.dormant && z.alert > 0 && distance(z, p) < 7).length;
@@ -4745,6 +4942,7 @@ const Sim = (() => {
     updateOutdoor(s, minutes, raining);
     if (s.longHaul && s.player.hp > 0) updateLongHaul(s);
     if (s.campaign) { updateCinemaTrap(s); updateCinemaBuff(s); }
+    updateLateRounds(s);
     if (isCampaign(s)) { updatePineRidge(s); updateEva(s); updateOptional(s); updateTide(s); updateViolinCall(s, dt); }
     if (isCampaign(s) && s.campaign.hints.objective) {
       const hint = CampaignHints.next(s.campaign.hints, s.minutes);
@@ -5057,6 +5255,7 @@ const Sim = (() => {
       tracks:(s.world.tracks ?? []).filter(t => s.minutes-t.minute<=trackLifetime).map(t=>({...t})),
       waypoint:s.waypoint,mapPins:s.mapPins.map(pin => ({...pin})),npc:{...s.world.npc,path:[],moving:false},
       objects:s.world.objects,enemies:s.world.enemies.map(({stats,path,...enemy}) => ({...enemy,path:[]})),
+      incoming:(s.world.incoming ?? []).map(z => ({...z,path:[]})),
       explored:Array.from(s.world.explored),rng:s.world.rng.state()};
   }
 
@@ -5349,6 +5548,11 @@ const Sim = (() => {
       return {...z, outfit, windup, windupTarget, swing: windup ? 0 : z.swing, stats: Data.infected[z.kind], path: [],
         ...(z.origin === "resident" ? {dormant:z.dormant === true && z.hp > 0} : {})};
     });
+    const incoming = data.incoming ?? [];                 // pursuers still on the trail (Data.pursuit); older saves have none
+    if (!Array.isArray(incoming) || incoming.length > 24 || !incoming.every(z => z && typeof z.id === "string" && Data.infected[z.kind] &&
+        !Data.infected[z.kind].boss && Number.isFinite(z.hp) && z.hp > 0 && z.hp <= Data.infected[z.kind].hp &&
+        Number.isFinite(z.due) && z.due >= 0 && Object.hasOwn(Regions.definitions, z.from))) throw new Error("Invalid infected data.");
+    s.world.incoming = incoming.map(z => ({...z, path:[]}));
     const tracks = data.tracks === undefined ? [] : data.tracks;
     if (!Array.isArray(tracks) || tracks.length>trackLimit || tracks.some(t=>!validPosition(t) ||
         !Number.isInteger(t.x-.5) || !Number.isInteger(t.y-.5) || !Number.isFinite(t.minute) ||
@@ -5453,11 +5657,11 @@ const Sim = (() => {
     return s;
   }
 
-  return {tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,
-    weapon, unequipWeapon, weaponData, weaponProblem, damageFactor, aimChance, attackTarget, touchAttackTarget, inAttackRange,
+    weapon, unequipWeapon, weaponData, weaponProblem, ammoFor, damageFactor, aimChance, attackTarget, touchAttackTarget, inAttackRange,
     threats, notify, level, addXp, journalOf, inheritSkills, splat, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
     vehicle, enterVehicle, exitVehicle, refuel, repairVehicle, vehicleRepairProblem, vehicleRepairAmount, brake, canListen, listenAtDoor,
     destination, markDestination, markStation, exploredTile, saveMapPin, markPin, removePin,

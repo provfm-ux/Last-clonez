@@ -3275,7 +3275,7 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("cenas: o Ted está acorrentado com auscultadores, não ataca nem é alvo automático", ted?.docile && ted.headphones &&
     !Sim.attackTarget(town) && (Sim.tick(town, .5, {}), Math.hypot(ted.x - ted.homeX, ted.y - ted.homeY) < .01));
   const fields = make("fields"), car = fields.world.objects.find(o => o.kind === "oldsedan");
-  check("cenas: o carro velho no cemitério tem uma nota e algo para levar", car?.action === "loot" && car.loot.length === 3 && /Barbra/.test(car.story) &&
+  check("cenas: o carro velho no cemitério tem uma nota e algo para levar", car?.action === "loot" && car.loot.length === 3 && /sister about the graveyard/.test(car.story) && !/Barbra/.test(car.story) &&
     fields.world.objects.filter(o => o.kind === "graves").length === 2);
   const saved = JSON.parse(JSON.stringify(Sim.snapshot(look)));
   let reloaded = null; try { reloaded = Sim.restore(JSON.parse(JSON.stringify(saved))); } catch (e) { reloaded = e.message; }
@@ -3285,6 +3285,139 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("cenas: gravar e carregar mantém a cena; um save antigo sem ela carrega e ganha a baleia",
     reloaded?.world?.objects.find(o => o.id === "piece-whale-0")?.seen === true && old?.world?.objects.some(o => o.id === "piece-whale-0"),
     typeof reloaded === "string" ? reloaded : typeof old === "string" ? old : "");
+}
+{ // espingarda de alavanca no Malt house (o pub dos Westfields): 4 balas; mais cartuchos só mais tarde, 1-2 por área
+  const {Expedition} = context;
+  const make = region => Sim.create(42, "survival", "carer", Expedition.generator, undefined, region);
+  const fields = make("fields"), w = fields.world, pub = w.buildings.find(b => b.name === "Malt house");
+  const rack = w.objects.find(o => o.id === "piece-pub-rifle");
+  // On a real wall in every layout: the three wall tiles behind the board are solid, with no door or window among them.
+  const onWall = seed => { const ws = Sim.create(seed, "survival", "carer", Expedition.generator, undefined, "fields").world, r = ws.objects.find(o => o.id === "piece-pub-rifle");
+    const x = Math.floor(r.x), y = Math.floor(r.y);
+    return [-1, 0, 1].every(d => World.tileAt(ws, x + d, y - 1)?.solid &&
+      !ws.objects.some(o => (o.action === "door" || o.kind === "window") && Math.floor(o.x) === x + d && Math.floor(o.y) === y - 1)); };
+  const walls = Array.from({length: 30}, (_, i) => onWall(1000 + i * 7919)).filter(Boolean).length;
+  check("espingarda: fica sempre numa parede inteira, nunca por cima de uma porta ou janela (30 mapas)", walls === 30, walls + "/30");
+  check("espingarda: está na parede do Malt house com 4 balas, e há placa e barris à porta",
+    rack?.building === pub?.id && rack.action === "loot" && Sim.quantity(rack.loot, "leverrifle") === 1 && Sim.quantity(rack.loot, "rifleammo") === 4 &&
+    w.objects.some(o => o.id === "piece-pub-pubsign" && o.action === "landmark") && w.objects.some(o => o.id === "piece-pub-kegs") &&
+    !make("coast").world.objects.some(o => o.id.startsWith("piece-pub")));
+  const p = fields.player;
+  p.bag.push({id:"leverrifle", uid:"test-rifle", condition:100, qty:1}, {id:"ammo", qty:5});
+  Sim.use(fields, p.bag.length - 2);
+  const z = World.infected(w, "test-rifle-target", p.x + .6, p.y, "walkers", context.Level.seeded(5));
+  w.enemies.push(z);
+  const dry = Sim.weaponProblem(fields);
+  p.bag.push({id:"rifleammo", qty:2});
+  const shot = Sim.attack(fields, z);
+  check("espingarda: só dispara cartuchos de espingarda (as balas de 9 mm não servem) e gasta um por tiro",
+    Sim.weapon(fields).id === "leverrifle" && dry === "No ammo" && shot && Sim.quantity(p.bag, "rifleammo") === 1 && Sim.quantity(p.bag, "ammo") === 5, dry);
+  const town = make("coldvale"), tin = town.world.objects.find(o => o.id === "piece-rounds");
+  const qty = tin ? Sim.quantity(tin.loot, "rifleammo") : 0;
+  const hidden = tin && !tin.active;
+  Sim.tick(town, .05, {});
+  const stillHidden = tin && !tin.active;
+  town.minutes += 1440 * (Data.setPieces.lateRounds.regions.coldvale - 1);
+  Sim.tick(town, .05, {});
+  check("espingarda: os cartuchos extra só aparecem a partir do dia marcado, 1 ou 2 de cada vez",
+    hidden && stillHidden && tin.active && qty >= 1 && qty <= 2 && !make("cavern").world.objects.some(o => o.id === "piece-rounds"), "qtd " + qty);
+  const saved = JSON.parse(JSON.stringify(Sim.snapshot(fields)));
+  saved.objects = saved.objects.filter(o => !o.id.startsWith("piece-pub"));
+  let old = null; try { old = Sim.restore(saved); } catch (e) { old = e.message; }
+  check("espingarda: um save antigo do Westfields carrega e ganha a espingarda na parede",
+    old?.world?.objects.some(o => o.id === "piece-pub-rifle"), typeof old === "string" ? old : "");
+}
+{ // encontros improváveis: polvo (Lowtide), carrinha VHS (Slagline), estação meteorológica (Highmoor)
+  const {Expedition} = context;
+  const make = (region, seed = 42) => Sim.create(seed, "survival", "carer", Expedition.generator, undefined, region);
+  const near = (s, o) => { Object.assign(s.player, {x: o.x, y: o.y + 1.5, path: []}); return s; };
+  let placed = 0;
+  for (const seed of [1, 2, 3, 17, 42, 88, 123, 999, 5555, 31337]) for (const [region, id] of [["lowtide", "octopus"], ["slagline", "vhs"], ["highmoor", "forecast"]])
+    if (make(region, seed).world.objects.some(o => o.id === "piece-" + id + "-0")) placed++;
+  check("encontros: polvo, VHS e previsão aparecem em todas as 10 sementes", placed === 30, placed + "/30");
+  let reachable = 0;
+  for (const seed of [1, 7, 42, 99, 2026, 31337, 5, 11, 123, 777]) for (const [region, id] of [["lowtide", "octopus"], ["slagline", "vhs"], ["highmoor", "forecast"]]) {
+    const w = make(region, seed).world, o = w.objects.find(x => x.id === "piece-" + id + "-0");
+    if (o && World.route(w, w.start.x, w.start.y, o.x, o.y + 1.5, 0, true).length) reachable++;
+  }
+  check("encontros: as 3 cenas são alcançáveis a pé desde a entrada em 10 sementes por zona", reachable === 30, reachable + "/30");
+  const marsh = make("lowtide"), oct = marsh.world.objects.find(o => o.id === "piece-octopus-0"), salt = marsh.world.buildings.find(b => b.name === "Salt Store");
+  near(marsh, oct);
+  const before = Sim.landmarkText(marsh, oct);
+  check("encontros: o polvo fica perto do Salt Store, longe da água, e a válvula só se roda uma vez", Math.abs(oct.x - (salt.x + salt.w / 2)) < 30 &&
+    oct.y > 15 && oct.y < marsh.world.height - 15 && /not my stop/.test(before) && Sim.landmarkUse(marsh, oct) && oct.turned &&
+    /when the sea gets here/.test(Sim.landmarkText(marsh, oct)) && !Sim.landmarkUse(marsh, oct));
+  const yard = make("slagline"), van = yard.world.objects.find(o => o.id === "piece-vhs-0"), locker = yard.world.objects.find(o => o.id === "piece-vhs-1"),
+    tape = yard.world.objects.find(o => o.id === "piece-vhs-2");
+  near(yard, van);
+  const refused = !Sim.landmarkUse(yard, van) && !van.turned && locker.loot.length === 0;
+  Object.assign(yard.player, {x: tape.x, y: tape.y + 1, path: []}); Sim.collect(yard, tape, 0);
+  near(yard, van);
+  const z = yard.world.enemies.find(e => e.hp > 0 && !e.docile); if (z) Object.assign(z, {x: van.x + 4, y: van.y + 1, alert: 0});
+  const returned = Sim.landmarkUse(yard, van);
+  check("encontros: sem fita a máquina espera; devolver a fita abre o cacifo uma vez e faz barulho", refused && returned && van.turned &&
+    !Sim.quantity(yard.player.bag, "overduetape") && locker.loot.length === 3 && (!z || z.alert > 0) && !Sim.landmarkUse(yard, van));
+  const moor = make("highmoor"), station = moor.world.objects.find(o => o.id === "piece-forecast-0");
+  near(moor, station);
+  Sim.landmarkUse(moor, station); const first = moor.messages.at(-1).text;
+  Sim.landmarkUse(moor, station); const second = moor.messages.at(-1).text;
+  check("encontros: a estação dá chuva, escuro e onde estão os infetados (a piada só na primeira vez)",
+    /Fog indoors/.test(first) && !/Fog indoors/.test(second) && /Rain: /.test(second) && /Dark: /.test(second) && /sighted|Nobody about/.test(second), second);
+  let yardBack = null; try { yardBack = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(yard)))); } catch (e) { yardBack = e.message; }
+  const yardObj = id => yardBack?.world?.objects.find(o => o.id === id);
+  check("encontros: gravar e carregar mantém a fita devolvida, a carrinha usada e o cacifo aberto", yardObj("piece-vhs-0")?.turned === true &&
+    yardObj("piece-vhs-1")?.loot.length === 3 && !yardObj("piece-vhs-2")?.loot.length && !Sim.quantity(yardBack.player.bag, "overduetape"),
+    typeof yardBack === "string" ? yardBack : "");
+  const saved = JSON.parse(JSON.stringify(Sim.snapshot(marsh)));
+  let back = null; try { back = Sim.restore(saved); } catch (e) { back = e.message; }
+  check("encontros: o polvo vazio continua vazio depois de gravar e carregar", back?.world?.objects.find(o => o.id === "piece-octopus-0")?.turned === true,
+    typeof back === "string" ? back : "");
+}
+// ---- perseguição entre zonas e infetados que "agarram" o rasto (Data.pursuit) ----
+{ const s = fresh("training"), exit = s.world.objects.find(o => o.id === "exit-ridge"), p = s.player;
+  Object.assign(p, {x: exit.x, y: exit.y + 1});
+  for (const z of s.world.enemies) z.hp = 0;
+  const live = ["tz1", "tz2", "tz3"].map(id => World.infected(s.world, id, p.x, p.y, "walkers", () => .5));
+  for (const z of live) { z.kind = "walker"; z.stats = Data.infected.walker; s.world.enemies.push(z); }
+  const [near, far, locked] = live;
+  for (const z of live) Object.assign(z, {hp: z.stats.hp, dormant: false, docile: false, alert: 8, chaseX: p.x, chaseY: p.y});
+  Object.assign(near, {x: p.x + 3, y: p.y + 1});
+  Object.assign(far, {x: p.x + 20, y: p.y + 1});
+  Object.assign(locked, {x: p.x + 21, y: p.y + 3, locked: true, alert: 0});
+  let t = null, err = ""; try { t = Sim.travel(s, exit); } catch (e) { err = e.message; }
+  const ids = (t?.world.incoming ?? []).map(z => z.id);
+  check("perseguição: quem te persegue de perto e quem agarrou o rasto segue-te na travessia; os de longe ficam",
+    t?.world.region === "ridge" && ids.includes(near.id) && ids.includes(locked.id) && !ids.includes(far.id) &&
+    !t.regionStates.coldvale.enemies.some(z => z.id === near.id) && t.regionStates.coldvale.enemies.some(z => z.id === far.id), err || ids.join(","));
+  check("perseguição: não aparecem logo em cima de ti (chegam com atraso)", t && !t.world.enemies.some(z => ids.includes(z.id)) &&
+    t.world.incoming.every(z => z.due >= t.elapsed + Data.pursuit.minDelay));
+  let back = null, why = ""; try { back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(t)))); } catch (e) { why = e.message; }
+  check("perseguição: gravar e carregar mantém quem vem no rasto", back?.world.incoming.length === ids.length, why);
+  for (let i = 0; i < 400 && back?.world.incoming.length; i++) { back.player.hp = 100; Sim.tick(back, .1, idle); }
+  const entry = back?.world.objects.find(o => o.id === "exit-coldvale"), came = (back?.world.enemies ?? []).filter(z => ids.includes(z.id));
+  check("perseguição: chegam pela mesma passagem, ainda atrás de ti", came.length === ids.length &&
+    came.every(z => z.alert > 0 && Math.hypot(z.x - entry.x, z.y - entry.y) < 6) && back.messages.some(m => /followed you/.test(m.text ?? m)), came.length + "/" + ids.length);
+  const hunter = came.find(z => z.locked);
+  Object.assign(back.player, {x: hunter.x + 18, y: hunter.y});
+  for (let i = 0; i < 60; i++) { back.player.hp = 100; Sim.tick(back, .1, idle); }
+  check("perseguição: quem agarrou o rasto nunca desiste, mesmo sem te ver", hunter.alert > 0 && Math.hypot(hunter.chaseX - back.player.x, hunter.chaseY - back.player.y) < 1);
+  const old = JSON.parse(JSON.stringify(Sim.snapshot(t))); delete old.incoming;
+  let legacy = null; try { legacy = Sim.restore(old); } catch (e) { legacy = e.message; }
+  check("perseguição: saves antigos sem a lista carregam", Array.isArray(legacy?.world?.incoming) && legacy.world.incoming.length === 0, typeof legacy === "string" ? legacy : "");
+  const share = Object.keys(Data.pursuit.lockShare).map(level => { const r = fresh("survival"); r.difficultyOptions = {pressure: level};
+    return r.world.enemies.filter(z => z.hp > 0).map(z => Sim.locksOn(r, z)).filter(Boolean).length / Math.max(1, r.world.enemies.length); });
+  check("perseguição: mais pressão, mais infetados que agarram o rasto (cerca de 5-25 %)", share[0] < share[3] && share[3] < .4, share.map(n => n.toFixed(2)).join(" ")); }
+{ // discos e CDs: atiram-se aos infetados e não fazem nada (a homenagem à cena de atirar discos)
+  const s = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, "fields"), p = s.player;
+  const box = s.world.objects.find(o => o.id === "piece-pub-records");
+  p.bag.push({id:"vinyl", qty:2}, {id:"cd", qty:1});
+  const z = World.infected(s.world, "test-record-target", p.x + 1.5, p.y, "walkers", context.Level.seeded(9));
+  s.world.enemies.push(z); s.target = z;
+  const hp = z.hp, thrown = Sim.use(s, p.bag.findIndex(i => i.id === "vinyl")), cd = Sim.use(s, p.bag.findIndex(i => i.id === "cd"));
+  const said = s.messages.slice(-2).map(m => m.text ?? m).join(" | ");
+  check("discos: há uma caixa de discos no pub; atirar um disco ou um CD gasta-o, não tira vida e diz que não ia funcionar",
+    Sim.quantity(box?.loot ?? [], "vinyl") === 4 && thrown && cd && Sim.quantity(p.bag, "vinyl") === 1 && !Sim.quantity(p.bag, "cd") &&
+    z.hp === hp && /thought that would work/.test(said), said);
 }
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

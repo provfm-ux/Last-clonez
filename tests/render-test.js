@@ -958,15 +958,32 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   context.devicePixelRatio = 1; }
 
 // Cenas especiais: baleia (com infetados a comer), barracão do Ted e cemitério desenham-se de sprites em cache, de dia e de noite.
-{ const shots = {ridge:["piece-whale-0", "270x175"], coldvale:["piece-shed-0", "150x120"], fields:["piece-cemetery-2", "150x96"]};
-  for (const [region, [id, size]] of Object.entries(shots)) {
+// The Malt house pub: the rifle on the wall (seen from inside, so the roof is off), the sign and the kegs by the door.
+{ const shots = [["ridge", "piece-whale-0", "270x175"], ["coldvale", "piece-shed-0", "150x120"], ["fields", "piece-cemetery-2", "150x96"],
+    ["fields", "piece-pub-rifle", "80x70", [0, 1]], ["fields", "piece-pub-pubsign", "90x110"], ["fields", "piece-pub-kegs", "70x54"],
+    ["lowtide", "piece-octopus-0", "180x160"], ["slagline", "piece-vhs-0", "180x124"], ["highmoor", "piece-forecast-0", "76x112"]];
+  for (const [region, id, size, [dx, dy] = [1, 2.5]] of shots) {
     const d = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, region), o = d.world.objects.find(x => x.id === id);
     View.prepare(d.world); d.look = "dark";
-    Object.assign(d.player, {x: o.x + 1, y: o.y + 2.5});
+    Object.assign(d.player, {x: o.x + dx, y: o.y + dy});
     for (let y = 0; y < d.world.height; y++) for (let x = 0; x < d.world.width; x++) d.world.explored[y * d.world.width + x] = 1;
     let e = null; for (const k of Object.keys(pieceBlits)) delete pieceBlits[k];
     try { View.render(d, 0, 1 / 60); d.minutes = 23 * 60; View.render(d, .5, 1 / 60); } catch (x) { e = x.stack.split("\n").slice(0, 2).join(" | "); }
     check("cenas: " + id + " desenha-se de um sprite em cache, de dia e de noite", e === null && (pieceBlits[size] || 0) >= 2, e ?? JSON.stringify(pieceBlits[size])); } }
+
+// Locais decorados: adereços só de vista (caixotes, vasos, pneus, fardos...) junto às paredes e nos cantos, por tipo de sítio.
+{ for (const region of ["coldvale", "fields", "coast", "ridge"]) {
+    const make = () => Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, region);
+    const d = make(), list = View.dressing(d.world), again = View.dressing(make().world), kinds = new Set(list.map(x => x.kind));
+    const bad = list.filter(x => { const t = context.World.tileAt(d.world, x.x, x.y); return !t || t.solid ||
+      d.world.objects.some(o => (o.action === "door" || o.action === "travel") && Math.hypot(o.x - x.x, o.y - x.y) < 1.1); });
+    View.prepare(d.world); d.look = "dark";
+    const o = list[0]; Object.assign(d.player, {x: o.x + 1, y: o.y + 1.5});
+    for (let y = 0; y < d.world.height; y++) for (let x = 0; x < d.world.width; x++) d.world.explored[y * d.world.width + x] = 1;
+    let e = null; try { View.render(d, 0, 1 / 60); } catch (x) { e = x.stack.split("\n").slice(0, 2).join(" | "); }
+    check("decoração: " + region + " tem adereços variados, iguais para a mesma semente, longe de portas e paredes, e desenham-se",
+      list.length >= 8 && kinds.size >= 3 && JSON.stringify(list) === JSON.stringify(again) && !bad.length && e === null,
+      list.length + " adereços, " + kinds.size + " tipos" + (bad.length ? ", mal postos: " + bad.length : "") + (e ? " " + e : "")); } }
 
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

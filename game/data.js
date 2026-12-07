@@ -35,6 +35,8 @@ const Data = (() => {
     spear: {combat:"reach", name:"Improvised spear", group:"Weapons", weight:1.2, damage:34, range:1.9, delay:.64, effort:6, noise:2.5, wear:1.6, icon:"bat"},
     axe: {combat:"heavy", name:"Axe", group:"Weapons", weight:2.2, damage:43, range:1.4, delay:.78, effort:10, noise:5, wear:.45, icon:"bat"},
     pistol: {combat:"firearm", name:"Pistol", group:"Weapons", weight:.9, damage:62, range:7, delay:.68, effort:1, noise:20, wear:.25, firearm:true, icon:"aim"},
+    leverrifle: {combat:"firearm", name:"Lever-action rifle", group:"Weapons", weight:3.4, damage:120, range:9, delay:1.35, effort:2, noise:28, wear:.2, firearm:true,
+      ammo:"rifleammo", aim:.12, icon:"aim", detail:"Hung on the wall of the Malt house for as long as anyone can remember. Everyone said it was only for show. Drops nearly anything in one shot, if you can find rounds for it"},
     knife: {combat:"quick", name:"Kitchen knife", group:"Weapons", weight:.35, damage:18, range:1.05, delay:.35, effort:3, noise:1.5, wear:.8, icon:"bat"},
     machete: {combat:"heavy", name:"Machete", group:"Weapons", weight:1.1, damage:37, range:1.5, delay:.6, effort:7, noise:4, wear:.3, icon:"bat"},
     shovel: {combat:"heavy", name:"Garden shovel", group:"Weapons", weight:2.4, damage:33, range:1.5, delay:.82, effort:10, noise:5, wear:.22, icon:"bat"},
@@ -95,8 +97,12 @@ const Data = (() => {
     scrap: {name:"Scrap", group:"Materials", weight:.3, icon:"build"},
     tape: {name:"Duct tape", group:"Materials", weight:.1, icon:"build"},
     ammo: {name:"9 mm rounds", group:"Materials", weight:.02, icon:"aim"},
+    vinyl: {name:"Vinyl record", group:"Equipment", weight:.25, use:"record", icon:"radio", detail:"Throw it at an infected. It will do nothing at all"},
+    cd: {name:"Compact disc", group:"Equipment", weight:.05, use:"record", icon:"radio", detail:"Throw it at an infected. It will do even less than a record"},
+    rifleammo: {name:"Rifle cartridges", group:"Materials", weight:.03, icon:"aim", detail:"For the lever-action rifle. Almost nobody kept these. Count every one"},
     fuel: {name:"Fuel", group:"Materials", weight:.8, icon:"bolt"},
     part: {name:"Radio component", group:"Materials", weight:.2, icon:"radio"},
+    overduetape: {name:"Overdue tape", group:"Equipment", weight:.25, icon:"pack", detail:"A video club tape, weeks late. Someone still wants it back"},
     battery: {name:"Battery", group:"Materials", weight:.06, icon:"battery", detail:"Powers a flashlight"},
     hammer: {name:"Hammer", group:"Equipment", weight:.7, icon:"build"},
     fortressmap: {name:"Fortress map", group:"Equipment", weight:.05, icon:"key", detail:"The way to the fortress, in Vic's handwriting"},
@@ -531,6 +537,20 @@ const Data = (() => {
     feedWake:4, feedWakeQuiet:2.2, feedCall:7,
     feedersWake:"The infected look up from the carcass.",
     chainedText:"He is chained up and lost in his game. Leave him be.",
+    // The Malt house (Westfields) was the village pub: a rifle on the wall where the pints were pulled, a sign and kegs by the door.
+    // Only 4 rounds come with it; a few more turn up later, one hidden tin per region that appears from `from` (day), 1-2 rounds each.
+    pub:{building:"Malt house", region:"fields", rounds:4, condition:70,
+      rifle:{name:"Rifle on the wall", story:"Two brass hooks where the Malt house used to pull its pints. A card tucked behind the rifle says ‘Decorative. Probably.’ The lever still works. There are four rounds in a pint glass on the shelf."},
+      sign:{name:"The Malt House sign", story:"A faded pub sign: a pint and a barley sheaf. Someone has chalked underneath it: ‘Have a pint, wait for this all to blow over.’"},
+      kegs:{name:"Empty kegs"},
+      records:{name:"Box of old records", story:"The landlord's record collection, sorted by how much he hated each one. A note on the lid: ‘Throwables’.", loot:[["vinyl", 4], ["cd", 3]]}},
+    // Records and CDs: thrown at the infected, they bounce off and do nothing (a nod to the garden record-throwing scene).
+    records:{range:4, noise:2, quip:"I don't know why I thought that would work.",
+      titles:["Smooth Accordion Classics", "Disco Hits of the Fortnight", "Synth Ballads Vol. 3", "Brass Band Christmas", "Now That's What I Call Elevator Music",
+        "Greatest Hits of a Band Nobody Remembers", "Learn Spanish in Your Sleep", "Whale Song for Relaxation", "Dad's Air Guitar Anthems", "Panpipe Moods"]},
+    lateRounds:{regions:{coldvale:7, fields:9, ironworks:11, coast:13, ridge:15, reservoir:18, lighthouse:21}, rounds:[1, 2],
+      names:["Hunter's tin", "Shoebox under the floorboards", "Rusty cartridge tin", "Biscuit tin of odds and ends"],
+      story:"A handful of old rifle cartridges, wrapped in an oily rag. Somebody was saving these."},
     list:[
       {id:"whale", region:"ridge", w:7, h:4, minStart:14,
         blocks:[[-2,0],[-1,0],[0,0],[1,0],[2,0],[-2,-1],[-1,-1],[0,-1],[1,-1],[2,-1]],
@@ -552,16 +572,42 @@ const Data = (() => {
           {kind:"graves", dx:-1.5, dy:-.5, name:"Old headstones"},
           {kind:"graves", dx:1.5, dy:-.5, name:"Old headstones"},
           {kind:"oldsedan", dx:1, dy:1.5, name:"Old sedan at the cemetery gate", action:"loot",
-            story:"The keys are still in it and the radio is stuck on the emergency broadcast. A note on the dash, in a brother's hand: ‘They're coming to get you, Barbra. Not funny any more.’",
+            story:"The keys are still in it and the radio is stuck on the emergency broadcast. A note on the dash, in a brother's hand: ‘Stop teasing your sister about the graveyard. Back before dark. J.’ The passenger door hangs open.",
             loot:[["flashlight",1],["food",1],["water",1]]}],
-        infected:[[-1.8,.6],[2.2,.4]]}
-    ]
+        infected:[[-1.8,.6],[2.2,.4]]},
+      // Unlikely encounters: things so out of place you stop walking. One focal object each, at most one thing to do.
+      {id:"octopus", region:"lowtide", near:["Salt Store", "Marsh Survey Hut"], w:5, h:4, minStart:14,
+        blocks:[[-1,-1],[0,-1],[1,-1]],
+        props:[
+          {kind:"octopus", dx:0, dy:-.8, name:"Bus shelter", action:"landmark", use:"valve",
+            story:"A giant inflatable octopus from a water park has wrapped itself round a bus shelter, miles from any sea. One tentacle runs straight through the timetable. On the bench sit a pair of very small wellies and a note: ‘Sorry. It's not my stop.’ There is a valve by its eye.",
+            after:"The octopus has sagged over the roof like a wet coat. The timetable underneath reads: ‘Next service: when the sea gets here.’"}]},
+      {id:"vhs", region:"slagline", near:["Scrap Auction"], w:6, h:4, minStart:14,
+        blocks:[[-2,-1],[-1,-1],[0,-1],[2,-1]],
+        props:[
+          {kind:"vhsvan", dx:-.5, dy:-.8, name:"Video club van", action:"landmark", use:"return",
+            story:"A mobile video club, abandoned by the fence. Every tape on the shelf has been stamped LATE. The return slot on the side still has power, and a sign: ‘Return one tape, release one locker.’ Titles include ‘Beach Day III: Still Raining’.",
+            after:"The return slot has gone dark. It got what it wanted."},
+          {kind:"rentlocker", dx:2, dy:-.8, name:"Video club locker", action:"loot", loot:[]},
+          {kind:"drop", dx:2.2, dy:1.4, name:"Tape in the weeds", action:"loot", loot:[["overduetape",1]],
+            story:"The case is warped by rain. The sticker says it was due back three weeks before the end of the world."}]},
+      {id:"forecast", region:"highmoor", near:["Weather Mast"], w:4, h:3, minStart:14,
+        blocks:[[0,-1]],
+        props:[
+          {kind:"forecast", dx:0, dy:-.6, name:"Automatic weather station", action:"landmark", use:"crank",
+            story:"A little weather station by the track. ALL CLEAR blinks on its panel, over and over. A slot like an airport departure board prints tomorrow's date. There is a crank on the side."}]}
+    ],
+    tapeReturn:{loot:[["battery",2],["food",1],["bandage",1]], noise:9,
+      text:"The machine stamps LATE on the tape, swallows it and the locker beside the van clicks open. Every head nearby turns to the noise.",
+      noTape:"The return slot whirrs and waits. It wants a tape back."},
+    valveText:"The octopus lets out a long sigh and folds over the roof. Underneath, the timetable reads: ‘Next service: when the sea gets here.’",
+    forecastJoke:"TOMORROW: Fog indoors. Clear under the table."
   };
   // Random finds: a few seeded containers per region, each a different little story. Loot is rolled by tier.
   const randomFinds = {
     perRegion:[3, 5], tiers:[["common", .68], ["uncommon", .26], ["rare", .06]],
     loot:{
-      common:[["food",1,2],["water",1,2],["bandage",1,2],["cloth",1,3],["tape",1,2],["battery",1,2],["nails",4,8],["scrap",1,3],["wood",1,2],["cannedbeans",1,2],["berries",2,4]],
+      common:[["vinyl",1,2],["cd",1,3],["food",1,2],["water",1,2],["bandage",1,2],["cloth",1,3],["tape",1,2],["battery",1,2],["nails",4,8],["scrap",1,3],["wood",1,2],["cannedbeans",1,2],["berries",2,4]],
       uncommon:[["painkiller",1,2],["disinfectant",1,1],["flashlight",1,1],["raincoat",1,1],["emptybottle",1,2],["fuel",1,1],["ammo",3,6],["radishseed",2,3],["splint",1,1],["tape",2,3]],
       rare:[["machete",1,1],["crowbar",1,1],["pistol",1,1],["wintercoat",1,1],["sleepingbag",1,1],["backpack",1,1]]
     },
@@ -594,6 +640,14 @@ const Data = (() => {
   // Screamer: keeps its distance and screams when it sees you, calling every infected in `radius`; kill it first or from range.
   // Bloater: bursts into a gas cloud when it dies; standing in it hurts, sickens and tires you. Kill it from range or step back.
   // Riot infected: armour shrugs off light hits; shove it over and hit it while it is down (x `exposed`), or use a heavy weapon.
+  // Pursuit across zones and "locked" infected (mestre, Dec 2026): you cannot simply outrun everyone through a crossing.
+  // Chasers near you when you cross arrive at the same crossing later, after the time their walk would take.
+  // A share of ordinary infected, set by pressure, lock on once they see you: they follow your trail and never give up.
+  const pursuit = {followRange:12, maxFollowers:6, minDelay:3, maxDelay:30, carDelay:25, staleAfter:90, chaseNear:5,
+    lockShare:{low:.05, standard:.12, high:.18, extreme:.25}, lockTrail:2.5,
+    followed:"Footsteps on the trail behind you. Something followed you across.",
+    locked:"That one has your scent. It will not give up: kill it or keep moving.",
+    unfollowed:["cinema-winner","cinema-sleeper","violin"]};
   const specialInfected = {
     share:{crawler:.05, screamer:.03, bloater:.04, armored:.04}, calm:["crawler"],
     hideRange:3,
@@ -888,6 +942,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {levelTuning,prologue,assist,setPieces,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {pursuit,levelTuning,prologue,assist,setPieces,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

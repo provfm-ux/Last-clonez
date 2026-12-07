@@ -625,6 +625,8 @@ const Sim = (() => {
   const firstNightEnd = 1440 + 390;
   const assist = (s, id) => s.difficultyOptions?.assists[id] === true;
   const pressure = s => Data.pressureLevels[s.difficultyOptions?.pressure] ?? 1;
+  // Per-level tuning; runs without difficulty options keep the values from before the levels existed.
+  const tuning = (s, kind, legacy) => Data.levelTuning[kind][s.difficultyOptions?.pressure] ?? legacy;
   const firstNight = s => (Boolean(s.opening) || s.guideStep !== undefined && !s.firstSleep) && s.minutes < firstNightEnd;
   const regionalDamage = (s, region) => s.difficultyOptions && Object.hasOwn(Expedition.districts, region) ? 1.15 : 1;
   const infectedDamage = (s, region = s.world.region) => s.rules.damage / 100 * pressure(s) * regionalDamage(s, region) *
@@ -4104,7 +4106,7 @@ const Sim = (() => {
   // Held by one, bitten by another: no grace frames, heavier damage, and a bite wound is likely.
   function pinnedBite(s, z) {
     const p = s.player, G = Data.grab;
-    const amount = z.stats.damage * infectedDamage(s) * G.pinnedDamage;
+    const amount = z.stats.damage * infectedDamage(s) * tuning(s, "pinned", G.pinnedDamage);
     p.hp = Math.max(0, p.hp - amount); p.flash = .4; p.resting = false; splat(s, p.x, p.y, 1.2);
     const infected = s.world.rng() < Math.min(.9, (s.rules.bite ?? 6) / 100 * G.biteWound);
     if (p.wounds.length < 6) p.wounds.push({part: "arm", type: infected ? "bite" : "cut", bleed: .2, bandaged: false, clean: false, infection: 0, age: 0});
@@ -4687,7 +4689,9 @@ const Sim = (() => {
     let pain = 0;
     for (const w of p.wounds) {
       w.age += dt;
-      if (!w.bandaged) { p.hp -= w.bleed * dt * trait(s,"bleeding") * (assist(s, "bleed") ? .55 : 1); s.harm = "blood loss"; }
+      // with the bleeding assist an open wound slowly clots (to a quarter after about an hour); a bandage still stops it
+      const clot = assist(s, "bleed") ? Math.max(Data.levelTuning.clotFloor, 1 - w.age / Data.levelTuning.clotMinutes) : 1;
+      if (!w.bandaged) { p.hp -= w.bleed * dt * trait(s,"bleeding") * (assist(s, "bleed") ? .55 : 1) * clot; s.harm = "blood loss"; }
       if (!w.clean) w.infection = Math.min(100, w.infection + dt * pace * (gradual ? w.bandaged ? .04 : .24 : .018));
       if (gradual && w.infection >= 40) { p.hp -= dt * pace * .08; s.harm = "a wound infection"; }
       if (gradual && w.bandaged) {
@@ -4698,7 +4702,7 @@ const Sim = (() => {
     }
     p.wounds = p.wounds.filter(w => gradual ? (w.healing ?? 0) < healTime(w) : !(w.bandaged && w.clean && w.age > 300 / pace));
     p.pain = clamp(pain, 0, 100);
-    if (p.exposure) { p.exposure = Math.min(100, p.exposure + dt * pace * .045); if (p.exposure >= 100) { p.hp -= dt * 2; s.harm = "the virus"; } }
+    if (p.exposure) { p.exposure = Math.min(100, p.exposure + dt * pace * .045 * tuning(s, "virus", 1)); if (p.exposure >= 100) { p.hp -= dt * 2; s.harm = "the virus"; } }
     // At zero, thirst kills in about 17 game hours and hunger in about 33 (both together faster): like The Long Dark,
     // where dehydration kills in 2 days and starvation in 4, water is the tighter clock.
     if (!p.hunger || !p.hydration) { p.hp -= dt * pace * ((p.hunger ? 0 : .1) + (p.hydration ? 0 : .2)); s.harm = p.hydration ? "hunger" : p.hunger ? "thirst" : "thirst and hunger"; }
@@ -5449,7 +5453,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

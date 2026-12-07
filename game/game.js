@@ -111,7 +111,7 @@
 
   const esc = value => String(value).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const icon = name => '<svg class="icon"><use href="#' + name + '"/></svg>';
-  const itemIconsVersion = "icons-3";                     // also in style.css .item-icon: bump both after pixelforge icons
+  const itemIconsVersion = "icons-5";                     // also in style.css .item-icon: bump both after pixelforge icons
   const button = (label, action, disabled = false, extra = "") => navigation === "discover" && mapAction.test(action) ? "" : '<button type="button" class="small-button ' + extra + '" data-action="' + action + '"' + (disabled ? " disabled" : "") + ">" + label + "</button>";
   const time = minutes => {
     const n = Math.floor(minutes % 1440);
@@ -1165,7 +1165,7 @@
     $("weapon").hidden = $("condition").hidden = !showEquipment;
     $("weapon").textContent = car ? "Vehicle" : w?.name ?? "";
     $("condition").textContent = car ? Math.round(car.fuel) + "% fuel · " + Math.round(car.hp/1.4) + "% condition" :
-      w ? weaponCondition(item) + (w.firearm ? " · " + itemCount("ammo") + " rounds" : "") : "";
+      w ? weaponCondition(item) + (w.firearm ? " · " + itemCount(Sim.ammoFor(item.id)) + " rounds" : "") : "";
     $("shove-label").textContent = car ? "Brake" : "Shove";
     $("destination-btn").hidden = !active() || state.hideNavigation;
     $("world-tools").hidden = !active();
@@ -1559,7 +1559,7 @@
       if (!d.damage && !d.slot && !backpack) return;
       const equipped = item === current || (backpack && p.backpack);
       const worn = d.slot && Sim.wornItem(state,d.slot) === item;
-      const details = itemDescription(item) + (d.firearm ? " · " + itemCount("ammo") + " rounds" : "") +
+      const details = itemDescription(item) + (d.firearm ? " · " + itemCount(Sim.ammoFor(item.id)) + " rounds" : "") +
         (backpack ? " · Adds 10 kg of capacity" : "");
       const recipe = d.damage ? repair : Sim.canMend(item) ? mend : null;
       const needsRepair = recipe && item.condition < 100;

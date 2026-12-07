@@ -324,8 +324,25 @@ async function recover() {
   }
 }
 
+// (driver) A player empties the bag at home now and then; the bot drops what no step needs once the bag is 3/4 full.
+const keep = /^(bat|foundrymaul|harpoon|violin|flashlight|battery|food|water|cannedbeans|bandage|cloth|disinfectant|painkiller|serum|bitterfold|fortressmap|hammer|crowbar|backpack)$|key/;
+async function lighten() {
+  const dropped = await S(keepSource => { const s = window.__state, p = s.player, keep = new RegExp(keepSource);
+    const w = () => p.bag.reduce((n, i) => n + (Data.items[i.id]?.weight ?? 0) * i.qty, 0), cap = (p.backpack ? 26 : 16);
+    let n = 0;
+    for (const item of [...p.bag].sort((a, b) => Data.items[b.id].weight * b.qty - Data.items[a.id].weight * a.qty)) {
+      if (w() < cap * .75) break;
+      const worn = Object.values(p.gear).includes(item.id) || Sim.weapon(s) === item;
+      if (keep.test(item.id) || worn) continue;
+      n += Sim.drop(s, p.bag.indexOf(item), false, true);
+    }
+    return n; }, keep.source);
+  if (dropped) note("  (driver) bag too full: left " + dropped + " unneeded items at home");
+}
+
 async function jump(day, hour = 9) {
   await shelterForNight();
+  if ((await state()).region === "coldvale") await lighten();
   const ration = () => page.evaluate(() => { const s = window.__state; s.rationDay = Math.floor(s.minutes / 1440);
     for (const [id, n] of [["food", 3], ["water", 3], ["bandage", 4]]) {   // topped up to this much, so the bag does not fill up
       const have = Sim.quantity(s.player.bag, id); if (have < n) s.player.bag.push({id, qty: n - have, condition: 100, born: s.minutes}); } });
@@ -557,7 +574,10 @@ const STEPS = {
   async optional() {
     for (const [day, id] of [[22, "opt-school"]]) {
       await jump(Math.max(day, (await state()).day), 10);
-      if (await walkToObject(id, id)) { await use(id, false, true); await takeAll(); }
+      const reached = await walkToObject(id, id), t = reached ? await use(id, false, true) : "";
+      if (process.env.WT_DEBUG) console.log("    optional", reached, t.replace(/\s+/g, " ").slice(0, 160), await S(id => { const s = window.__state, o = s.world.objects.find(o => o.id === id), p = s.player;
+        return JSON.stringify({active: o?.active, searched: o?.searched, loot: o?.loot?.length, d: o && Math.hypot(o.x - p.x, o.y - p.y).toFixed(2), reach: o && Sim.reachableObject(s, o)}); }, id));
+      await takeAll();
       note("Optional " + id + ": claimed=" + await S(id => window.__state.campaign.opt.includes(id.replace("opt-", "opt.")), id));
     }
   },

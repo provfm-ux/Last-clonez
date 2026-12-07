@@ -94,6 +94,11 @@ Ground textures: `python3 -m pixelforge ground` builds `game/assets/ground/groun
 `create-tiles-pro`, isometric 64 px; prompts in its `manifest.json`). Grass is a short / tall corner tileset turned into a light/dark detail
 overlay so the game's own grass colour stays; the other rows are full colour. `view.js` `groundCell` picks the cell.
 
+Combat effects: `python3 -m pixelforge fx` builds `game/assets/fx/fx.png` (64 x 48 cells, anchor at the cell centre) from
+`sources/ai/fx` (Pixel Lab `/vfx` muzzle flash, gun smoke and blood spray; pixflux severed heads and blood pools; prompts in its
+`manifest.jsonl`). Rows: muzzle 4 (points right), smoke 8, spray 8 (thrown right), head 3, pool 4. Spray and pools are recoloured to the
+4-step blood ramp of `view.js` `BLOOD`. `view.js` `fxCell` draws a cell; bump `fx.png?v=` in `fxReady` after a rebuild.
+
 Beard (player option "Beard / Clean-shaven"): `python3 -m pixelforge beard -o ../../game/assets/characters` marks the hair on the lower face of the
 bearded player character (`beard.BEARDED`) as mask value 128 in every protagonist mask (idle, walk, run, sneak, strike, hurt) and stores
 `refs.beard`. The game paints 128 in the hair colour, or in the skin colour with flattened shading when clean-shaven (`view.js` recolouredAtlas).

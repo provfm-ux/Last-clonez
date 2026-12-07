@@ -383,6 +383,9 @@ const Data = (() => {
   // weapon, 2 one lone walker comes in through the shelter door (no grab, low health), 3 close the door. Hints say both the
   // touch button and the key.
   const splats = {cap:80};
+  // Gore (drawing only, no effect on the fight): a killing blow can take the head off, by weapon family. It flies
+  // fly[0]..fly[1] tiles away from the blow in `flight` seconds, leaving `trail` blood splats, and stays on the ground.
+  const gore = {chance:{unarmed:0, quick:.12, blunt:.15, reach:.15, heavy:.4, firearm:.45}, fly:[.9, 1.6], flight:.7, trail:3};
   // At night your eyes adjust: shapes are visible about 3 tiles away even on a moonless night (more under a bright moon).
   const nightSight = {base:3, moon:2.5};
   // Chance per hour asleep that an infected forces a door of your building: open/broken door, or closed but not boarded.
@@ -942,6 +945,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {pursuit,levelTuning,prologue,assist,setPieces,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {pursuit,levelTuning,prologue,assist,setPieces,autoPause,specialInfected,randomFinds,hitFeel,splats,gore,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

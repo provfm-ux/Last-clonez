@@ -9,7 +9,7 @@ const files = [...html.matchAll(/<script src="([a-z-]+)\.js/g)].map(m => m[1]).f
 const pascal = f => f.split("-").map(w => w[0].toUpperCase() + w.slice(1)).join("");
 const counts = {};
 let heldWeapon = null, heldWeaponAt = null;
-const infectedFrames = [], survivorFrames = [], charDraws = [], charRequests = [];
+const infectedFrames = [], survivorFrames = [], charDraws = [], charRequests = [], fxDraws = [];
 const lookDraws = [];                                                       // zombie looks: recoloured sheets drawn (canvas.look = "file|look")
 const putLog = [];                                                          // every putImageData (recoloured atlases)
 let fakePixels = null;                                                      // (image, w, h) -> pixel data for getImageData, or null: no pixels
@@ -65,6 +65,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
         infectedFrames.push(args.slice(1, 7));
       }
       if (k === "drawImage" && args.length === 9 && typeof args[0]?._s === "string" && args[0]._s.includes("assets/characters/")) charDraws.push(args);
+      if (k === "drawImage" && args.length === 9 && args[3] === 64 && args[4] === 48) fxDraws.push(args);   // a cell of the fx atlas
       if (k === "drawImage" && args.length === 9 && typeof args[0]?.look === "string") lookDraws.push(args);
       if (k === "drawImage" && args.length === 9 && args[3] === 36 && args[4] === 48) {
         counts.actorBlit = (counts.actorBlit || 0) + 1;
@@ -571,8 +572,8 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   const plain = per1(() => View.render(r, 0, 1/60));
   const Data = context.Data; for (let i = 0; i < Data.splats.cap; i++) Sim.splat(r, r.player.x + (i % 9 - 4) * .4, r.player.y + (Math.floor(i / 9) - 4) * .4, i % 2 ? 1 : 1.4);
   const bloody = per1(() => View.render(r, 0, 1/60));
-  const rects = (bloody.fillRect || 0) - (plain.fillRect || 0);
-  check("sangue no chão: 80 manchas desenham-se com ≤ 5 rects cada, sem polígonos nem gradientes extra",
+  const rects = (bloody.fillRect || 0) - (plain.fillRect || 0) + (bloody.drawImage || 0) - (plain.drawImage || 0);   // rects, or a pool sprite
+  check("sangue no chão: 80 manchas desenham-se com ≤ 5 rects (ou 1 sprite de poça) cada, sem polígonos nem gradientes extra",
     rects > 0 && rects <= 5 * Data.splats.cap && (bloody.fill || 0) === (plain.fill || 0) && (bloody.createRadialGradient || 0) === (plain.createRadialGradient || 0), rects + " rects");
 }
 { // infetados especiais: desenham-se (rastejante, gritador, inchado, blindado no chão) e o gás do inchado é barato
@@ -734,6 +735,25 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const at = d => d ? [d[2] / d[4], d[1] / d[3]] : null;
       check("atacar: o infetado levanta os braços e arranha com a folha strike, virado para o jogador (NW=7)",
         JSON.stringify(at(wind)) === "[1,7]" && JSON.stringify(at(claw)) === "[2,7]", "aviso " + at(wind) + ", golpe " + at(claw));
+    }
+    { // gore (Data.gore, atlas fx): disparo com clarão e fumo, sangue a saltar, cabeça a voar e depois no chão numa poça,
+      // e o cadáver sem cabeça recortado acima do pescoço
+      const row = r => fxDraws.filter(d => d[2] === r * 48).length;
+      const keepFx = cs.effects.slice(), keepSplats = cs.world.splats;
+      View.render(cs, .2, 1 / 60);                                            // the fx atlas starts loading on first use
+      cs.effects.push({x: cs.player.x, y: cs.player.y, text: "", life: .88, span: .9, shot: {dx: 1, dy: 0}},
+        {x: cs.player.x, y: cs.player.y, text: "", life: .6, span: .9, shot: {dx: 1, dy: 0}},
+        {x: z.x, y: z.y, text: "", life: .3, span: .45, burst: 6, dx: -1, dy: 0, color: "#8c1a1c", seed: 1},
+        {x: z.x, y: z.y, text: "", life: .35, span: .7, head: {n: 1, tx: z.x + 1, ty: z.y, spin: 1}});
+      cs.world.splats = [{x: z.x, y: z.y, seed: 5, size: 1.4}, {x: z.x + 1, y: z.y, seed: 6, size: .8, head: 2, at: 0}];
+      fxDraws.length = 0; View.render(cs, .3, 1 / 60);
+      check("gore: clarão e fumo do tiro, sangue a saltar, cabeça a voar e no chão, poças de sangue (atlas fx)",
+        row(0) >= 1 && row(1) >= 1 && row(2) >= 1 && row(3) >= 2 && row(4) >= 2, [0, 1, 2, 3, 4].map(row).join(" "));
+      cs.effects.length = 0; cs.effects.push(...keepFx); cs.world.splats = keepSplats;
+      Object.assign(z, {windup: 0, swing: 0, moving: false});
+      const drawn = () => { charDraws.length = 0; counts.clip = 0; View.render(cs, .6, 1 / 60); return counts.clip; };
+      const whole = drawn(); z.headless = true; const cut = drawn(); delete z.headless;
+      check("gore: o infetado sem cabeça desenha-se recortado acima do pescoço", cut > whole, whole + " -> " + cut);
     }
     { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
       const walkerZ = cs.world.enemies[0], keep = {...walkerZ};

@@ -25,6 +25,48 @@ const View = (() => {
     ctx.globalAlpha = 1;
   }
 
+  // Combat effects (Pixel Lab, tools/pixelforge `fx`): 64 x 48 cells, anchor at the cell centre. Rows: 0 muzzle flash (4,
+  // pointing right), 1 gun smoke (8), 2 blood spray (8, thrown right), 3 severed heads (3), 4 blood pools (4).
+  let fxAtlas = null;
+  function fxReady() {
+    if (!fxAtlas && typeof Image !== "undefined") { fxAtlas = new Image(); fxAtlas.src = "assets/fx/fx.png?v=1"; }
+    return Boolean(fxAtlas?.complete && fxAtlas.naturalWidth > 0);
+  }
+  function fxCell(row, col, x, y, k = 1, angle = 0, flip = false) {
+    ctx.save(); ctx.translate(Math.round(x), Math.round(y));
+    if (angle) ctx.rotate(angle);
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(fxAtlas, col * 64, row * 48, 64, 48, -32 * k, -24 * k, 64 * k, 48 * k);
+    ctx.restore();
+  }
+  const screenDir = (dx, dy) => [(dx - dy) * halfW, (dx + dy) * halfH];
+  // A shot: a flash at the muzzle with a warm glow on the ground for the first tenth of a second, then a smoke puff rising.
+  function drawShot(effect) {
+    const e = (effect.span || .9) - effect.life, {dx, dy} = effect.shot, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+    const wx = effect.x + ux * .45, wy = effect.y + uy * .45, [mx, my] = p(wx, wy, 20), [sx, sy] = screenDir(ux, uy);
+    if (e < .12) {
+      glow(wx, wy, "#ffcf7a", 70, (1 - e / .12) * .55);
+      fxCell(0, Math.min(3, Math.floor(e / .03)), mx, my, .9, Math.atan2(sy, sx));
+    }
+    if (e > .05 && e < .85) {
+      ctx.globalAlpha = Math.min(1, (.85 - e) * 3);
+      fxCell(1, Math.min(7, Math.floor((e - .05) / .1)), mx + sx / Math.hypot(sx, sy) * 6 + e * 4, my - e * 16, 1);
+      ctx.globalAlpha = 1;
+    }
+  }
+  // Blood thrown away from the blow (the sprite throws right: mirrored when the blow goes left on screen).
+  function drawSpray(effect) {
+    const t = 1 - effect.life / (effect.span || .45), [sx] = screenDir(effect.dx ?? 1, effect.dy ?? 0), [x, y] = p(effect.x, effect.y, 18);
+    fxCell(2, Math.min(7, Math.floor(t * 8)), x + (sx < 0 ? -8 : 8), y, .8, 0, sx < 0);
+  }
+  // A head taken off: it spins along an arc to where it lands (the splat with the same head shows it from then on).
+  function drawFlyingHead(effect) {
+    const t = 1 - effect.life / (effect.span || .7), {n, tx, ty, spin} = effect.head;
+    const wx = effect.x + (tx - effect.x) * t, wy = effect.y + (ty - effect.y) * t, [x, y] = p(wx, wy, 26 * (1 - t) + 34 * Math.sin(t * Math.PI));
+    fxCell(3, n, x, y, .42, spin * t * Math.PI * 3);
+    if (t < .6) { ctx.fillStyle = BLOOD[2]; ctx.fillRect(Math.round(x - spin * 6 * t), Math.round(y + 4 + 10 * t), 2, 2); }
+  }
+
   // Screen shake (game-feel): effects with an `impact` add trauma; the shake is trauma^2 on the final draw offset only,
   // decays in real time and never touches the simulation or the cached ground. Off with Reduce flicker.
   const feltImpacts = new WeakSet(), shakeDecay = 1.2;
@@ -2820,8 +2862,17 @@ const View = (() => {
       }
     }
     const left = Math.round(x - src.anchor[0] * z + dx), top = Math.round(y - src.anchor[1] * z * squash + dy);
+    // Head taken off (Data.gore): everything above the neck line of the look table (or 78 % up) is clipped, a stump drawn.
+    const neck = a.headless ? top + (src.anchor[1] - (entry.looks?.[charTier]?.lines?.[0] ?? src.cell[1] * .78)) * z * squash : null;
+    if (neck !== null) { ctx.save(); ctx.beginPath(); ctx.rect(left - 8, neck, src.cell[0] * z + 16, src.cell[1] * z * 2); ctx.clip(); }
     ctx.drawImage(sheet, index * src.cell[0], frame * src.cell[1], src.cell[0], src.cell[1],
       left, top, Math.round(src.cell[0] * z), Math.round(src.cell[1] * z * squash));
+    if (neck !== null) {
+      ctx.restore();
+      const w = Math.max(3, Math.round(src.cell[0] * z * .28)), h = Math.max(2, Math.round(w * .45));   // the stump: dark rim, wet top
+      dot(x + dx - w / 2, neck - h / 2, w, h, BLOOD[3]);
+      dot(x + dx - w / 2 + 1, neck - h / 2, Math.max(1, w - 2), Math.max(1, h - 1), BLOOD[1]);
+    }
     const hand = posed ? named.hands?.[frame]?.[index] : baked ? walk.hands?.[frame]?.[index] : t.hands?.[index];   // the weapon hand on this pose
     if (hand) charHand = [left + hand[0] * z, top + hand[1] * z];
     if (posed) charAnim = anim[0];
@@ -4068,6 +4119,12 @@ const View = (() => {
     if (!menu) for (const b of world.splats ?? []) {        // blood where blows landed: a few rects each, under everything
       if (!onScreen(b.x, b.y) || !shown(b.x, b.y)) continue;
       const [bx, by] = p(b.x, b.y), k = b.size * 1.7, q = b.seed;
+      if (b.head !== undefined && state.elapsed < b.at) continue;           // still in the air (drawFlyingHead)
+      if (fxReady()) {                                                     // a blood pool sprite; a severed head lies on it
+        fxCell(4, q % 4, bx, by, b.size * .55);
+        if (b.head !== undefined) fxCell(3, b.head, bx, by - 3, .42, (q % 7 - 3) * .3, q % 2 === 1);
+        continue;
+      }
       dot(bx - 5 * k, by - 1 * k, Math.ceil(10 * k), Math.ceil(3 * k), BLOOD[0]);
       dot(bx - 3 * k + (q % 3), by - 2 * k, Math.ceil(5 * k), Math.ceil(2 * k), BLOOD[1]);
       dot(bx - 1 * k + (q % 2), by - 1.5 * k, Math.ceil(2 * k), Math.ceil(1 * k), BLOOD[2]);
@@ -4214,7 +4271,9 @@ const View = (() => {
         ctx.globalAlpha = 1;
       }
       for(const effect of state.effects){
-        if (effect.burst) { drawBurst(effect); if (!effect.text) continue; }
+        if (effect.shot) { if (fxReady()) drawShot(effect); continue; }
+        if (effect.head) { if (fxReady()) drawFlyingHead(effect); continue; }
+        if (effect.burst) { drawBurst(effect); if (fxReady()) drawSpray(effect); if (!effect.text) continue; }
         const [x,y]=p(effect.x,effect.y,25+(1-effect.life)*23);
         ctx.globalAlpha=Math.min(1,effect.life*2);ctx.fillStyle=effect.color;ctx.font="800 15px monospace";ctx.textAlign="center";ctx.fillText(effect.text,x,y);ctx.globalAlpha=1;
       }

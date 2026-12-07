@@ -4185,6 +4185,7 @@ const Sim = (() => {
     noise(s, p.x, p.y, w.noise);
     const hit = !w.firearm || s.world.rng() < aimChance(s, z);
     hear(s,w.firearm ? "shot" : "swing",p);                 // the swing whooshes; the impact below is flesh, not the weapon ringing
+    if (w.firearm) s.effects.push({x: p.x, y: p.y, text: "", life: .9, span: .9, shot: {dx: z.x - p.x, dy: z.y - p.y}});   // flash + smoke
     const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
     const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
     const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1)) : 0;
@@ -4316,9 +4317,9 @@ const Sim = (() => {
 
   // Blood on the ground where blows land and where the survivor is hurt. Kept on the world (gone when you leave the
   // region), never saved, capped at Data.splats.cap; the spread comes from a hash, not from the world rng.
-  function splat(s, x, y, size = 1) {
+  function splat(s, x, y, size = 1, extra = null) {
     const list = s.world.splats ??= [], n = (s.world.splatCount = (s.world.splatCount ?? 0) + 1), h = (n * 2654435761 + Math.floor(x * 7 + y * 13)) >>> 0;
-    list.push({x: x + ((h & 255) / 255 - .5) * .35, y: y + (((h >> 8) & 255) / 255 - .5) * .35, seed: h % 97, size});
+    list.push({x: x + ((h & 255) / 255 - .5) * .35, y: y + (((h >> 8) & 255) / 255 - .5) * .35, seed: h % 97, size, ...extra});
     if (list.length > Data.splats.cap) list.splice(0, list.length - Data.splats.cap);
   }
 
@@ -4328,6 +4329,19 @@ const Sim = (() => {
     s.effects.push({x: z.x, y: z.y, text: "", life: feel.life, span: feel.life, burst: feel.burst + (k?.burst ?? 0),
       dx: (z.x - from.x) / d, dy: (z.y - from.y) / d, color: feel.color, seed: s.serial % 97,
       impact: feel.impact + (k?.impact ?? 0), stop: feel.stop + (k?.stop ?? 0), buzz: k?.buzz ?? feel.buzz});
+    if (kill) gore(s, z, (z.x - from.x) / d, (z.y - from.y) / d, w);
+  }
+
+  // A killing blow may take the head off (Data.gore; a hash of the blow, never the world rng): the corpse is drawn
+  // headless, the head flies off along the blow with a trail of blood and lies where it lands (a splat with `head`).
+  function gore(s, z, dx, dy, w) {
+    const g = Data.gore, h = (((s.serial + 1) * 2654435761) ^ Math.floor(z.x * 131 + z.y * 71)) >>> 0;
+    if (z.headless || z.stats.boss || (h % 1000) / 1000 >= (g.chance[w.combat] ?? 0)) return;
+    const far = g.fly[0] + ((h >>> 10) % 100) / 100 * (g.fly[1] - g.fly[0]), tx = z.x + dx * far, ty = z.y + dy * far, head = (h >>> 4) % 3;
+    z.headless = true;
+    for (let i = 1; i <= g.trail; i++) splat(s, z.x + dx * far * i / (g.trail + 1), z.y + dy * far * i / (g.trail + 1), .6);
+    splat(s, tx, ty, .8, {head, at: s.elapsed + g.flight});
+    s.effects.push({x: z.x, y: z.y, text: "", life: g.flight, span: g.flight, head: {n: head, tx, ty, spin: dx - dy < 0 ? -1 : 1}});
   }
 
   function tryGrab(s, z) {
@@ -5662,7 +5676,7 @@ const Sim = (() => {
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,
     weapon, unequipWeapon, weaponData, weaponProblem, ammoFor, damageFactor, aimChance, attackTarget, touchAttackTarget, inAttackRange,
-    threats, notify, level, addXp, journalOf, inheritSkills, splat, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
+    threats, notify, level, addXp, journalOf, inheritSkills, splat, gore, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
     vehicle, enterVehicle, exitVehicle, refuel, repairVehicle, vehicleRepairProblem, vehicleRepairAmount, brake, canListen, listenAtDoor,
     destination, markDestination, markStation, exploredTile, saveMapPin, markPin, removePin,
     travel, travelProblem, nearbyTrack, inspectTrack, knownMushrooms, isMushroom, itemName, mushroomProblem, harvestMushroom, readFieldNote, wildProblem, useWild, sceneProblem, resolveScene, dispatchProblem, sendDispatch, readDispatchReport, touchFungus, inspectCrib, armWatch, waitWithWatch, isFurniture, dismantleFurniture, moonlight,

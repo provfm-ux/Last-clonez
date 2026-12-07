@@ -3294,6 +3294,12 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   for (const seed of [1, 2, 3, 17, 42, 88, 123, 999, 5555, 31337]) for (const [region, id] of [["lowtide", "octopus"], ["slagline", "vhs"], ["highmoor", "forecast"]])
     if (make(region, seed).world.objects.some(o => o.id === "piece-" + id + "-0")) placed++;
   check("encontros: polvo, VHS e previsão aparecem em todas as 10 sementes", placed === 30, placed + "/30");
+  let reachable = 0;
+  for (const seed of [1, 7, 42, 99, 2026, 31337, 5, 11, 123, 777]) for (const [region, id] of [["lowtide", "octopus"], ["slagline", "vhs"], ["highmoor", "forecast"]]) {
+    const w = make(region, seed).world, o = w.objects.find(x => x.id === "piece-" + id + "-0");
+    if (o && World.route(w, w.start.x, w.start.y, o.x, o.y + 1.5, 0, true).length) reachable++;
+  }
+  check("encontros: as 3 cenas são alcançáveis a pé desde a entrada em 10 sementes por zona", reachable === 30, reachable + "/30");
   const marsh = make("lowtide"), oct = marsh.world.objects.find(o => o.id === "piece-octopus-0"), salt = marsh.world.buildings.find(b => b.name === "Salt Store");
   near(marsh, oct);
   const before = Sim.landmarkText(marsh, oct);
@@ -3316,6 +3322,11 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   Sim.landmarkUse(moor, station); const second = moor.messages.at(-1).text;
   check("encontros: a estação dá chuva, escuro e onde estão os infetados (a piada só na primeira vez)",
     /Fog indoors/.test(first) && !/Fog indoors/.test(second) && /Rain: /.test(second) && /Dark: /.test(second) && /sighted|Nobody about/.test(second), second);
+  let yardBack = null; try { yardBack = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(yard)))); } catch (e) { yardBack = e.message; }
+  const yardObj = id => yardBack?.world?.objects.find(o => o.id === id);
+  check("encontros: gravar e carregar mantém a fita devolvida, a carrinha usada e o cacifo aberto", yardObj("piece-vhs-0")?.turned === true &&
+    yardObj("piece-vhs-1")?.loot.length === 3 && !yardObj("piece-vhs-2")?.loot.length && !Sim.quantity(yardBack.player.bag, "overduetape"),
+    typeof yardBack === "string" ? yardBack : "");
   const saved = JSON.parse(JSON.stringify(Sim.snapshot(marsh)));
   let back = null; try { back = Sim.restore(saved); } catch (e) { back = e.message; }
   check("encontros: o polvo vazio continua vazio depois de gravar e carregar", back?.world?.objects.find(o => o.id === "piece-octopus-0")?.turned === true,

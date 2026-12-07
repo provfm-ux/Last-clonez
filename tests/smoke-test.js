@@ -3436,5 +3436,20 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   delete older.waves;
   check("waves: old saves without waves still load", Sim.restore(older).waves === undefined);
 }
+// Waves stash v2: the mystery box pays a random weapon from its pool, Pack-a-Punch upgrades the held weapon once and keeps the upgrade through a save.
+{
+  const s = fresh("waves");
+  s.waves = {wave:1, phase:"intermission", timer:25, budget:0, spawnTimer:0, points:500, kills:0};
+  s.player.bag.push({id:"axe", qty:1, uid:"test-axe", condition:100});
+  s.player.weapon = "axe"; s.player.weaponUid = "test-axe";
+  const before = s.player.bag.length;
+  check("waves: box gives a pool weapon", Sim.openBox(s) && s.player.bag.length === before + 1 && Data.waves.box.pool.includes(s.player.bag.at(-1).id) && s.waves.points === 420);
+  check("waves: pack-a-punch upgrades the held weapon once", Sim.upgradeWeapon(s) && s.waves.points === 270 && s.player.bag.find(i => i.uid === s.player.weaponUid).pap === true);
+  check("waves: pack-a-punch refuses a second upgrade", !Sim.upgradeWeapon(s) && s.waves.points === 270);
+  const loaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("waves: pack-a-punch survives a save", loaded.player.bag.find(i => i.uid === loaded.player.weaponUid)?.pap === true);
+  s.waves.phase = "active";
+  check("waves: box refuses during a wave", !Sim.openBox(s));
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

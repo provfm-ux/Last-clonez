@@ -205,7 +205,11 @@ const Data = (() => {
     stash:[
       {id:"ammo", price:15, qty:10}, {id:"machete", price:40}, {id:"axe", price:60},
       {id:"rifleammo", price:25, qty:10}, {id:"pistol", price:120}, {id:"leverrifle", price:250}
-    ]
+    ],
+    // Mystery box: fixed price, random weapon from the pool (seeded from the run's rng, not the shared one).
+    box:{price:80, pool:["machete", "axe", "pistol", "leverrifle", "pipe", "hatchet", "foundrymaul", "shovel"]},
+    // Pack-a-Punch: upgrades the equipped weapon once (sim.js attack damage x multiplier).
+    pap:{price:150, multiplier:1.5}
   };
   const sandboxTuning = {
     speed:{label:"Infected movement speed (%)",min:50,max:150,step:5,default:100},

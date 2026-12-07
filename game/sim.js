@@ -3045,6 +3045,26 @@ const Sim = (() => {
     notify(s, "Bought " + Data.items[item.id].name + ".");
     return true;
   }
+  function openBox(s) {
+    const w = s.waves, cfg = Data.waves.box;
+    if (!w || w.phase !== "intermission") return false;
+    if (w.points < cfg.price) { notify(s, "Not enough points."); return false; }
+    w.points -= cfg.price;
+    const rng = Level.seeded(s.atmosphere.rng), id = cfg.pool[Math.floor(rng() * cfg.pool.length)];
+    s.atmosphere.rng = rng.state();
+    add(s.player.bag, id, 1);
+    notify(s, "The box gives up a " + Data.items[id].name + ".");
+    return true;
+  }
+  function upgradeWeapon(s) {
+    const w = s.waves, item = weapon(s), cfg = Data.waves.pap;
+    if (!w || w.phase !== "intermission" || !item || !s.player.bag.includes(item) || !Data.items[item.id]?.damage || item.pap) return false;
+    if (w.points < cfg.price) { notify(s, "Not enough points."); return false; }
+    w.points -= cfg.price;
+    item.pap = true;
+    notify(s, "Pack-a-Punched: " + Data.items[item.id].name + " hits harder.");
+    return true;
+  }
 
   function updateHordes(s) {
     const a = s.atmosphere, mode = s.rules.hordes, pending = a.pending;
@@ -4236,7 +4256,7 @@ const Sim = (() => {
     hear(s,w.firearm ? "shot" : "swing",p);                 // the swing whooshes; the impact below is flesh, not the weapon ringing
     const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
     const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
-    const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1)) : 0;
+    const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1)) : 0;
     const counter = hit && (z.exposed ?? 0) > s.elapsed;  // a freshly shaken-off infected takes a counter hit
     if (hit && !w.firearm) hear(s, cutting.has(item.id) ? "hitBlade" : "hitBlunt", z, z.hp - amount <= 0 ? 1.15 : 1, .03);
     const dealt = bossDamage(s, z, counter ? Math.round(amount * Data.grab.counterMult) : amount);
@@ -5398,6 +5418,7 @@ const Sim = (() => {
       (i.id !== "flashlight" || typeof i.uid === "string" && i.uid.length > 0 && i.uid.length <= 64 &&
         Number.isFinite(i.charge) && i.charge >= 0 && i.charge <= Data.flashlight.capacity) &&
       (i.condition === undefined || Number.isFinite(i.condition) && i.condition >= 0 && i.condition <= 100) &&
+      (i.pap === undefined || i.pap === true) &&
       (i.born === undefined || Number.isFinite(i.born)) && (i.cold === undefined || Number.isFinite(i.cold) && i.cold >= 0));
     if (!validPosition(p) || !validBag(p.bag) || !wounds ||
         ["hp", "stamina", "hunger", "hydration", "fatigue", "panic", "pain", "exposure"].some(k => !Number.isFinite(p[k]) || p[k] < 0 || p[k] > 100) ||
@@ -5714,7 +5735,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {startWave, buyWave, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {startWave, buyWave, openBox, upgradeWeapon, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

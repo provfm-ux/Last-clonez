@@ -1069,9 +1069,12 @@
   let waveShopOpen = false;
   function waveShop() {
     const w = state.waves;
-    const rows = Data.waves.stash.map(item => button(Data.items[item.id].name + " · " + item.price + " pts", "wave-buy-" + item.id, w.points < item.price)).join("");
+    const rows = Data.waves.stash.map(item => button("Wall buy · " + Data.items[item.id].name + " · " + item.price + " pts", "wave-buy-" + item.id, w.points < item.price)).join("");
+    const box = button("Mystery box · " + Data.waves.box.price + " pts", "wave-box", w.points < Data.waves.box.price);
+    const held = state.player.bag.find(item => Data.items[item.id].damage && (state.player.weaponUid === undefined ? item.id === state.player.weapon : item.uid === state.player.weaponUid));
+    const pap = button(held && !held.pap ? "Pack-a-Punch " + Data.items[held.id].name + " · " + Data.waves.pap.price + " pts" : "Pack-a-Punch (unavailable)", "wave-pap", !held || held.pap || w.points < Data.waves.pap.price);
     waveShopOpen = true;
-    show("Stash", "<p>Wave " + w.wave + " cleared. " + w.points + " points. Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" + rows + button("Next wave now", "wave-start"), "waves");
+    show("Stash", "<p>Wave " + w.wave + " cleared. " + w.points + " points. Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" + rows + box + pap + button("Next wave now", "wave-start"), "waves");
   }
   function hudGoal() {
     if (state.waves) return "Wave " + state.waves.wave + " · " + state.waves.points + " points" + (state.waves.phase === "intermission" ? " · stash open" : "");
@@ -2778,6 +2781,8 @@
     else if (action === "exit-car") { if (Sim.exitVehicle(state)) close(); updateHud(); }
     else if (action.startsWith("wave-buy-")) { Sim.buyWave(state, action.slice(9)); waveShop(); }
     else if (action === "wave-start") { Sim.startWave(state); close(); }
+    else if (action === "wave-box") { Sim.openBox(state); waveShop(); }
+    else if (action === "wave-pap") { Sim.upgradeWeapon(state); waveShop(); }
     else if (action.startsWith("mark-")) { Sim.markDestination(state, action.slice(5)); close(); updateHud(); }
     else if (action.startsWith("drive-")) { if (Sim.enterVehicle(state, state.world.objects[Number(action.slice(6))])) close(); updateHud(); }
     else if (action.startsWith("refuel-")) { Sim.refuel(state, state.world.objects[Number(action.slice(7))]); objectPanel(state.world.objects[Number(action.slice(7))]); }

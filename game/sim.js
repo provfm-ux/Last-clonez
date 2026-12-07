@@ -2640,6 +2640,60 @@ const Sim = (() => {
       (following || s.world.npc.hp <= 0 || distance(s.world.npc, point) >= .65));
   }
 
+  // Pursuit across zones (Data.pursuit). Bosses, guards, set-piece patrols and sleeping or feeding infected never follow.
+  function canPursue(z) {
+    return z.hp > 0 && !Data.infected[z.kind]?.boss && !z.guard && !z.chained && !z.docile && !z.dormant && !z.feedOn &&
+      !(z.lured > 0) && !Data.pursuit.unfollowed.includes(z.origin);
+  }
+
+  // Whether this infected locks on when it sees you: a fixed share per pressure level, from a hash (no shared rng()).
+  function locksOn(s, z) {
+    if (!canPursue(z)) return false;
+    const share = Data.pursuit.lockShare[s.difficultyOptions?.pressure] ?? Data.pursuit.lockShare.standard;
+    let h = [...s.seed + ":lock:" + z.id].reduce((h,c) => Math.imul(h ^ c.charCodeAt(0),16777619) >>> 0,2166136261);
+    h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); h = (h ^ h >>> 16) >>> 0;   // mix: similar ids, spread values
+    return h / 4294967296 < share;
+  }
+
+  // Chasers close behind you (and every locked one) take the same crossing and arrive after their walk.
+  function pursuers(s) {
+    const p = s.player, P = Data.pursuit, car = vehicle(s);
+    return s.world.enemies.filter(z => canPursue(z) && (z.locked ||
+        !car && z.alert > 0 && distance(z, p) <= P.followRange && Math.hypot(z.chaseX - p.x, z.chaseY - p.y) < P.chaseNear))
+      .sort((a,b) => Number(Boolean(b.locked)) - Number(Boolean(a.locked)) || distance(a,p) - distance(b,p)).slice(0, P.maxFollowers)
+      .map(z => {
+        const speed = Math.max(.2, z.stats.speed * (s.rules.speed ?? 100) / 100);
+        const walk = distance(z, p) / speed + 1.5 + (car ? P.carDelay : 0);
+        return {z, delay:clamp(walk, P.minDelay, P.maxDelay + (car ? P.carDelay : 0))};
+      });
+  }
+
+  // Followers arrive one by one at the crossing you came through, still on your trail.
+  function updateIncoming(s) {
+    const list = s.world.incoming;
+    if (!list?.length) return;
+    let arrived = 0;
+    for (const z of [...list]) {
+      if (z.due > s.elapsed) continue;
+      const exit = s.world.objects.find(o => o.id === "exit-" + z.from);
+      const spots = [];
+      if (exit) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) spots.push({x:exit.x + dx, y:exit.y + dy});
+      const spot = spots.sort((a,b) => distance(a, exit) - distance(b, exit)).find(point => World.clear(s.world, point.x, point.y) &&
+        distance(point, s.player) > 2.5 && !s.world.enemies.some(e => e.hp > 0 && distance(e, point) < .75));
+      if (exit && !spot) { z.due = s.elapsed + 1; continue; }
+      list.splice(list.indexOf(z), 1);
+      if (!exit) continue;
+      const {due, from, ...enemy} = z;
+      const fresh = enemy.locked || s.elapsed - due < Data.pursuit.staleAfter;
+      while (s.world.enemies.some(e => e.id === enemy.id)) enemy.id += "~" + from;   // ids are only unique inside one zone
+      s.world.enemies.push({...enemy, ...spot, homeX:spot.x, homeY:spot.y, stats:Data.infected[enemy.kind], path:[], replan:0,
+        cooldown:Math.max(enemy.cooldown ?? 0, .8), windup:0, windupTarget:null, alert:fresh ? 8 : 0,
+        chaseX:fresh ? s.player.x : spot.x, chaseY:fresh ? s.player.y : spot.y});
+      if (fresh) arrived++;
+    }
+    if (arrived && s.mode === "play") { notify(s, Data.pursuit.followed, true); hear(s, "near", s.world.enemies.at(-1)); }
+  }
+
   function travel(s, exit) {
     const problem = travelProblem(s, exit);
     if (problem) { notify(s, problem, true); return null; }
@@ -2648,6 +2702,12 @@ const Sim = (() => {
       const template = create(s.seed, s.difficulty, s.role, s.world.generator, s.rules, to);
       const source = {...snapshotZone(s),leftAt:s.minutes}, target = {...(s.regionStates[to] || snapshotZone(template))};
       const car = vehicle(s), following = source.npc.mode === "follow" && source.npc.hp > 0;
+      const chasers = pursuers(s), gone = new Set(chasers.map(c => c.z.id));
+      source.enemies = source.enemies.filter(z => !gone.has(z.id));
+      target.incoming = [...(target.incoming ?? []), ...chasers.map(({z, delay}) => {
+        const {stats, path, ...enemy} = z;
+        return {...enemy, path:[], moving:false, due:s.elapsed + delay, from};
+      })].slice(-24);
       if (following) {
         target.npc = {...source.npc, ...arrival, replan:0, ridingVehicle:car?.id ?? null};
         source.npc = {id:"eva",name:"Eva",...s.world.start,hp:0,mode:"away",path:[],moving:false};
@@ -4527,6 +4587,15 @@ const Sim = (() => {
       if (seen || npcSeen) {
         z.alert = 8; z.chaseX = victim.x; z.chaseY = victim.y;
       }
+      if (seen && !z.locked && locksOn(s, z)) {          // locked on: it follows your trail from now on (Data.pursuit)
+        z.locked = true;
+        if (!s.flags.lockWarned) { s.flags.lockWarned = true; notify(s, Data.pursuit.locked, true); }
+      }
+      if (z.locked && !canPursue(z)) z.locked = false;
+      if (z.locked && p.hp > 0) {                         // it reads your trail a moment late, so it is never quite on you
+        z.alert = 8;
+        if (seen || (z.trail = (z.trail ?? 0) - dt) <= 0) { z.chaseX = p.x; z.chaseY = p.y; z.trail = Data.pursuit.lockTrail; }
+      }
       if (seen && Data.specialInfected.firstSeen[z.kind] && !s.flags["seen_" + z.kind]) {
         s.flags["seen_" + z.kind] = true; notify(s, Data.specialInfected.firstSeen[z.kind], true);
       }
@@ -4727,6 +4796,7 @@ const Sim = (() => {
     updateGas(s, dt);
     advanceOpening(s);
     updateFungalAlert(s);
+    updateIncoming(s);
     updateEnemies(s, dt);
     if (!s.flags.packWarned && s.mode === "play") {          // once per game: the first time a group comes for you
       const p = s.player, pack = s.world.enemies.filter(z => z.hp > 0 && !z.dormant && z.alert > 0 && distance(z, p) < 7).length;
@@ -5057,6 +5127,7 @@ const Sim = (() => {
       tracks:(s.world.tracks ?? []).filter(t => s.minutes-t.minute<=trackLifetime).map(t=>({...t})),
       waypoint:s.waypoint,mapPins:s.mapPins.map(pin => ({...pin})),npc:{...s.world.npc,path:[],moving:false},
       objects:s.world.objects,enemies:s.world.enemies.map(({stats,path,...enemy}) => ({...enemy,path:[]})),
+      incoming:(s.world.incoming ?? []).map(z => ({...z,path:[]})),
       explored:Array.from(s.world.explored),rng:s.world.rng.state()};
   }
 
@@ -5349,6 +5420,11 @@ const Sim = (() => {
       return {...z, outfit, windup, windupTarget, swing: windup ? 0 : z.swing, stats: Data.infected[z.kind], path: [],
         ...(z.origin === "resident" ? {dormant:z.dormant === true && z.hp > 0} : {})};
     });
+    const incoming = data.incoming ?? [];                 // pursuers still on the trail (Data.pursuit); older saves have none
+    if (!Array.isArray(incoming) || incoming.length > 24 || !incoming.every(z => z && typeof z.id === "string" && Data.infected[z.kind] &&
+        !Data.infected[z.kind].boss && Number.isFinite(z.hp) && z.hp > 0 && z.hp <= Data.infected[z.kind].hp &&
+        Number.isFinite(z.due) && z.due >= 0 && Object.hasOwn(Regions.definitions, z.from))) throw new Error("Invalid infected data.");
+    s.world.incoming = incoming.map(z => ({...z, path:[]}));
     const tracks = data.tracks === undefined ? [] : data.tracks;
     if (!Array.isArray(tracks) || tracks.length>trackLimit || tracks.some(t=>!validPosition(t) ||
         !Number.isInteger(t.x-.5) || !Number.isInteger(t.y-.5) || !Number.isFinite(t.minute) ||
@@ -5453,7 +5529,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

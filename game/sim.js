@@ -575,7 +575,7 @@ const Sim = (() => {
     explore(s);
     if (town) {
       stockGardenSeeds(s);
-      notify(s, "87.6 FM · Keep your doors shut. The dead are getting up.");
+      if (!arcade) notify(s, "87.6 FM · Keep your doors shut. The dead are getting up.");
       notify(s, "The shelter crate holds supplies. Open your inventory to collect them.");
       if (s.campaign && !arcade) notify(s, Data.campaignText.rumour);
     }

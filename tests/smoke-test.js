@@ -3488,6 +3488,7 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     ["waveseasy", "waves", "waveshard"].map(budget).join(","));
   const said = s => JSON.stringify(s.messages).includes(Data.campaignText.rumour.slice(0, 30));
   check("waves: arcade has no story rumour, survival still does", !said(fresh("waves")) && said(fresh("survival")));
+  check("waves: arcade has no radio broadcast at the start", !JSON.stringify(fresh("waves").messages).includes("87.6 FM") && JSON.stringify(fresh("survival").messages).includes("87.6 FM"));
   check("waves: arcade levels are parallel modes", ["waveseasy", "waves", "waveshard"].every(id => Data.modes[id].parallel && Data.modes[id].waves));
 }
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");

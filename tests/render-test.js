@@ -88,6 +88,11 @@ const reset = () => { for (const k of Object.keys(counts)) delete counts[k]; };
 const per = (fn, n = 1) => { reset(); fn(n); return Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, v / n])); };
 
 const s = Sim.createControl("survival", "carer", "shelter"); View.prepare(s.world);
+{ // Autumn palette: grass turns ochre (red above blue, hue shifted from green), greys lose their green cast, alpha kept.
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), grass = rgb(View.autumn("#45553a")), asphalt = rgb(View.autumn("#484d43"));
+  check("autumn palette: grass dries to ochre, asphalt stays grey", grass[0] > grass[2] + 20 && grass[0] >= grass[1] - 12 &&
+    Math.max(...asphalt) - Math.min(...asphalt) < 14 && View.autumn("#10171090").endsWith("90"), grass + " / " + asphalt);
+}
 const home = s.world.buildings.find(b => b.compact);
 const corner = home && context.World.tileAt(s.world, home.x, home.y);
 const doorstep = home && context.World.tileAt(s.world, home.x - 1, home.y);

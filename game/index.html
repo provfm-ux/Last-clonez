@@ -22,8 +22,8 @@
 <meta property="og:image:alt" content="Survivors and infected on a dark isometric street, with the Last CloneZ title">
 <meta name="twitter:card" content="summary_large_image">
 <link id="micro-zombie-atlas" rel="preload" as="image" href="micro-zombies.png?v=0.34">
-<link rel="stylesheet" href="style.css?v=arcade-2">
-<script src="data.js?v=medic-1" defer></script>
+<link rel="stylesheet" href="style.css?v=arcade-4">
+<script src="data.js?v=medic-2" defer></script>
 <script src="legacy-level.js?v=0.33" defer></script>
 <script src="level.js?v=0.33" defer></script>
 <script src="expedition.js?v=0.33" defer></script>
@@ -38,9 +38,9 @@
 <script src="field-stories.js?v=fb-3" defer></script>
 <script src="campaign-hints.js?v=story-5" defer></script>
 <script src="campaign.js?v=fb-6" defer></script>
-<script src="sim.js?v=medic-1" defer></script>
+<script src="sim.js?v=medic-2" defer></script>
 <script src="view.js?v=waves-3" defer></script>
-<script src="game.js?v=medic-1" defer></script>
+<script src="game.js?v=medic-2" defer></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -142,10 +142,11 @@
             <button class="start-button easy-first" id="easy-first-btn" type="button" hidden><svg class="icon"><use href="#play"/></svg> Easy · 30 Days (guided) <svg class="icon end-icon"><use href="#arrow"/></svg></button>
             <p class="recommended-detail easy-first-detail" id="easy-first-detail" hidden>New to survival games? Start here: fewer infected, slower hunger and thirst, goals that guide you.</p>
             <button class="start-button primary-start" id="story-btn" type="button"><svg class="icon"><use href="#play"/></svg> Story campaign <svg class="icon end-icon"><use href="#arrow"/></svg></button>
-            <button class="start-button" id="waves-btn" type="button"><svg class="icon"><use href="#play"/></svg> I just want to kill zombies <svg class="icon end-icon"><use href="#arrow"/></svg></button>
             <p class="recommended-detail">30 days · Follow the radio rumour · About 15 minutes per day</p>
             <button class="start-button" id="recommended-btn" type="button"><svg class="icon"><use href="#play"/></svg> Survival <svg class="icon end-icon"><use href="#arrow"/></svg></button>
             <p class="recommended-detail">Same world and villains · No calendar · No hints</p>
+            <button class="start-button arcade-start" id="waves-btn" type="button"><span class="zombie-emoji" aria-hidden="true">🧟</span> I just want to kill zombies <svg class="icon end-icon"><use href="#arrow"/></svg></button>
+            <p class="recommended-detail">Arcade waves at the house · Easy, Moderate or Hard · No story, no journal</p>
             <details id="advanced-start" class="advanced-start">
               <summary>More modes and options</summary>
               <button class="small-button" id="longhaul-btn" type="button">Easy · 30 Days (guided)</button>

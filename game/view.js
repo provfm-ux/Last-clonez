@@ -840,6 +840,34 @@ const View = (() => {
       }
       dot(...p(.3, .35, 1), 4, 2, "#a33b4a"); dot(...p(.32, .37, 2), 2, 1, "#d46a7a");   // flowers someone left
     }],
+    // The Malt house rifle (Data.setPieces.pub): on two brass hooks over a wooden board on the back wall; hooks alone once taken.
+    riflemount:[80, 70, 40, 52, () => pubRifle(true)],
+    riflehooks:[80, 70, 40, 52, () => pubRifle(false)],
+    pubsign:[90, 110, 30, 86, () => {
+      shadow(0, 0, 10, 4, "#0d120f70");
+      const post = ["#5b4632", "#433426", "#30251b"];
+      box(-.06, -.06, 0, .12, .12, 62, post);                                    // the post
+      box(-.06, -.05, 60, .78, .08, 4, post);                                    // the arm
+      line(p(.14, 0, 60), p(.14, 0, 54), "#2a2a26"); line(p(.62, 0, 60), p(.62, 0, 54), "#2a2a26");
+      box(.06, -.03, 26, .64, .05, 28, ["#3c4a3b", "#2e3a2e", "#202a21"]);       // the board, green with a gold frame
+      for (const z of [27, 52]) line(p(.08, .03, z), p(.7, .03, z), "#b49452", 2);
+      line(p(.08, .03, 27), p(.08, .03, 52), "#b49452", 2); line(p(.7, .03, 27), p(.7, .03, 52), "#b49452", 2);
+      box(.3, .03, 32, .14, .01, 12, ["#e3c27a", "#d2a85a", "#a0803f"]);        // the pint
+      dot(...p(.31, .03, 46), 8, 2, "#f1ead6");                                 // its head
+      line(p(.55, .03, 31), p(.6, .03, 47), "#d3b25e", 2);                     // a barley ear
+      for (const z of [37, 41, 45]) dot(...p(.58, .03, z), 2, 1, "#e9cf7a");
+      dot(...p(.03, .08, 18), 4, 6, "#d9d2bd");                                 // the chalked note on the post
+    }],
+    kegs:[70, 54, 35, 38, () => {
+      shadow(0, 0, 20, 7, "#0d120f70");
+      const steel = ["#9aa3a0", "#737c79", "#545c5a"];
+      for (const [kx, ky, kz] of [[-.32, -.12, 0], [.08, -.18, 0], [-.12, .1, 0], [-.1, -.15, 14]]) {
+        box(kx, ky, kz, .26, .26, 13, steel);
+        line(p(kx, ky + .26, kz + 4), p(kx + .26, ky + .26, kz + 4), "#454c4a");
+        line(p(kx, ky + .26, kz + 9), p(kx + .26, ky + .26, kz + 9), "#454c4a");
+        dot(...p(kx + .13, ky + .13, kz + 13), 2, 1, "#2f3433");
+      }
+    }],
     oldsedan:[150, 96, 75, 62, () => {
       const paint = ["#6f8782", "#516763", "#3c4d4a"], glass = ["#4d5f68", "#3b4a52", "#2c383f"], tyre = ["#262624", "#1b1b1a", "#121211"];
       shadow(0, 0, 50, 15, "#0d120f80");
@@ -854,6 +882,23 @@ const View = (() => {
       dot(...p(.1, .35, 15), 3, 2, "#e9e3cc");                                // the note on the dash
     }]
   };
+
+  function pubRifle(loaded) {
+    const board = ["#8a6642", "#6b4e33", "#4e3926"], brass = "#e0c070", y = -.47;
+    box(-.46, -.5, 17, .92, .03, 20, board);
+    line(p(-.46, y, 37), p(.46, y, 37), "#a37c52");
+    for (const hx of [-.24, .18]) { dot(...p(hx, y, 27), 3, 2, brass); dot(...p(hx, y, 25), 2, 3, brass); }
+    if (!loaded) { dot(...p(-.05, y, 21), 10, 1, "#3a2a1c"); return; }                       // a paler patch where it hung
+    poly([p(-.43, y, 21), p(-.2, y, 25), p(-.2, y, 30), p(-.43, y, 30)], "#a8693a");           // stock
+    line(p(-.42, y, 29), p(-.22, y, 29), "#cf9258");
+    poly([p(-.2, y, 25), p(-.04, y, 25), p(-.04, y, 30), p(-.2, y, 30)], "#454c4e");            // receiver
+    line(p(-.19, y, 29), p(-.06, y, 29), "#8e989a");
+    line(p(-.17, y, 24), p(-.08, y, 22), "#2b2f30", 2); line(p(-.08, y, 22), p(-.05, y, 25), "#2b2f30", 2);   // the lever loop
+    line(p(-.04, y, 29), p(.44, y, 29), "#353b3c", 3);                                          // barrel
+    line(p(-.04, y, 30), p(.44, y, 30), "#7d8789");
+    line(p(-.04, y, 26.5), p(.26, y, 26.5), "#a8693a", 3);                                      // forend
+    dot(...p(.43, y, 32), 1, 2, "#b8c0c2");                                                      // front sight
+  }
 
   function drawPiece(kind, x, y) {
     const [w, h, ox, oy, paint] = pieceArt[kind];
@@ -897,6 +942,7 @@ const View = (() => {
   function prop(o, state, clock, motion, smoke) {
     const {x, y, kind, tint: tone} = o;
     if (kind === "piece-block") return;
+    if (kind === "riflemount") { drawPiece(o.loot?.some(item => item.id === "leverrifle") ? "riflemount" : "riflehooks", x, y); return; }
     if (Object.hasOwn(pieceArt, kind)) { drawPiece(kind, x, y); return; }
     if (darkLook) {
       const furniture = kind === "locker" && !o.opened && World.tileAt(state.world, x, y)?.room === "Bedroom" ? "cupboard" : kind;
@@ -1831,6 +1877,7 @@ const View = (() => {
     spear: [[1,0,12,1,lightWood],[12,-1,3,3,steel],[15,0,1,1,lightSteel]],
     axe: [[1,0,10,2,woodGrip],[8,-3,4,4,darkSteel],[11,-4,2,5,lightSteel]],
     pistol: [[1,-2,7,2,darkSteel],[2,-3,6,1,steel],[2,0,2,3,darkSteel]],
+    leverrifle: [[-3,-1,5,3,woodGrip],[-2,-1,3,1,lightWood],[2,-2,4,3,darkSteel],[3,1,2,2,darkSteel],[6,-1,6,2,woodGrip],[6,-2,11,1,darkSteel],[16,-3,1,1,steel]],
     knife: [[1,0,2,2,woodGrip],[3,-1,4,2,lightSteel],[7,-1,1,1,steel]],
     machete: [[1,0,3,2,darkSteel],[4,-2,7,3,steel],[5,-2,7,1,lightSteel]],
     shovel: [[1,0,9,2,lightWood],[9,-2,4,5,steel],[12,-1,2,3,lightSteel]],
@@ -1848,6 +1895,7 @@ const View = (() => {
   const weaponSprites = new Map();
   const weaponAngles = [-1.15, -.45, .38, .95, 0, -.25, 1.28, -1.9, -.35, 1.2];   // 7-9: overhead chop (raised, mid, down)
   const chopWeapons = new Set(["axe", "hatchet", "foundrymaul"]);
+  const guns = new Set(["pistol", "leverrifle"]);                                      // aimed and fired: no swing
   const chopPhase = t => t > .17 ? 7 : t > .09 ? 8 : 9;                                // swing time left -> chop phase
   const weaponExtent = 36;
 
@@ -1868,11 +1916,12 @@ const View = (() => {
             pivot + Math.round(dx * sin + dy * cos), 1, 1);
         }
       }
-      if (id === "pistol" && phase === 5) {
+      if (guns.has(id) && phase === 5) {                       // muzzle flash at the end of the barrel
+        const reach = id === "leverrifle" ? 16 : 10;
         c.fillStyle = "#e59f52";
-        c.fillRect(pivot + side * 10 - 1, pivot - 6, 3, 3);
+        c.fillRect(pivot + side * reach - 1, pivot - 6, 3, 3);
         c.fillStyle = "#ffdf98";
-        c.fillRect(pivot + side * 10, pivot - 5, 1, 1);
+        c.fillRect(pivot + side * reach, pivot - 5, 1, 1);
       }
       weaponSprites.set(key, sprite);
     }
@@ -1883,13 +1932,13 @@ const View = (() => {
   function weaponIcon(id) {
     if (!Object.hasOwn(weaponArt,id)) return "";
     if (!weaponIcons.has(id)) {
-      const canvas = document.createElement("canvas");
-      canvas.width = 34;
+      const canvas = document.createElement("canvas"), left = Math.min(0, ...weaponArt[id].map(r => r[0]));   // the rifle stock starts behind the grip
+      canvas.width = Math.max(34, 2 * Math.max(...weaponArt[id].map(r => r[0] + r[2])) - 2 * left);
       canvas.height = 20;
       const icon = canvas.getContext("2d");
       for (const [x,y,w,h,color] of weaponArt[id]) {
         icon.fillStyle = color;
-        icon.fillRect(x*2,(y+5)*2,w*2,h*2);
+        icon.fillRect((x-left)*2,(y+5)*2,w*2,h*2);
       }
       weaponIcons.set(id,canvas.toDataURL());
     }
@@ -2464,10 +2513,10 @@ const View = (() => {
     const reachSide = (lunging || tearing) && victim ?
       (Math.sign((victim.x - a.x) - (victim.y - a.y)) || 1) : 0;
     // Held weapon angle, and the baked player animation that goes with it (raised, swing, follow-through; guard or aim when ready).
-    const weaponPhase = swing ? (heldId === "pistol" ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
-      chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (heldId === "pistol" ? 4 : 0) : 6;
+    const weaponPhase = swing ? (guns.has(heldId) ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
+      chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (guns.has(heldId) ? 4 : 0) : 6;
     const anim = !isPlayer || !alive ? null : swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
-      pose === "ready" ? ["strike", heldId === "pistol" ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
+      pose === "ready" ? ["strike", guns.has(heldId) ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
       pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
     const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide, anim);
     const imported = chars || alive && a.stats && !isPlayer && drawZombieSprite(a, x, y, scale, direction, stride.phase, clock);
@@ -2685,7 +2734,7 @@ const View = (() => {
     }
     if (isPlayer && alive) {
       const id = a.swing > 0 && state.swingVisual ? state.swingVisual.weapon : Sim.weapon(state).id;
-      const phase = a.swing > 0 ? id === "pistol" ? 5 : chopWeapons.has(id) ? chopPhase(a.swing) : a.swing > .12 ? 0 : a.swing > .06 ? 1 : 2 : 4;
+      const phase = a.swing > 0 ? guns.has(id) ? 5 : chopWeapons.has(id) ? chopPhase(a.swing) : a.swing > .12 ? 0 : a.swing > .06 ? 1 : 2 : 4;
       drawHeldWeapon(id,handX,handY,1,phase);
     }
     if (a.origin === "cinema-winner") {

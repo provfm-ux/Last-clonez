@@ -35,6 +35,8 @@ const Data = (() => {
     spear: {combat:"reach", name:"Improvised spear", group:"Weapons", weight:1.2, damage:34, range:1.9, delay:.64, effort:6, noise:2.5, wear:1.6, icon:"bat"},
     axe: {combat:"heavy", name:"Axe", group:"Weapons", weight:2.2, damage:43, range:1.4, delay:.78, effort:10, noise:5, wear:.45, icon:"bat"},
     pistol: {combat:"firearm", name:"Pistol", group:"Weapons", weight:.9, damage:62, range:7, delay:.68, effort:1, noise:20, wear:.25, firearm:true, icon:"aim"},
+    leverrifle: {combat:"firearm", name:"Lever-action rifle", group:"Weapons", weight:3.4, damage:120, range:9, delay:1.35, effort:2, noise:28, wear:.2, firearm:true,
+      ammo:"rifleammo", aim:.12, icon:"aim", detail:"Hung on the wall of the Malt house for as long as anyone can remember. Everyone said it was only for show. Drops nearly anything in one shot, if you can find rounds for it"},
     knife: {combat:"quick", name:"Kitchen knife", group:"Weapons", weight:.35, damage:18, range:1.05, delay:.35, effort:3, noise:1.5, wear:.8, icon:"bat"},
     machete: {combat:"heavy", name:"Machete", group:"Weapons", weight:1.1, damage:37, range:1.5, delay:.6, effort:7, noise:4, wear:.3, icon:"bat"},
     shovel: {combat:"heavy", name:"Garden shovel", group:"Weapons", weight:2.4, damage:33, range:1.5, delay:.82, effort:10, noise:5, wear:.22, icon:"bat"},
@@ -95,6 +97,7 @@ const Data = (() => {
     scrap: {name:"Scrap", group:"Materials", weight:.3, icon:"build"},
     tape: {name:"Duct tape", group:"Materials", weight:.1, icon:"build"},
     ammo: {name:"9 mm rounds", group:"Materials", weight:.02, icon:"aim"},
+    rifleammo: {name:"Rifle cartridges", group:"Materials", weight:.03, icon:"aim", detail:"For the lever-action rifle. Almost nobody kept these. Count every one"},
     fuel: {name:"Fuel", group:"Materials", weight:.8, icon:"bolt"},
     part: {name:"Radio component", group:"Materials", weight:.2, icon:"radio"},
     battery: {name:"Battery", group:"Materials", weight:.06, icon:"battery", detail:"Powers a flashlight"},
@@ -526,6 +529,15 @@ const Data = (() => {
     feedWake:4, feedWakeQuiet:2.2, feedCall:7,
     feedersWake:"The infected look up from the carcass.",
     chainedText:"He is chained up and lost in his game. Leave him be.",
+    // The Malt house (Westfields) was the village pub: a rifle on the wall where the pints were pulled, a sign and kegs by the door.
+    // Only 4 rounds come with it; a few more turn up later, one hidden tin per region that appears from `from` (day), 1-2 rounds each.
+    pub:{building:"Malt house", region:"fields", rounds:4, condition:70,
+      rifle:{name:"Rifle on the wall", story:"Two brass hooks where the Malt house used to pull its pints. A card tucked behind the rifle says ‘Decorative. Probably.’ The lever still works. There are four rounds in a pint glass on the shelf."},
+      sign:{name:"The Malt House sign", story:"A faded pub sign: a pint and a barley sheaf. Someone has chalked underneath it: ‘Have a pint, wait for this all to blow over.’"},
+      kegs:{name:"Empty kegs"}},
+    lateRounds:{regions:{coldvale:7, fields:9, ironworks:11, coast:13, ridge:15, reservoir:18, lighthouse:21}, rounds:[1, 2],
+      names:["Hunter's tin", "Shoebox under the floorboards", "Rusty cartridge tin", "Biscuit tin of odds and ends"],
+      story:"A handful of old rifle cartridges, wrapped in an oily rag. Somebody was saving these."},
     list:[
       {id:"whale", region:"ridge", w:7, h:4, minStart:14,
         blocks:[[-2,0],[-1,0],[0,0],[1,0],[2,0],[-2,-1],[-1,-1],[0,-1],[1,-1],[2,-1]],

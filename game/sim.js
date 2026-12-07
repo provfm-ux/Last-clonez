@@ -561,6 +561,8 @@ const Sim = (() => {
     }
     if (region !== "cinema") placeRandomFinds(world, seed, region);
     placeSetPieces(world, seed, region);
+    placePub(world, region);
+    placeLateRounds(world, seed, region);
     if (difficulty === "longhaul") {
       s.longHaul = newLongHaul();
       s.waypoint = "";
@@ -2241,6 +2243,53 @@ const Sim = (() => {
     World.sync(world);
   }
 
+  // The Malt house was the village pub: the rifle hangs on its back wall with 4 rounds, a pub sign and kegs stand by the front door.
+  // No rng at all (fixed spots), ids start with "piece-" so old saves gain them on load.
+  function placePub(world, region) {
+    const pub = Data.setPieces.pub, b = region === pub.region && world.buildings.find(x => x.name === pub.building);
+    if (!b?.door) return;
+    const doorX = Math.floor(b.door.x), wall = t => World.tileAt(world, t.x, t.y - 1)?.solid;
+    const spot = roomSpots(world, b).find(t => wall(t) && t.x !== doorX) ?? roomSpots(world, b).find(t => t.x !== doorX);
+    if (spot) world.objects.push({id:"piece-pub-rifle", kind:"riflemount", name:pub.rifle.name, story:pub.rifle.story, x:spot.x + .5, y:spot.y + .5,
+      building:b.id, zone:b.id, tint:.5, active:true, solid:false, action:"loot", searched:false,
+      loot:[{id:"leverrifle", qty:1, born:0, condition:pub.condition}, {id:"rifleammo", qty:pub.rounds, born:0, condition:100}]});
+    // Outside the front door: the first free grass tiles to either side of the step.
+    const outside = (x, y) => { const t = World.tileAt(world, x, y);
+      return t && !t.solid && !t.building && !t.baseSolid && t.surface !== "water" && t.surface !== "road" &&
+        !world.objects.some(o => o.active && Math.floor(o.x) === x && Math.floor(o.y) === y); };
+    const doorY = Math.floor(b.door.y), front = [[2, 1], [-2, 1], [2, 2], [-2, 2], [3, 1], [-3, 1], [1, 2], [-1, 2]]
+      .map(([dx, dy]) => [doorX + dx, doorY + dy]).filter(([x, y]) => outside(x, y));
+    [["pubsign", pub.sign, "landmark"], ["kegs", pub.kegs, null]].forEach(([kind, about, action], i) => {
+      const at = front[i];
+      if (!at) return;
+      world.objects.push({id:"piece-pub-" + kind, kind, name:about.name, x:at[0] + .5, y:at[1] + .5, zone:World.tileAt(world, at[0], at[1]).zone,
+        building:null, tint:.5, active:true, solid:false, ...(action ? {action, story:about.story} : {})});
+    });
+  }
+
+  // Late rifle cartridges: one small tin per listed region, hidden (inactive) until its day, in a free spot of a seeded building.
+  // Own seeded stream, ids start with "piece-". updateLateRounds shows it once the day comes.
+  function placeLateRounds(world, seed, region) {
+    const late = Data.setPieces.lateRounds, from = late.regions[region];
+    if (!from || world.underground) return;
+    const rng = Level.seeded((seed ^ 0x44c0 ^ [...region].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261)) >>> 0);
+    const homes = world.buildings.filter(b => !b.base && b.id !== world.base?.id);
+    for (let tries = 0; tries < 8 && homes.length; tries++) {
+      const b = homes[Math.floor(rng() * homes.length)], spots = roomSpots(world, b);
+      if (!spots.length) continue;
+      const t = spots[Math.floor(rng() * spots.length)], [low, high] = late.rounds;
+      world.objects.push({id:"piece-rounds", kind:"crate", name:late.names[Math.floor(rng() * late.names.length)], story:late.story,
+        x:t.x + .5, y:t.y + .5, building:b.id, zone:b.id, tint:.4, active:false, solid:false, action:"loot", searched:false, lateFrom:from,
+        loot:[{id:"rifleammo", qty:low + Math.floor(rng() * (high - low + 1)), born:0, condition:100}]});
+      return;
+    }
+  }
+
+  function updateLateRounds(s) {
+    const tin = s.world.objects.find(o => o.id === "piece-rounds");
+    if (tin && !tin.active && !tin.searched && runDay(s.minutes) >= tin.lateFrom) tin.active = true;
+  }
+
   // Optional areas: a supply cache in a named place, hidden until the area opens on the calendar (market: weekdays 08:00 to 18:00).
   // Cheap spots inside a building (no route search): free floor tiles, nearest the centre first.
   function roomSpots(world, b) {
@@ -3841,7 +3890,7 @@ const Sim = (() => {
 
   function aimChance(s, enemy = s.target) {
     const aim = enemy && enemy === s.target ? s.aim : 0;
-    return clamp(.5 * trait(s,"aim") + aim * .45 + level(s, "marksmanship") * .015 - s.player.panic * .0015 - s.player.fatigue * .001, .2, .98);
+    return clamp(.5 * trait(s,"aim") + aim * .45 + (weaponData(s).aim ?? 0) + level(s, "marksmanship") * .015 - s.player.panic * .0015 - s.player.fatigue * .001, .2, .98);
   }
 
   function inAttackRange(s, enemy, range = weaponData(s).range) {
@@ -3880,9 +3929,11 @@ const Sim = (() => {
     return target;
   }
 
+  const ammoFor = id => Data.items[id]?.ammo ?? "ammo";   // each firearm takes its own rounds (pistol: 9 mm)
+
   function weaponProblem(s, item = weapon(s)) {
     if (item.condition <= 0) return "Weapon broken";
-    if (Data.items[item.id]?.firearm && !quantity(s.player.bag, "ammo")) return "No ammo";
+    if (Data.items[item.id]?.firearm && !quantity(s.player.bag, ammoFor(item.id))) return "No ammo";
     return "";
   }
 
@@ -3988,7 +4039,7 @@ const Sim = (() => {
     p.cooldown = w.delay * (family ? 1 - .025 * level(s,family) : 1); p.staminaDelay = .7;
     p.swing = ["axe", "hatchet", "foundrymaul"].includes(item.id) ? .26 : .18;   // a chop is drawn raised, mid and down
     p.stamina = Math.max(0, p.stamina - w.effort * staminaCost(s));
-    if (w.firearm) remove(p.bag, "ammo", 1);
+    if (w.firearm) remove(p.bag, ammoFor(item.id), 1);
     const conditionBefore = item.condition;
     item.condition = Math.max(0, item.condition - w.wear * (1 - .035 * level(s,"maintenance")));
     if (conditionBefore > 0 && item.condition === 0) notify(s, w.name + " broke. Repair it in Equipment or switch weapons.", true);
@@ -4741,6 +4792,7 @@ const Sim = (() => {
     updateOutdoor(s, minutes, raining);
     if (s.longHaul && s.player.hp > 0) updateLongHaul(s);
     if (s.campaign) { updateCinemaTrap(s); updateCinemaBuff(s); }
+    updateLateRounds(s);
     if (isCampaign(s)) { updatePineRidge(s); updateEva(s); updateOptional(s); updateTide(s); updateViolinCall(s, dt); }
     if (isCampaign(s) && s.campaign.hints.objective) {
       const hint = CampaignHints.next(s.campaign.hints, s.minutes);
@@ -5453,7 +5505,7 @@ const Sim = (() => {
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,
-    weapon, unequipWeapon, weaponData, weaponProblem, damageFactor, aimChance, attackTarget, touchAttackTarget, inAttackRange,
+    weapon, unequipWeapon, weaponData, weaponProblem, ammoFor, damageFactor, aimChance, attackTarget, touchAttackTarget, inAttackRange,
     threats, notify, level, addXp, journalOf, inheritSkills, splat, moodles, sleep, unstick, season, snapshot, restore, distance, lineOfSight,
     vehicle, enterVehicle, exitVehicle, refuel, repairVehicle, vehicleRepairProblem, vehicleRepairAmount, brake, canListen, listenAtDoor,
     destination, markDestination, markStation, exploredTile, saveMapPin, markPin, removePin,

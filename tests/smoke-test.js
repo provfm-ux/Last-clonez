@@ -3262,5 +3262,39 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     reloaded?.world?.objects.find(o => o.id === "piece-whale-0")?.seen === true && old?.world?.objects.some(o => o.id === "piece-whale-0"),
     typeof reloaded === "string" ? reloaded : typeof old === "string" ? old : "");
 }
+{ // espingarda de alavanca no Malt house (o pub dos Westfields): 4 balas; mais cartuchos só mais tarde, 1-2 por área
+  const {Expedition} = context;
+  const make = region => Sim.create(42, "survival", "carer", Expedition.generator, undefined, region);
+  const fields = make("fields"), w = fields.world, pub = w.buildings.find(b => b.name === "Malt house");
+  const rack = w.objects.find(o => o.id === "piece-pub-rifle");
+  check("espingarda: está na parede do Malt house com 4 balas, e há placa e barris à porta",
+    rack?.building === pub?.id && rack.action === "loot" && Sim.quantity(rack.loot, "leverrifle") === 1 && Sim.quantity(rack.loot, "rifleammo") === 4 &&
+    w.objects.some(o => o.id === "piece-pub-pubsign" && o.action === "landmark") && w.objects.some(o => o.id === "piece-pub-kegs") &&
+    !make("coast").world.objects.some(o => o.id.startsWith("piece-pub")));
+  const p = fields.player;
+  p.bag.push({id:"leverrifle", uid:"test-rifle", condition:100, qty:1}, {id:"ammo", qty:5});
+  Sim.use(fields, p.bag.length - 2);
+  const z = World.infected(w, "test-rifle-target", p.x + .6, p.y, "walkers", context.Level.seeded(5));
+  w.enemies.push(z);
+  const dry = Sim.weaponProblem(fields);
+  p.bag.push({id:"rifleammo", qty:2});
+  const shot = Sim.attack(fields, z);
+  check("espingarda: só dispara cartuchos de espingarda (as balas de 9 mm não servem) e gasta um por tiro",
+    Sim.weapon(fields).id === "leverrifle" && dry === "No ammo" && shot && Sim.quantity(p.bag, "rifleammo") === 1 && Sim.quantity(p.bag, "ammo") === 5, dry);
+  const town = make("coldvale"), tin = town.world.objects.find(o => o.id === "piece-rounds");
+  const qty = tin ? Sim.quantity(tin.loot, "rifleammo") : 0;
+  const hidden = tin && !tin.active;
+  Sim.tick(town, .05, {});
+  const stillHidden = tin && !tin.active;
+  town.minutes += 1440 * (Data.setPieces.lateRounds.regions.coldvale - 1);
+  Sim.tick(town, .05, {});
+  check("espingarda: os cartuchos extra só aparecem a partir do dia marcado, 1 ou 2 de cada vez",
+    hidden && stillHidden && tin.active && qty >= 1 && qty <= 2 && !make("cavern").world.objects.some(o => o.id === "piece-rounds"), "qtd " + qty);
+  const saved = JSON.parse(JSON.stringify(Sim.snapshot(fields)));
+  saved.objects = saved.objects.filter(o => !o.id.startsWith("piece-pub"));
+  let old = null; try { old = Sim.restore(saved); } catch (e) { old = e.message; }
+  check("espingarda: um save antigo do Westfields carrega e ganha a espingarda na parede",
+    old?.world?.objects.some(o => o.id === "piece-pub-rifle"), typeof old === "string" ? old : "");
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

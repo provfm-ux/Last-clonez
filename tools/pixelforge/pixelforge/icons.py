@@ -253,6 +253,8 @@ WEAPON_ART = {       # the held-weapon art of game/view.js (weaponArt), so the i
     "carvedspear": [[1, 0, 12, 1, LIGHT_WOOD], [11, -1, 3, 3, LIGHT_WOOD], [14, 0, 2, 1, LIGHT_WOOD]],
     "spear": [[1, 0, 12, 1, LIGHT_WOOD], [12, -1, 3, 3, WSTEEL], [15, 0, 1, 1, WLSTEEL]],
     "axe": [[1, 0, 10, 2, WOOD_GRIP], [8, -3, 4, 4, WDSTEEL], [11, -4, 2, 5, WLSTEEL]],
+    "leverrifle": [[-3, -1, 5, 3, WOOD_GRIP], [-2, -1, 3, 1, LIGHT_WOOD], [2, -2, 4, 3, WDSTEEL], [3, 1, 2, 2, WDSTEEL],
+                   [6, -1, 6, 2, WOOD_GRIP], [6, -2, 11, 1, WDSTEEL], [16, -3, 1, 1, WSTEEL]],
     "knife": [[1, 0, 2, 2, WOOD_GRIP], [3, -1, 4, 2, WLSTEEL], [7, -1, 1, 1, WSTEEL]],
     "machete": [[1, 0, 3, 2, WDSTEEL], [4, -2, 7, 3, WSTEEL], [5, -2, 7, 1, WLSTEEL]],
     "shovel": [[1, 0, 9, 2, LIGHT_WOOD], [9, -2, 4, 5, WSTEEL], [12, -1, 2, 3, WLSTEEL]],
@@ -1030,6 +1032,17 @@ def ammo(i):
         i.rect(x, 3, x + 2, 5, i.m("#b0703a"))
         i.px(x + 1, 2, "#b0703a")
         i.rect(x, 13, x + 2, 13, i.m("#8a6a30"))
+
+
+@recipe
+def rifleammo(i):
+    """Rifle cartridges: taller than the 9 mm rounds, with a bottleneck and a pointed copper bullet."""
+    for x in (2, 7, 12):
+        i.rect(x, 7, x + 2, 14, i.m("#c9a24e"))
+        i.px(x + 1, 6, "#c9a24e")
+        i.rect(x + 1, 3, x + 1, 5, i.m("#a0643a"))
+        i.px(x + 1, 2, "#c98a5a")
+        i.rect(x, 14, x + 2, 14, i.m("#7a5a28"))
 
 
 @recipe

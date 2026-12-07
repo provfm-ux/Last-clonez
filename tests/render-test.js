@@ -958,11 +958,13 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   context.devicePixelRatio = 1; }
 
 // Cenas especiais: baleia (com infetados a comer), barracão do Ted e cemitério desenham-se de sprites em cache, de dia e de noite.
-{ const shots = {ridge:["piece-whale-0", "270x175"], coldvale:["piece-shed-0", "150x120"], fields:["piece-cemetery-2", "150x96"]};
-  for (const [region, [id, size]] of Object.entries(shots)) {
+// The Malt house pub: the rifle on the wall (seen from inside, so the roof is off), the sign and the kegs by the door.
+{ const shots = [["ridge", "piece-whale-0", "270x175"], ["coldvale", "piece-shed-0", "150x120"], ["fields", "piece-cemetery-2", "150x96"],
+    ["fields", "piece-pub-rifle", "80x70", [0, 1]], ["fields", "piece-pub-pubsign", "90x110"], ["fields", "piece-pub-kegs", "70x54"]];
+  for (const [region, id, size, [dx, dy] = [1, 2.5]] of shots) {
     const d = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, region), o = d.world.objects.find(x => x.id === id);
     View.prepare(d.world); d.look = "dark";
-    Object.assign(d.player, {x: o.x + 1, y: o.y + 2.5});
+    Object.assign(d.player, {x: o.x + dx, y: o.y + dy});
     for (let y = 0; y < d.world.height; y++) for (let x = 0; x < d.world.width; x++) d.world.explored[y * d.world.width + x] = 1;
     let e = null; for (const k of Object.keys(pieceBlits)) delete pieceBlits[k];
     try { View.render(d, 0, 1 / 60); d.minutes = 23 * 60; View.render(d, .5, 1 / 60); } catch (x) { e = x.stack.split("\n").slice(0, 2).join(" | "); }

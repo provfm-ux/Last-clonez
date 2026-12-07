@@ -117,6 +117,30 @@ const View = (() => {
     return "rgb(" + shade(n >> 16) + "," + shade(n >> 8 & 255) + "," + shade(n & 255) + ")";
   }
 
+  // Autumn palette (chosen Dec 2026): late summer turning to autumn. Greys lose their green cast, grass and leaves
+  // turn to dry ochre, low warm sun on the light faces. Applied once to colour constants and the cached ground,
+  // never per pixel per frame. Returns a hex colour (tint() and the glow cache expect hex).
+  const autumnCache = new Map();
+  function autumn(hex) {
+    let c = autumnCache.get(hex);
+    if (c) return c;
+    const n = Number.parseInt(hex.slice(1, 7), 16), alpha = hex.slice(7);
+    let r = (n >> 16) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min || 1e-9;
+    let h = max === r ? ((g - b) / d + 6) % 6 * 60 : max === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+    let s = max ? (max - min) / max : 0, v = Math.min(1, max * 1.1);
+    if (h > 55 && h < 160 && s > .17) { h = h * .4 + 24; s = Math.min(.6, s * 1.7); }
+    else if (s >= .17) s = Math.min(.8, s * 1.2);
+    else s *= .35;
+    const k = q => (q + h / 60) % 6, f = q => v - v * s * Math.max(0, Math.min(k(q), 4 - k(q), 1));
+    [r, g, b] = [f(5), f(3), f(1)];
+    const lum = clamp(.299 * r + .587 * g + .114 * b, 0, 1);
+    const light = (x, low, high) => clamp(Math.round(x * (low * (1 - lum) + high * lum) * 255), 0, 255).toString(16).padStart(2, "0");
+    c = "#" + light(r, .9, 1.08) + light(g, .92, 1) + light(b, 1.02, .86) + alpha;
+    autumnCache.set(hex, c);
+    return c;
+  }
+
   function prepare(world) {
     camera.ready = false;
     const buildings = new Map(world.buildings.map(b => [b.id, b]));
@@ -173,7 +197,7 @@ const View = (() => {
       }
       const floors = {home: t.room ? "#80735f" : "#787d69", clinic: "#708078", market: "#7d8071", workshop: "#6b6354", police: "#6d7669", fuel: "#747566"};
       if (building?.compact) floors.home = t.room === "Bedroom" ? "#6c665b" : building.color;
-      const color = surfaces[t.surface] || floors[building?.type] || world.zones[t.zone].color;
+      const color = autumn(surfaces[t.surface] || floors[building?.type] || world.zones[t.zone].color);
       const variance = t.surface === "water" ? Math.floor(t.tint * 6 - 3) : Math.floor(t.tint * 14 - 7) + ((t.x + t.y) % 2 ? -3 : 4);
       t.color = tint(color, variance);
     }
@@ -187,15 +211,18 @@ const View = (() => {
     ring(1, BLOOD[3]); ring(.72, BLOOD[0]); ring(.34, BLOOD[1]);
     const [hx, hy] = p(wx - rx * .2, wy - ry * .1); dot(hx, hy, 3, 2, BLOOD[2]);
   }
+  const TUFTS = ["#2a3a22", "#4b5f38", "#364a2a", "#5d6e42"].map(autumn);
+  const WALL_OUT = ["#667369", "#454e44", "#343f35"].map(autumn), WALL_IN = ["#727b6c", "#475248", "#39463e"].map(autumn);
+  const WALL_BRICK = ["#81665a", "#705147", "#513f3a"].map(autumn), TRUNK = ["#41382c", "#786653", "#302c24", "#8f795a"].map(autumn);
   function microDetail(t) {
     const {x, y} = t, h = ((x * 73856093) ^ (y * 19349663)) >>> 0, at = (u, v) => p(x + u, y + v);
     if (t.surface === "grass" || t.surface === "field") {
       for (let k = 0; k < 6; k++) { const q = ((h + k * 977) * 2246822519) >>> 0, [px, py] = at(.12 + (q % 76) / 100, .12 + ((q >> 7) % 76) / 100);
-        dot(px, py - 3, 2, 4, k % 3 === 0 ? "#2a3a22" : k % 3 === 1 ? "#4b5f38" : "#364a2a"); if (k === 2) dot(px + 2, py - 2, 2, 3, "#5d6e42"); }
+        dot(px, py - 3, 2, 4, TUFTS[k % 3]); if (k === 2) dot(px + 2, py - 2, 2, 3, TUFTS[3]); }
       if (t.nearHome && h % 17 === 0) {
         const [px, py] = at(.64, .62);
-        dot(px, py - 2, 1, 3, "#647252");
-        dot(px + 1, py - 3, 2, 1, "#a29371");
+        dot(px, py - 2, 1, 3, autumn("#647252"));
+        dot(px + 1, py - 3, 2, 1, autumn("#a29371"));
       }
       if (h % 6 === 0) { const [px, py] = at(.3 + (h % 40) / 100, .35); dot(px, py, 7, 3, "#4a3d26"); dot(px + 2, py - 1, 3, 2, "#5e4f30"); }
       if (h % 9 === 1) { const [px, py] = at(.55, .45); dot(px, py, 4, 3, "#6a6a62"); dot(px + 1, py - 1, 3, 1, "#8c8c82"); dot(px, py + 2, 4, 1, "#3a3a36"); }
@@ -370,7 +397,7 @@ const View = (() => {
     const cutaway = !menu && dx + dy > 0 && sq(dx, dy, 3.3);
     const height = cutaway ? 10 : fullHeight;
     if (!darkLook || !t.outside || !t.nearHome) {
-      paintWall(x, y, outline, height, t.outside ? ["#667369", "#454e44", "#343f35"] : ["#727b6c", "#475248", "#39463e"]);
+      paintWall(x, y, outline, height, t.outside ? WALL_OUT : WALL_IN);
       return;
     }
     const key = t.wallShape + ":" + height;
@@ -382,7 +409,7 @@ const View = (() => {
       try {
         ctx = sprite.getContext("2d");
         ctx.translate(halfW + 1, height + 1);
-        paintWall(0, 0, outline, height, ["#81665a", "#705147", "#513f3a"], true);
+        paintWall(0, 0, outline, height, WALL_BRICK, true);
       } finally { ctx = previous; }
       brickWalls.set(key, sprite);
     }
@@ -413,14 +440,14 @@ const View = (() => {
     poly(top, cap);
   }
 
-  const iron = ["#6b8279", "#425954", "#30463e"];
-  const plastic = ["#a5aa9a", "#68756b", "#505c53"];
-  const olive = ["#8e9673", "#5b684c", "#414f3b"];
-  const wood = ["#927d60", "#635540", "#493e32"];
-  const rubber = ["#454d43", "#262e26", "#202820"];
-  const red = ["#b86751", "#794538", "#633b32"];
-  const teal = ["#779e91", "#466f64", "#355952"];
-  const cream = ["#bfc1a9", "#8f927e", "#747c6d"];
+  const iron = ["#6b8279", "#425954", "#30463e"].map(autumn);
+  const plastic = ["#a5aa9a", "#68756b", "#505c53"].map(autumn);
+  const olive = ["#8e9673", "#5b684c", "#414f3b"].map(autumn);
+  const wood = ["#927d60", "#635540", "#493e32"].map(autumn);
+  const rubber = ["#454d43", "#262e26", "#202820"].map(autumn);
+  const red = ["#b86751", "#794538", "#633b32"].map(autumn);
+  const teal = ["#779e91", "#466f64", "#355952"].map(autumn);
+  const cream = ["#bfc1a9", "#8f927e", "#747c6d"].map(autumn);
 
   const gardenTrees = [];
   function gardenTree(x, y, tintValue, wind, pine) {
@@ -436,7 +463,7 @@ const View = (() => {
       const leaves = [["#344334", "#43533b", "#566649", "#687652"],
         ["#3e4834", "#50583d", "#656b48", "#7b7e55"],
         ["#35463b", "#455a48", "#58705a", "#6f8062"],
-        ["#444838", "#555b40", "#696d4a", "#7a7c54"]][variant];
+        ["#444838", "#555b40", "#696d4a", "#7a7c54"]][variant].map(autumn);
       for (const [cx, cy, radius] of crown) {
         for (let py = cy - radius; py <= cy + radius; py += 2) {
           for (let px = cx - radius; px <= cx + radius; px += 2) {
@@ -457,10 +484,10 @@ const View = (() => {
     const [sx, sy] = p(x, y);
     shadow(x, y, 24, 9, "#10171090");
     const left = Math.round(sx) - 27, top = Math.round(sy) - 60;
-    ctx.fillStyle = "#41382c"; ctx.fillRect(left + 25, top + 29, 5, 31);
-    ctx.fillStyle = "#786653"; ctx.fillRect(left + 25, top + 34, 2, 24);
-    ctx.fillStyle = "#302c24"; ctx.fillRect(left + 28, top + 43, 1, 15);
-    ctx.fillStyle = "#8f795a"; ctx.fillRect(left + 26, top + 52, 1, 4);
+    ctx.fillStyle = TRUNK[0]; ctx.fillRect(left + 25, top + 29, 5, 31);
+    ctx.fillStyle = TRUNK[1]; ctx.fillRect(left + 25, top + 34, 2, 24);
+    ctx.fillStyle = TRUNK[2]; ctx.fillRect(left + 28, top + 43, 1, 15);
+    ctx.fillStyle = TRUNK[3]; ctx.fillRect(left + 26, top + 52, 1, 4);
     ctx.drawImage(sprite, left + wind, top);
   }
 
@@ -3915,7 +3942,7 @@ const View = (() => {
         glow(o.x,o.y,"#ffd87a",88,state.reduceFlicker ? .32 : .26+.08*Math.sin(clock*2.2));
         glow(o.x+1.5,o.y+1.5,"#ffd87a",210,.12); // a wide, faint pool of gold that reaches into the hall
       }
-      if(o.active&&o.kind==="lamp"&&onScreen(o.x,o.y)&&Sim.gridPower(state)&&night)glow(o.x+.5,o.y,"#efdc9d",170,.28);
+      if(o.active&&o.kind==="lamp"&&onScreen(o.x,o.y)&&Sim.gridPower(state)&&night)glow(o.x+.5,o.y,"#ffb35c",170,.32);
       if(o.active&&o.kind==="gameshed"&&onScreen(o.x,o.y)&&night)glow(o.x,o.y,"#8fc4f0",70,state.reduceFlicker?.3:.26+.06*Math.sin(clock*9));
     }
     if (lit && night) glow(player.x, player.y, "#efdc9d", 190, .28);
@@ -4084,11 +4111,11 @@ const View = (() => {
       const lw = lowCanvas.width, lh = lowCanvas.height;
       ctx.setTransform(1,0,0,1,0,0);
       if (!cave) {
-        ctx.globalCompositeOperation = "saturation"; ctx.globalAlpha = .42; ctx.fillStyle = "#808080"; ctx.fillRect(0,0,lw,lh);
-        ctx.globalCompositeOperation = "multiply"; ctx.globalAlpha = 1; ctx.fillStyle = "#c6ccd4"; ctx.fillRect(0,0,lw,lh);
+        ctx.globalCompositeOperation = "saturation"; ctx.globalAlpha = .16; ctx.fillStyle = "#808080"; ctx.fillRect(0,0,lw,lh);
+        ctx.globalCompositeOperation = "multiply"; ctx.globalAlpha = 1; ctx.fillStyle = "#f4e8d6"; ctx.fillRect(0,0,lw,lh);
         ctx.globalCompositeOperation = "source-over";
         let g = ctx.createLinearGradient(0,lh * .6,0,lh); g.addColorStop(0,"rgba(120,135,150,0)"); g.addColorStop(1,"rgba(120,135,150,.075)"); ctx.fillStyle = g; ctx.fillRect(0,0,lw,lh);
-        g = ctx.createRadialGradient(lw / 2,lh * .54,lh * .3,lw / 2,lh * .54,lw * .66); g.addColorStop(0,"rgba(0,0,0,0)"); g.addColorStop(1,"rgba(0,0,0,.38)"); ctx.fillStyle = g; ctx.fillRect(0,0,lw,lh);
+        g = ctx.createRadialGradient(lw / 2,lh * .54,lh * .3,lw / 2,lh * .54,lw * .66); g.addColorStop(0,"rgba(0,0,0,0)"); g.addColorStop(1,"rgba(0,0,0,.3)"); ctx.fillStyle = g; ctx.fillRect(0,0,lw,lh);
       }
       ctx = mainCtx;
       ctx.setTransform(1,0,0,1,0,0);
@@ -4101,8 +4128,15 @@ const View = (() => {
     const darkness = night ? Math.max(.35, .90 - .34 * Sim.moonlight(state)) : clamp((Math.abs(hour-12)-5)/7,0,.67);
     if(!menu&&!cave&&darkness>0){
       const shade=ctx.createRadialGradient(width*.5,height*.54,30,width*.5,height*.54,Math.max(width,height)*.65);
-      shade.addColorStop(0,"rgba(10,20,29,"+darkness*(lit ? .15 : optics.lamp ? .36 : .68)+")");shade.addColorStop(1,"rgba(5,13,24,"+darkness+")");
+      shade.addColorStop(0,"rgba(12,20,44,"+darkness*(lit ? .15 : optics.lamp ? .36 : .68)+")");shade.addColorStop(1,"rgba(6,10,30,"+darkness+")");
       ctx.fillStyle=shade;ctx.fillRect(0,0,width,height);
+    }
+    // Autumn palette: a low golden sun around 7:00 and 19:00 (one flat soft-light fill, cheap).
+    const golden = menu || cave ? 0 : Math.max(0, 1 - Math.abs(hour - 19) / 2, 1 - Math.abs(hour - 7) / 1.2);
+    if (golden > 0) {
+      ctx.save(); ctx.globalCompositeOperation = "soft-light";
+      ctx.fillStyle = "rgba(255,138,58," + (golden * .38).toFixed(3) + ")"; ctx.fillRect(0,0,width,height);
+      ctx.restore();
     }
     if (effects) {
       if (!cave) weatherEffects(state,clock,width,height,full,currentBuilding);
@@ -4227,5 +4261,5 @@ const View = (() => {
     c.font="700 10px monospace";c.fillStyle="#d6d7ba";c.textAlign="center";
     if(world.base)c.fillText("SHELTER",ox+10*unit,oy+40*unit+15);
   }
-  return {prepare,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing};
+  return {prepare,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing,autumn};
 })();

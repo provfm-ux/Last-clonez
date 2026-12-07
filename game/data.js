@@ -196,7 +196,14 @@ const Data = (() => {
     nightshift:{name:"Night Shift", desc:"Start at 22:00 in steady rain with fast infected in town.", count:75, mix:"runners", startHour:22, weather:"rain", powerDays:0, waterDays:1},
     laststand:{name:"Last Stand", desc:"Dense crowds, frequent hordes, limited supplies and infection from bites or other wounds.", count:140, hordes:"frequent", mix:"runners", damage:145, needs:140, loot:50, startHour:18, powerDays:0, waterDays:0, infection:"wounds"},
     chamas:{name:"Chamas", desc:"Just the fight. Hordes come often, weapons are plentiful, and hunger, thirst, infection and exposure barely matter.", noStarve:true, count:120, hordes:"frequent", mix:"walkers", damage:60, needs:25, loot:170, powerDays:-1, waterDays:-1, infection:"off", exposure:"off"},
-    waves:{name:"I just want to kill zombies", desc:"Hold the house. Clear each wave, spend points at the stash between waves, and survive as long as you can.", parallel:true, afterlifeChance:0, count:0, hordes:"off", loot:140, needs:50, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true, waves:true}
+    // Arcade (parallel) mode, "I just want to kill zombies": three levels, no journal, no campaign. waveScale multiplies
+    // the infected per wave and their health (sim.js updateWaves).
+    waveseasy:{name:"Kill zombies · Easy", desc:"Arcade waves at the house. Fewer, weaker infected; they hit softly.", parallel:true, waves:true, waveScale:.75,
+      afterlifeChance:0, count:0, hordes:"off", damage:50, loot:140, needs:30, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
+    waves:{name:"Kill zombies · Moderate", desc:"Arcade waves at the house. Clear each wave, spend points at the stash, survive.", parallel:true, waves:true, waveScale:1,
+      afterlifeChance:0, count:0, hordes:"off", damage:80, loot:140, needs:50, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
+    waveshard:{name:"Kill zombies · Hard", desc:"Arcade waves at the house. More infected, tougher, and they hit hard.", parallel:true, waves:true, waveScale:1.3,
+      afterlifeChance:0, count:0, hordes:"off", damage:120, loot:140, needs:70, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true}
   };
   // Waves mode (sim.js updateWaves): budget grows each wave; kills pay points; the stash sells between waves, CoD Zombies style.
   const waveRules = {
@@ -262,7 +269,9 @@ const Data = (() => {
     nightshift:"For players comfortable navigating in darkness and rain.",
     laststand:"For experienced players seeking sustained pressure.",
     chamas:"For fighting for its own sake, with no survival grind.",
-    waves:"For clearing waves and spending points at the stash."
+    waveseasy:"Arcade, gentle.",
+    waves:"Arcade, standard.",
+    waveshard:"Arcade, punishing."
   };
   const assistFields = {
     windup:"Longer warning before infected attacks",

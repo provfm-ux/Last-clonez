@@ -430,15 +430,21 @@
   }
 
   function bestWave() {
-    const best = Math.max(Number(read("clonez-waves-best")) || 0, state.waves?.wave ?? 0);
-    write("clonez-waves-best", String(best));
+    const key = "clonez-waves-best-" + state.difficulty, best = Math.max(Number(read(key)) || 0, state.waves?.wave ?? 0);
+    write(key, String(best));
     return best;
   }
   // "I just want to kill zombies": its own title button. The setup form keeps the player's own preset afterwards.
-  function startWaves() {
+  function wavesMenu() {
+    show("I just want to kill zombies", "<p>Arcade waves at the house. Kill, collect points, buy at the stash, survive.</p>" +
+      '<div class="item-actions">' + button("Easy", "waves-mode-waveseasy") + button("Moderate", "waves-mode-waves", false, "primary") +
+      button("Hard", "waves-mode-waveshard") + "</div>", "waves-level");
+    body.querySelector('[data-action="waves-mode-waves"]').focus();
+  }
+  function startWaves(mode) {
     const previous = $("difficulty").value;
     runLevel = null;
-    $("difficulty").value = "waves"; $("start-point").value = "shelter";
+    $("difficulty").value = mode; $("start-point").value = "shelter";
     start();
     $("difficulty").value = previous;
     rememberSetup();
@@ -1106,6 +1112,7 @@
 
   let hiddenHint = "";
   function updateHud() {
+    document.body.classList.toggle("arcade", Boolean(Data.modes[state.difficulty]?.parallel));   // arcade: no journal, no hints
     const phase = state.waves?.phase;
     if (phase !== "intermission" && waveShopOpen) { waveShopOpen = false; if (phase === "active") close(); }
     if (phase === "intermission" && state.waves.wave > 0 && !waveShopOpen) waveShop();
@@ -2801,6 +2808,7 @@
     else if (action === "exit-car") { if (Sim.exitVehicle(state)) close(); updateHud(); }
     else if (action.startsWith("wave-buy-")) { Sim.buyWave(state, action.slice(9)); waveShop(); }
     else if (action === "wave-start") { Sim.startWave(state); close(); }
+    else if (action.startsWith("waves-mode-") && Data.modes[action.slice(11)]?.parallel) { close(); startWaves(action.slice(11)); }
     else if (action === "wave-box") { Sim.openBox(state); waveShop(); }
     else if (action === "wave-pap") { Sim.upgradeWeapon(state); waveShop(); }
     else if (action.startsWith("mark-")) { Sim.markDestination(state, action.slice(5)); close(); updateHud(); }
@@ -3171,7 +3179,7 @@
     "opening-btn":opening, "intro-btn":startLesson,
     "opening-skip": () => { if (Sim.skipOpening(state)) { updateHud(); save(); } },
     "hint-hide": () => { hiddenHint = $("guide-hint").textContent; updateHud(); }, "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
-    "start-btn": () => { runLevel = null; start(); }, "waves-btn": startWaves, "story-btn": () => chooseLevel("story"), "recommended-btn": () => chooseLevel("survival"), "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
+    "start-btn": () => { runLevel = null; start(); }, "waves-btn": wavesMenu, "story-btn": () => chooseLevel("story"), "recommended-btn": () => chooseLevel("survival"), "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),
     "shove-btn": shoveOrBrake, "pack-btn": bag, "gear-btn": gear, "craft-btn": crafting,

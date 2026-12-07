@@ -539,7 +539,8 @@ const Sim = (() => {
     // Story progress exists in every mode (one game); calendar, hints, Eva's departure, Pine Ridge and goals are campaign rules.
     s.campaign = newCampaign();
     if (region === "ironworks") placeIronworks(world);
-    if (town) {
+    const arcade = Boolean(Data.modes[difficulty]?.parallel);   // arcade (parallel) modes carry no story: no pages, no rumour
+    if (town && !arcade) {
       placeCampaignPages(world, seed);
       s.campaign.completed.push("radio.rumour");
     }
@@ -576,7 +577,7 @@ const Sim = (() => {
       stockGardenSeeds(s);
       notify(s, "87.6 FM · Keep your doors shut. The dead are getting up.");
       notify(s, "The shelter crate holds supplies. Open your inventory to collect them.");
-      if (s.campaign) notify(s, Data.campaignText.rumour);
+      if (s.campaign && !arcade) notify(s, Data.campaignText.rumour);
     }
     return s;
   }
@@ -3011,6 +3012,7 @@ const Sim = (() => {
   }
   // A position-free hash per kill, so drops and words never touch the world rng.
   const waveRoll = (s, salt) => (Math.imul(s.waves.kills * 31 + salt, 2654435761) >>> 0) / 4294967296;
+  const waveScale = s => Data.modes[s.difficulty]?.waveScale ?? 1;   // Easy / Moderate / Hard
   const waveLiving = s => s.world.enemies.filter(z => z.hp > 0 && z.origin === "wave");
   function spawnWaveInfected(s) {
     const w = s.waves, routes = Atmosphere.arrivals[s.world.region] ?? [], spots = routes.flatMap(route => waveSpots(s, route));
@@ -3018,7 +3020,7 @@ const Sim = (() => {
     const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)], rush = rushWave(w.wave);
     const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, rush ? "runners" : w.wave < 3 ? "walkers" : "mixed", rng, "wave");
     if (rush && z.kind !== "runner") { z.kind = "runner"; z.stats = Data.infected.runner; }
-    z.hp = Math.round(z.stats.hp * waveHealth(w.wave));
+    z.hp = Math.round(z.stats.hp * waveHealth(w.wave) * waveScale(s));
     Object.assign(z, {alert:72, chaseX:s.player.x, chaseY:s.player.y, replan:0});
     s.world.enemies.push(z);
     s.atmosphere.rng = rng.state();
@@ -3064,7 +3066,7 @@ const Sim = (() => {
     if (w.phase === "intermission") {
       w.timer -= dt;
       if (w.timer > 0) return;
-      w.wave++; w.phase = "active"; w.budget = waveCount(w.wave); w.spawnTimer = 0;
+      w.wave++; w.phase = "active"; w.budget = Math.max(1, Math.round(waveCount(w.wave) * waveScale(s))); w.spawnTimer = 0;
       notify(s, rushWave(w.wave) ? "Wave " + w.wave + ". Runners. Hold the doors." : "Wave " + w.wave + ". They are coming.", true);
       return;
     }

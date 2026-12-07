@@ -3481,5 +3481,14 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const loaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
   check("waves: power-up timers are not saved", loaded.waves.doublepoints === undefined && loaded.waves.drops === undefined);
 }
+// Arcade levels: Easy, Moderate and Hard scale the infected per wave; all three are parallel modes with waves on.
+{
+  const budget = mode => { const s = fresh(mode); s.waves = {wave:0, phase:"intermission", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; run(s, 1); return s.waves.budget; };
+  check("waves: easy, moderate and hard wave sizes", budget("waveseasy") === 5 && budget("waves") === 7 && budget("waveshard") === 9,
+    ["waveseasy", "waves", "waveshard"].map(budget).join(","));
+  const said = s => JSON.stringify(s.messages).includes(Data.campaignText.rumour.slice(0, 30));
+  check("waves: arcade has no story rumour, survival still does", !said(fresh("waves")) && said(fresh("survival")));
+  check("waves: arcade levels are parallel modes", ["waveseasy", "waves", "waveshard"].every(id => Data.modes[id].parallel && Data.modes[id].waves));
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

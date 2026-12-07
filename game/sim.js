@@ -585,8 +585,10 @@ const Sim = (() => {
   function createControl(difficulty, role, startId, options, profile) {
     if (!Object.hasOwn(Data.control.starts, startId)) throw new Error("Choose a starting point on the control map.");
     const seed = Number.isInteger(profile?.seed) && profile.seed >= 0 && profile.seed <= 999999999 ? profile.seed : Data.control.seed;
-    const s = create(seed, difficulty, role, Expedition.generator, options, Regions.home, profile);
+    const arena = Boolean(Data.modes[difficulty]?.arena);
+    const s = create(seed, difficulty, role, Expedition.generator, options, arena ? "fields" : Regions.home, profile);
     s.controlStart = startId;
+    if (arena) return placeArena(s);
     if (startId === "shelter") {
       placeStartingBat(s);
       return s;
@@ -2696,6 +2698,7 @@ const Sim = (() => {
   }
 
   function travelProblem(s, exit) {
+    if (Data.modes[s.difficulty]?.arena) return "The farm is closed for this run. Stay in the arena.";
     const connection = exit?.action === "travel" && Regions.connection(s.world.region, exit.id.slice(5));
     if (s.mode !== "play" || !connection || !s.world.objects.includes(exit) || !reachableObject(s, exit)) return "Move closer to the crossing.";
     const closed = campaignProblem(s, exit.id.slice(5));
@@ -2999,6 +3002,24 @@ const Sim = (() => {
     return spots.sort((a,b) => distance(a,center)-distance(b,center));
   }
 
+  // Arcade arena: Westfields farm, open field with hay bales. The player starts in the farmhouse by the bed; infected head for
+  // the house and the run is lost as soon as one reaches the bed. Travel is closed.
+  const arenaHouse = s => s.world.buildings.find(b => b.name === "Orchard farmhouse");
+  const arenaBed = s => s.world.objects.find(o => o.name === "Farmhouse bed");
+  function placeArena(s) {
+    const house = arenaHouse(s);
+    if (!house) throw new Error("The arena farmhouse is missing.");
+    s.player.x = house.x + 5.5; s.player.y = house.y + 4.5;
+    const seed = Math.abs(s.seed | 0);
+    for (let k = 0; k < 9; k++) {
+      const x = 20 + (seed * 31 + k * 97) % 70, y = 12 + (seed * 17 + k * 53) % 70;
+      const tile = World.tileAt(s.world, x + .5, y + .5);
+      if (!tile || tile.building || tile.solid || distance({x:x + .5, y:y + .5}, s.player) < 5) continue;
+      Object.assign(tile, {kind:"hay", solid:true, surface:"grass", hay:true});
+    }
+    World.sync(s.world);
+    return s;
+  }
   // Waves mode: rounds of infected that come at the house, kills pay points, the stash opens between waves.
   function newWaves() { return {wave:0, phase:"intermission", timer:Data.waves.intermission, budget:0, spawnTimer:0, points:0, kills:0}; }
   const rushWave = wave => wave > 0 && wave % Data.waves.special === 0;
@@ -3021,7 +3042,7 @@ const Sim = (() => {
     const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, rush ? "runners" : w.wave < 3 ? "walkers" : "mixed", rng, "wave");
     if (rush && z.kind !== "runner") { z.kind = "runner"; z.stats = Data.infected.runner; }
     z.hp = Math.round(z.stats.hp * waveHealth(w.wave) * waveScale(s));
-    const target = s.world.base?.door ?? s.player;   // wave infected walk straight to the shelter door
+    const house = arenaHouse(s), target = house ? {x:house.x + house.w / 2, y:house.y + house.h / 2} : s.world.base?.door ?? s.player;   // straight into the farmhouse
     Object.assign(z, {alert:72, chaseX:target.x, chaseY:target.y, replan:0});
     s.world.enemies.push(z);
     s.atmosphere.rng = rng.state();
@@ -3069,6 +3090,12 @@ const Sim = (() => {
       if (w.timer > 0) return;
       w.wave++; w.phase = "active"; w.budget = Math.max(1, Math.round(waveCount(w.wave) * waveScale(s))); w.spawnTimer = 0;
       notify(s, rushWave(w.wave) ? "Wave " + w.wave + ". Runners. Hold the doors." : "Wave " + w.wave + ". They are coming.", true);
+      return;
+    }
+    const bed = arenaBed(s);
+    if (bed && s.player.hp > 0 && s.world.enemies.some(z => z.hp > 0 && z.origin === "wave" && distance(z, bed) < 1.5)) {
+      s.player.hp = 0; s.deathCause = "an infected that reached the bed";
+      notify(s, "They reached the bed.", true);
       return;
     }
     const living = waveLiving(s).length;
@@ -5790,7 +5817,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {startWave, buyWave, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {startWave, buyWave, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

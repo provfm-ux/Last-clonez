@@ -3425,7 +3425,8 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   run(s, 1000);
   check("waves: first wave starts after the intermission", s.waves?.wave === 1 && s.waves.phase === "active", JSON.stringify(s.waves));
   check("waves: wave infected spawn", s.world.enemies.some(z => z.origin === "wave" && z.hp > 0));
-  check("waves: infected head for the shelter door", s.world.enemies.filter(z => z.origin === "wave").every(z => z.chaseX === s.world.base.door.x && z.chaseY === s.world.base.door.y));
+  { const house = Sim.arenaHouse(s), cx = house.x + house.w / 2, cy = house.y + house.h / 2;
+    check("waves: infected head for the farmhouse", s.world.enemies.filter(z => z.origin === "wave").every(z => z.chaseX === cx && z.chaseY === cy)); }
   s.waves.points = 100;
   check("waves: medical items are for sale", ["bandage", "painkiller", "disinfectant", "splint"].every(id => Data.waves.stash.some(e => e.id === id)));
   check("waves: stash refuses during a wave", !Sim.buyWave(s, "ammo") && s.waves.points === 100);
@@ -3482,6 +3483,17 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("waves: clear bonus grows with the wave", s.waves.phase === "intermission" && s.waves.points === points + 50 + 10 * 5, s.waves.points - points);
   const loaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
   check("waves: power-up timers are not saved", loaded.waves.doublepoints === undefined && loaded.waves.drops === undefined);
+}
+// Arcade arena: the farm, the bed as the loss line, infected head for the farmhouse, travel closed.
+{
+  const s = fresh("waves");
+  const bed = Sim.arenaBed(s), house = Sim.arenaHouse(s);
+  check("arena: starts inside the farmhouse on Westfields", s.world.region === "fields" && bed && house && s.player.x > house.x && s.player.x < house.x + house.w);
+  s.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
+  const z = World.infected(s.world, "arena-bed-test", bed.x + .8, bed.y, "walkers", () => .5, "wave");
+  s.world.enemies.push(z);
+  run(s, 1);
+  check("arena: an infected at the bed ends the run", s.player.hp <= 0 && s.deathCause === "an infected that reached the bed", s.player.hp + " " + s.deathCause);
 }
 // Arcade levels: Easy, Moderate and Hard scale the infected per wave; all three are parallel modes with waves on.
 {

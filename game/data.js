@@ -222,7 +222,8 @@ const Data = (() => {
     stash:[
       {id:"ammo", price:15, qty:10}, {id:"machete", price:40}, {id:"axe", price:60},
       {id:"rifleammo", price:25, qty:10}, {id:"pistol", price:120}, {id:"leverrifle", price:250},
-      {id:"wood", price:20, qty:2}, {id:"nails", price:10, qty:4}
+      {id:"wood", price:20, qty:2}, {id:"nails", price:10, qty:4},
+      {id:"bandage", price:15, qty:2}, {id:"painkiller", price:20, qty:2}, {id:"disinfectant", price:25}, {id:"splint", price:30}
     ],
     // Mystery box: fixed price, random weapon from the pool (seeded from the run's rng, not the shared one).
     box:{price:80, pool:["machete", "axe", "pistol", "leverrifle", "pipe", "hatchet", "foundrymaul", "shovel"]},

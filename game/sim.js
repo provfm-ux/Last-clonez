@@ -3021,7 +3021,8 @@ const Sim = (() => {
     const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, rush ? "runners" : w.wave < 3 ? "walkers" : "mixed", rng, "wave");
     if (rush && z.kind !== "runner") { z.kind = "runner"; z.stats = Data.infected.runner; }
     z.hp = Math.round(z.stats.hp * waveHealth(w.wave) * waveScale(s));
-    Object.assign(z, {alert:72, chaseX:s.player.x, chaseY:s.player.y, replan:0});
+    const target = s.world.base?.door ?? s.player;   // wave infected walk straight to the shelter door
+    Object.assign(z, {alert:72, chaseX:target.x, chaseY:target.y, replan:0});
     s.world.enemies.push(z);
     s.atmosphere.rng = rng.state();
     return true;

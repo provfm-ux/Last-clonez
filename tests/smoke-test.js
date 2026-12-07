@@ -3425,7 +3425,9 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   run(s, 1000);
   check("waves: first wave starts after the intermission", s.waves?.wave === 1 && s.waves.phase === "active", JSON.stringify(s.waves));
   check("waves: wave infected spawn", s.world.enemies.some(z => z.origin === "wave" && z.hp > 0));
+  check("waves: infected head for the shelter door", s.world.enemies.filter(z => z.origin === "wave").every(z => z.chaseX === s.world.base.door.x && z.chaseY === s.world.base.door.y));
   s.waves.points = 100;
+  check("waves: medical items are for sale", ["bandage", "painkiller", "disinfectant", "splint"].every(id => Data.waves.stash.some(e => e.id === id)));
   check("waves: stash refuses during a wave", !Sim.buyWave(s, "ammo") && s.waves.points === 100);
   s.waves.phase = "intermission"; s.waves.timer = 25;
   check("waves: stash buys with points", Sim.buyWave(s, "ammo") && s.waves.points === 85 && Sim.quantity(s.player.bag, "ammo") >= 10);

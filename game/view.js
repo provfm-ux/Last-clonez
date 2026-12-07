@@ -206,6 +206,29 @@ const View = (() => {
   const BLOOD = ["#4a0c0f", "#6a1216", "#8c1a1c", "#2c070a"];
   const GROUND_BLOOD = "#53333765";
   const dot = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+  // Critical-kill gore (Sim critical): ribs, guts and chunks in flight, then lying in the grass and fading out.
+  const BONE = ["#e8dcc4", "#b8a890"], GUTS = ["#c86a72", "#9a4850", "#e08a8c"];
+  function gore(list) {
+    const fade = Data.waves.gore.fade, life = Data.waves.gore.life;
+    for (const b of list) {
+      const [gx, gy] = p(b.x, b.y, b.z * 32), turn = b.spin % 2, x = 0, y = 0;
+      ctx.globalAlpha = Math.min(1, (life - b.age) / fade);
+      if (b.z > 0) dot(...p(b.x, b.y), 10, 3, "#0d120f50");                         // shadow while it flies
+      ctx.save(); ctx.translate(Math.round(gx), Math.round(gy)); ctx.scale(1.8, 1.8);
+      if (b.kind === "ribs") {
+        dot(x - 1, y - 8, 2, 12, BONE[1]);                                           // spine
+        for (let r = 0; r < 4; r++) { const w = 9 - r; dot(x - w + 1, y - 7 + r * 3, w - 1, 2, BONE[0]); dot(x + 1, y - 7 + r * 3, w - 1, 2, BONE[0]);
+          dot(x - w + 1, y - 6 + r * 3 + turn, 2, 1, BLOOD[2]); }
+        dot(x - 3, y + 4, 6, 2, BLOOD[1]);
+      } else if (b.kind === "guts") {
+        for (let i = 0; i < 7; i++) { const u = i * 2 - 7, v = Math.round(Math.sin(i * 1.3 + b.spin) * 3);
+          dot(x + (turn ? v : u), y + (turn ? u / 2 : v), 4, 3, GUTS[i % 2]); }
+        dot(x - 1, y - 1, 2, 1, GUTS[2]);
+      } else { dot(x - 3, y - 2, 6, 4, BLOOD[1]); dot(x - 2, y - 2, 3, 2, GUTS[1]); dot(x + 1 - turn, y, 2, 1, BONE[0]); }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
   function bloodPool(wx, wy, rx, ry, seed) {
     const ring = (k, color) => poly(Array.from({length: 10}, (_, i) => p(wx + Math.cos(i / 10 * 6.283) * rx * k * (1 + .18 * Math.sin(seed + i * 2.3)), wy + Math.sin(i / 10 * 6.283) * ry * k)), color);
     ring(1, BLOOD[3]); ring(.72, BLOOD[0]); ring(.34, BLOOD[1]);
@@ -4091,6 +4114,7 @@ const View = (() => {
       dot(bx + 4 * k + (q % 5), by + (q % 3 - 1) * k, Math.ceil(2 * k), Math.ceil(2 * k), BLOOD[1]);
       if (b.size > 1) dot(bx - 8 * k + (q % 4), by + 1 * k, Math.ceil(3 * k), Math.ceil(1 * k), BLOOD[1]);
     }
+    if (!menu && world.gore?.length) gore(world.gore);
     stack.sort((a,b)=>a.depth-b.depth);
     const reachable = state.mode === "play" ? Sim.attackTarget(state) : null;
     const combatFocus = reachable || state.target;

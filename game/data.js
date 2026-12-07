@@ -218,6 +218,8 @@ const Data = (() => {
     drops:{chance:.06, life:20, reach:.9, kinds:["maxammo", "doublepoints", "instakill", "nuke"], doublepoints:20, instakill:15, nukePoints:400,
       ammo:{ammo:20, rifleammo:10}, labels:{maxammo:"MAX AMMO", doublepoints:"DOUBLE POINTS", instakill:"INSTA-KILL", nuke:"KABOOM"}},
     // Onomatopoeia on a quarter of wave kills, by weapon family.
+    // Critical kills, now and then: the body bursts into ribs, guts and chunks that fly out, land and fade (view only, never saved).
+    gore:{chance:.12, label:"CRITICAL", pieces:["ribs", "guts", "guts", "chunk", "chunk", "chunk"], life:20, fade:5, cap:36},
     wordChance:.25, words:{firearm:["BAM", "BLAM"], heavy:["THUNK", "CHOP"], blunt:["KRAK", "BONK"], quick:["SHLK"], reach:["SHNK"], unarmed:["POW"]},
     stash:[
       {id:"ammo", price:15, qty:10}, {id:"machete", price:40}, {id:"axe", price:60},

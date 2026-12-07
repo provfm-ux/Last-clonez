@@ -3086,10 +3086,37 @@ const Sim = (() => {
     if (waveRoll(s, 1) < cfg.drops.chance) {
       (w.drops ??= []).push({x:enemy.x, y:enemy.y, kind:cfg.drops.kinds[Math.floor(waveRoll(s, 2) * cfg.drops.kinds.length)], life:cfg.drops.life});
     }
-    if (waveRoll(s, 3) < cfg.wordChance) {
+    if (waveRoll(s, 5) < cfg.gore.chance) critical(s, enemy);
+    else if (waveRoll(s, 3) < cfg.wordChance) {
       const words = cfg.words[Data.items[weapon(s).id]?.combat] ?? cfg.words.unarmed;
       s.effects.push({x:enemy.x, y:enemy.y, text:words[Math.floor(waveRoll(s, 4) * words.length)], life:.9, span:.9, color:"#ffd23a"});
     }
+  }
+  // A critical kill: blood all round, the label in red and the body parts thrown out from the hit.
+  function critical(s, enemy) {
+    const g = Data.waves.gore, list = s.world.gore ??= [];
+    for (let k = 0; k < 3; k++) splat(s, enemy.x, enemy.y, 1.6);
+    s.effects.push({x:enemy.x, y:enemy.y, text:g.label, life:1.1, span:1.1, color:"#ff3b2a"});
+    g.pieces.forEach((kind, i) => {
+      const a = waveRoll(s, 10 + i) * Math.PI * 2, v = 1.2 + waveRoll(s, 20 + i) * 2.2;
+      list.push({kind, x:enemy.x, y:enemy.y, vx:Math.cos(a) * v, vy:Math.sin(a) * v, z:.4, vz:2 + waveRoll(s, 30 + i) * 2.5,
+        spin:Math.floor(waveRoll(s, 40 + i) * 4), age:0});
+    });
+    if (list.length > g.cap) list.splice(0, list.length - g.cap);
+  }
+  function updateGore(s, dt) {
+    const list = s.world.gore, g = Data.waves.gore;
+    if (!list?.length) return;
+    for (const b of list) {
+      b.age += dt;
+      if (b.z > 0 || b.vz > 0) {
+        b.vz -= 9 * dt; b.z = Math.max(0, b.z + b.vz * dt);
+        const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt, t = World.tileAt(s.world, nx, ny);
+        if (t && !t.solid) { b.x = nx; b.y = ny; } else { b.vx = b.vy = 0; }
+        if (b.z === 0) { b.vz = 0; b.vx = b.vy = 0; }
+      }
+    }
+    s.world.gore = list.filter(b => b.age < g.life);
   }
   function collectDrop(s, kind) {
     const w = s.waves, cfg = Data.waves.drops;
@@ -3108,6 +3135,7 @@ const Sim = (() => {
   function updateWaves(s, dt) {
     if (!Data.modes[s.difficulty]?.waves || s.mode !== "play") return;
     const w = s.waves ??= newWaves(), cfg = Data.waves;
+    updateGore(s, dt);
     w.doublepoints = Math.max(0, (w.doublepoints ?? 0) - dt);
     w.instakill = Math.max(0, (w.instakill ?? 0) - dt);
     if (w.drops?.length) {
@@ -5848,7 +5876,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {startWave, buyWave, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {startWave, buyWave, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

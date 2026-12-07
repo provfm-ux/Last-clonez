@@ -3509,6 +3509,23 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("arena props: a reload keeps the same obstacles", back.world.tiles.every((t, i) => t.prop === tiles[i].prop && t.solid === tiles[i].solid));
   check("arena props: none in the main game", !fresh("normal").world.tiles.some(t => t.prop));
 }
+// Critical kills: now and then a wave kill throws ribs, guts and chunks that land, then fade away; never in the main game.
+{
+  const s = fresh("waves"), house = Sim.arenaHouse(s), at = {x:house.x - 6, y:house.y + 2};
+  s.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:99, points:0, kills:0};
+  Sim.critical(s, at);
+  const parts = s.world.gore ?? [];
+  check("critical: the body bursts into ribs and guts", parts.length === Data.waves.gore.pieces.length && parts.some(b => b.kind === "ribs") && parts.some(b => b.kind === "guts"));
+  check("critical: the label shows in red", s.effects.some(e => e.text === Data.waves.gore.label));
+  run(s, 60);
+  check("critical: the parts land and stay near the body", parts.every(b => b.z === 0 && Math.hypot(b.x - at.x, b.y - at.y) < 6));
+  run(s, Math.ceil(Data.waves.gore.life / .033) + 5);
+  check("critical: the parts fade away", !(s.world.gore ?? []).length);
+  let crits = 0; for (let k = 0; k < 400; k++) { s.waves.kills = k; if ((Math.imul(k * 31 + 5, 2654435761) >>> 0) / 4294967296 < Data.waves.gore.chance) crits++; }
+  check("critical: only some kills", crits > 20 && crits < 90, crits + "/400");
+  const n = fresh("normal"); run(n, 30);
+  check("critical: none in the main game", !n.world.gore);
+}
 // Arcade levels: Easy, Moderate and Hard scale the infected per wave; all three are parallel modes with waves on.
 {
   const budget = mode => { const s = fresh(mode); s.waves = {wave:0, phase:"intermission", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; run(s, 1); return s.waves.budget; };

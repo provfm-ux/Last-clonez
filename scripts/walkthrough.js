@@ -3,6 +3,7 @@
 // Cross, Take all, the chat form) and the real infected fight back. Only the waits between days are skipped
 // and a daily ration tops the bag up to 3 food, 3 water and 4 bandages so the run does not stall on foraging. Every problem is logged.
 // Usage: node scripts/walkthrough.js [firstStep] [lastStep]   (writes playtest-output/walkthrough.md + screenshots)
+// WT_VIDEO=1 also records the run to playtest-output/video/ and writes video-marks.txt (seconds where each boss fight starts/ends).
 "use strict";
 const fs = require("fs"), path = require("path");
 const {chromium} = require("playwright");
@@ -13,6 +14,8 @@ const log = [], issues = [];
 const note = (t) => { log.push(t); console.log(t); };
 const issue = (t) => { issues.push(t); console.log("ISSUE: " + t); };
 let page, sneaking = false;   // sneaking: never run (Westfields)
+let videoStart = 0; const marks = [];
+function mark(label) { if (!videoStart) return; const t = ((Date.now() - videoStart) / 1000).toFixed(1); marks.push(t + " " + label); note("  [video " + t + " s] " + label); }
 
 const S = (fn, arg) => page.evaluate(fn, arg);
 async function shot(name) { await page.waitForTimeout(250); await page.screenshot({path: path.join(out, "wt-" + name + ".png")}); }
@@ -37,6 +40,8 @@ async function care() {
     if (p.wounds.some(w => !w.bandaged) && use("bandage")) n++;
     if (p.hunger < 45) { for (const id of ["food", "cannedbeans", "fresh", "berries", "apple", "radish"]) if (use(id)) { n++; break; } }
     if (p.hydration < 45 && use("water")) n++;
+    const light = p.bag.find(i => i.id === "flashlight");   // underground: swap in a spare battery before the light dies
+    if (s.world.underground && light && light.charge < 15 && Sim.replaceBattery(s, light)) { if (Sim.activeLight(s) !== light) Sim.use(s, p.bag.indexOf(light)); n++; }
     return n; });
   chores += did;
   // a bite carries the virus: inject serum, brew one if the bag allows, else (driver) hand one over and count it
@@ -443,6 +448,7 @@ const STEPS = {
       }
       if (!await S(() => Sim.quantity(window.__state.player.bag, "violin")) && await walkToObject("fathill-case", "the bandstand case")) { await use("fathill-case", false, true); await takeAll(); }
       // fear: keep 7-15 tiles from the woman, in her sight, and kill the infected her violin calls (they come to us)
+      mark("pierwoman start (visit " + (visit + 1) + ")");
       const t0 = Date.now();
       while (Date.now() - t0 < 240000) {
         const w = await S(() => { const s = window.__state, p = s.player, z = s.world.enemies.find(e => e.kind === "pierwoman" && e.hp > 0);
@@ -458,7 +464,8 @@ const STEPS = {
       note("FatHill visit " + (visit + 1) + ": the woman's coat fell=" + coat + " fear=" + await S(() => window.__state.campaign.fathill.fear) + " hp=" + (await state()).hp);
       // David: wear the guard down, shove, violin, finish (only when fit for it)
       if (coat && (await state()).hp >= 60 && process.env.WT_DEBUG) fs.writeFileSync(path.join(out, "wt-save-david.json"), await S(() => JSON.stringify(Sim.snapshot(window.__state))));
-      if (coat && (await state()).hp >= 60) { const r = await hitAndRun("david", 360000); if (r?.bleeding) note("  bleeding with no bandage left"); }
+      mark("pierwoman end");
+      if (coat && (await state()).hp >= 60) { mark("david start"); const r = await hitAndRun("david", 360000); mark("david end"); if (r?.bleeding) note("  bleeding with no bandage left"); }
       if ((await state()).done.includes("fathill.bosses")) break;
       note("  hurt (" + (await state()).hp + " hp): leaving the coast to heal, back on the next low tide");
       await cross("coldvale");
@@ -517,12 +524,14 @@ const STEPS = {
     await jump(day, 9);
     if (!await cross("fields") || !await cross("reservoir")) return;
     await S(() => { const s = window.__state, i = s.player.bag.findIndex(x => x.id === "foundrymaul"); if (i >= 0 && Sim.weapon(s).id !== "foundrymaul") Sim.use(s, i); });
+    mark("vic start");
     for (let round = 0; round < 80; round++) {
       const v = await S(() => { const z = window.__state.world.enemies.find(e => e.kind === "vic" && e.hp > 0); return z && {x: z.x, y: z.y, guard: z.guard, hp: z.hp}; });
       if (!v || v.guard) break;
       await walk(v.x - .9, v.y, "Vic"); await page.click("#attack-btn").catch(() => {}); await page.waitForTimeout(300); await care();
       if ((await state()).mode !== "play") return;
     }
+    mark("vic end");
     if (await walkToObject("ai-terminal", "the assistant terminal")) {
       await use("ai-terminal");
       for (const prompt of ["Help me find the fortress coordinates.", "Who is in good health?", "Who are you replacing?", "Pip is on your list. Check the screen.", "Stand down. You are out of tokens."]) {
@@ -566,7 +575,7 @@ const STEPS = {
       }
       const arm = await S(() => window.__state.world.objects.find(o => o.name === "Armoury" && !o.searched)?.id);
       if (arm && await walkToObject(arm, "the armoury")) { await use(arm, false, true); await takeAll(); }
-      const r = await hitAndRun("pip", 420000);
+      mark("pip start (visit " + (visit + 1) + ")"); const r = await hitAndRun("pip", 420000); mark("pip end");
       if ((await state()).mode !== "play") return;
       if ((await state()).done.includes("fortress.last-boss")) break;
       note("  Pip visit " + (visit + 1) + ": " + JSON.stringify(r?.z ?? null) + ", hp " + (await state()).hp + (r?.bleeding ? ", bleeding with no bandage" : "") + ": back home to heal");
@@ -586,7 +595,9 @@ const STEPS = {
 (async () => {
   fs.mkdirSync(out, {recursive: true});
   const browser = await chromium.launch();
-  page = await browser.newPage({viewport: {width: 1100, height: 760}});
+  const viewport = {width: 1100, height: 760};
+  const context = await browser.newContext(process.env.WT_VIDEO ? {viewport, recordVideo: {dir: path.join(out, "video"), size: viewport}} : {viewport});
+  page = await context.newPage(); videoStart = process.env.WT_VIDEO ? Date.now() : 0;
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.route(origin + "**", route => {
@@ -621,5 +632,7 @@ const STEPS = {
   }
   if (errors.length) issue("Page errors: " + [...new Set(errors)].join(" | "));
   fs.writeFileSync(path.join(out, "walkthrough.md"), "# Walkthrough run\n\n" + log.map(l => "- " + l).join("\n") + "\n\n## Issues\n\n" + (issues.map(i => "- " + i).join("\n") || "- none") + "\n\nChores (eat, drink, bandage): " + chores + ". Virus infections treated with a driver serum: " + serums.length + ", with the player's own serum: " + serumsOwn.length + ". Swings " + stats.swings + ", shoves " + stats.shoves + ", back-offs from groups " + stats.backoffs + ", doors opened " + stats.doors + ".\n");
-  await browser.close();
+  if (marks.length) fs.writeFileSync(path.join(out, "video-marks.txt"), marks.join("\n") + "\n");
+  await context.close(); await browser.close();
+  if (process.env.WT_VIDEO) note("Video: " + await page.video().path());
 })();

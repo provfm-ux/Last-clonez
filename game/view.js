@@ -765,6 +765,114 @@ const View = (() => {
     ctx.drawImage(sprite, Math.round(sx) - 36, Math.round(sy) - 49);
   }
 
+  // Set pieces (Data.setPieces): bigger one-off scenery, painted once with the box primitives into a cached canvas.
+  // [canvas width, height, origin x, origin y, painter]
+  const pieceSprites = new Map();
+  const pieceArt = {
+    whale:[270, 175, 135, 112, () => {
+      const skin = ["#59616b", "#3e454e", "#2d3239"], head = ["#626a74", "#454c55", "#32373e"], bone = "#d8cfb8";
+      bloodPool(-.1, .95, 1.3, .45, 3); bloodPool(-1.4, 1.05, .5, .25, 5);
+      for (const [bx, by] of [[-2.2, -1.25], [2.3, -1.1], [-2.9, .9]]) {        // pines it snapped on the way down
+        box(bx, by, 0, .16, .16, 9, ["#6b5640", "#4b3c2d", "#372b20"]);
+        line(p(bx + .08, by + .08, 9), p(bx + .55, by + .35, 2), "#5c4a37", 3);
+        dot(...p(bx + .5, by + .4, 1), 6, 2, "#3f5a45");
+      }
+      poly([p(-2.55, -.08, 1), p(-3.25, -.95, 1), p(-3.05, -.05, 1), p(-3.25, .85, 1), p(-2.55, .1, 1)], skin[2]);   // tail flukes, flat on the ground
+      line(p(-3.25, -.95, 1), p(-3.05, -.05, 2), skin[1]); line(p(-3.05, -.05, 2), p(-3.25, .85, 1), skin[1]);
+      for (let i = 0; i < 21; i++) {
+        const x = -2.68 + i * .25, t = i / 20, big = t > .58, nose = i >= 19 ? (i - 18) * .12 : 0;
+        const shape = big ? 1 : Math.sin(t / .58 * Math.PI / 2);
+        const d = (.3 + .95 * shape) * (1 - nose), h = (big ? 26 : 4 + 20 * shape) * (1 - nose * .6), c = big ? head : skin;
+        // a rounded cross-section: wide belly, narrower flank, narrow back
+        box(x, -d / 2, 0, .27, d, h * .5, c);
+        box(x, -d * .42, h * .5, .27, d * .84, h * .32, c);
+        box(x, -d * .25, h * .82, .27, d * .5, h * .18, c);
+        if (i === 8 || i === 10) box(x + .05, -.08, h, .14, .16, 3, skin);   // the knuckles along the back
+        if (i % 3 === 1) line(p(x, d * .42, h * .7), p(x + .2, d * .42, h * .62), "#2f353d");   // wrinkles
+      }
+      for (const z of [9, 15, 20]) line(p(1.7, .64, z), p(2.3, .58, z), "#363c44");
+      line(p(1.2, .64, 3), p(2.45, .52, 3), "#1c1f23", 2);                     // the long lower jaw
+      for (let k = 0; k < 6; k++) dot(...p(1.35 + k * .2, .64, 5), 1, 2, bone);
+      dot(...p(1.4, .64, 11), 2, 2, "#0f1113");                                 // eye
+      // the wound the infected are eating from: torn flesh and ribs on the near side
+      poly([p(-.75, .64, 2), p(-.65, .58, 15), p(.35, .58, 16), p(.5, .64, 3)], BLOOD[0]);
+      poly([p(-.55, .65, 5), p(-.45, .6, 12), p(.2, .6, 13), p(.3, .65, 5)], BLOOD[1]);
+      for (const rx of [-.42, -.22, -.02, .18]) line(p(rx, .66, 5), p(rx + .04, .62, 13), bone, 2);
+      dot(...p(-.2, .7, 2), 5, 2, BLOOD[2]); dot(...p(.62, .7, 1), 4, 2, BLOOD[2]);
+    }],
+    petunias:[60, 46, 30, 34, () => {
+      shadow(0, 0, 12, 4, "#0d120f60");
+      box(-.12, -.08, 0, .2, .18, 5, ["#b46a48", "#8d4f36", "#6a3a28"]);
+      for (const [dx, dy, c] of [[.16, .1, "#9a573b"], [-.2, .15, "#8d4f36"], [.08, -.2, "#b46a48"]]) dot(...p(dx, dy, 1), 3, 2, c);
+      dot(...p(-.02, .05, 5), 6, 2, "#3b2c22");
+      for (const [dx, dy, z, c] of [[-.05, 0, 9, "#c65a9c"], [.05, .05, 11, "#e08cc4"], [-.1, .1, 7, "#a84a86"], [.12, -.05, 8, "#d06aac"]]) {
+        line(p(dx, dy, 5), p(dx, dy, z - 1), "#4f7a43"); dot(...p(dx, dy, z), 3, 3, c); dot(...p(dx, dy, z - 1), 1, 1, "#f2d36b");
+      }
+    }],
+    gameshed:[150, 120, 75, 86, () => {
+      const plank = ["#8b7155", "#6a5541", "#4d3d2f"];
+      box(-1, -.45, 0, 2, .1, 34, plank);                                     // back wall
+      box(-1, -.45, 0, .1, .8, 34, plank);                                    // side wall
+      for (const z of [8, 16, 24]) line(p(-.9, -.35, z), p(1, -.35, z), "#5d4a38");
+      poly([p(-1.1, -.55, 40), p(1.1, -.55, 40), p(1.1, .45, 33), p(-1.1, .45, 33)], "#55493e");   // roof
+      line(p(-1.1, .45, 33), p(1.1, .45, 33), "#2f2821", 2);
+      box(-.2, -.3, 0, .5, .35, 9, ["#947859", "#735943", "#514035"]);        // crate
+      box(-.12, -.25, 9, .34, .22, 11, ["#3a3d42", "#2a2c30", "#1f2124"]);    // the telly
+      poly([p(-.1, -.025, 11), p(.2, -.025, 11), p(.2, -.025, 19), p(-.1, -.025, 19)], "#7fb8e8");
+      dot(...p(.05, -.02, 16), 3, 1, "#c8e6ff");
+      box(.36, -.25, 0, .22, .16, 5, ["#2c2f2c", "#202320", "#161816"]);      // car battery
+      dot(...p(.2, -.1, 9), 2, 2, "#d8d1c0");                                 // the cup of tea
+      box(.28, .48, 0, .08, .08, 13, ["#7a6a55", "#5a4d3e", "#41372c"]);      // the post
+      line(p(.32, .52, 9), p(.05, .7, 5), "#9aa09a");
+      line(p(.05, .7, 5), p(0, .68, 10), "#9aa09a");
+    }],
+    graves:[110, 78, 55, 56, () => {
+      const stone = ["#959790", "#6f726c", "#535651"];
+      for (const [gx, tall, cross] of [[-.75, 14, false], [-.1, 17, true], [.55, 12, false]]) {
+        box(gx - .05, .02, 0, .36, .5, 2, ["#5c5040", "#463c30", "#352d24"]);
+        if (cross) {
+          box(gx + .08, -.06, 0, .08, .08, tall + 4, stone);
+          box(gx - .02, -.06, tall - 3, .28, .08, 4, stone);
+        } else {
+          box(gx, -.08, 0, .26, .1, tall, stone);
+          dot(...p(gx + .13, .02, tall - 4), 4, 1, "#4a4d49");
+        }
+      }
+      dot(...p(.3, .35, 1), 4, 2, "#a33b4a"); dot(...p(.32, .37, 2), 2, 1, "#d46a7a");   // flowers someone left
+    }],
+    oldsedan:[150, 96, 75, 62, () => {
+      const paint = ["#6f8782", "#516763", "#3c4d4a"], glass = ["#4d5f68", "#3b4a52", "#2c383f"], tyre = ["#262624", "#1b1b1a", "#121211"];
+      shadow(0, 0, 50, 15, "#0d120f80");
+      for (const [wx, wy] of [[-.68, -.42], [.5, -.42], [-.68, .34], [.5, .34]]) box(wx, wy, 0, .2, .08, 7, tyre);
+      box(-.98, -.4, 3, 1.96, .8, 9, paint);
+      box(-.98, -.4, 3, .1, .8, 6, ["#c7c3ae", "#a19e8c", "#7f7c6e"]);        // chrome bumper
+      box(.88, -.4, 3, .1, .8, 6, ["#c7c3ae", "#a19e8c", "#7f7c6e"]);
+      box(-.45, -.34, 12, .95, .68, 9, glass);
+      box(-.42, -.31, 20, .89, .62, 2, paint);
+      dot(...p(.98, -.25, 9), 3, 2, "#e8dca0"); dot(...p(.98, .25, 9), 3, 2, "#e8dca0");
+      line(p(-.3, .41, 11), p(.4, .41, 11), "#4a4d44");
+      dot(...p(.1, .35, 15), 3, 2, "#e9e3cc");                                // the note on the dash
+    }]
+  };
+
+  function drawPiece(kind, x, y) {
+    const [w, h, ox, oy, paint] = pieceArt[kind];
+    let sprite = pieceSprites.get(kind);
+    if (!sprite) {
+      sprite = document.createElement("canvas");
+      sprite.width = w; sprite.height = h;
+      const previous = ctx;
+      try {
+        ctx = sprite.getContext("2d");
+        ctx.translate(ox, oy);
+        paint();
+      } finally { ctx = previous; }
+      pieceSprites.set(kind, sprite);
+    }
+    const [sx, sy] = p(x, y);
+    ctx.drawImage(sprite, Math.round(sx) - ox, Math.round(sy) - oy);
+  }
+
   let smokeSprite;
   function campfireSmoke(x, y, clock) {
     if (!smokeSprite) {
@@ -788,6 +896,8 @@ const View = (() => {
 
   function prop(o, state, clock, motion, smoke) {
     const {x, y, kind, tint: tone} = o;
+    if (kind === "piece-block") return;
+    if (Object.hasOwn(pieceArt, kind)) { drawPiece(kind, x, y); return; }
     if (darkLook) {
       const furniture = kind === "locker" && !o.opened && World.tileAt(state.world, x, y)?.room === "Bedroom" ? "cupboard" : kind;
       if (kind === "tent" && drawPropSprite("tent", x, y)) return;
@@ -2337,8 +2447,10 @@ const View = (() => {
     // An infected winding up, striking or holding on turns to its victim: its heading is the last step it took, which after a
     // shove, a stagger or the survivor circling round can point away, and from behind the reaching arms are hidden by the body.
     const lunging = !isPlayer && alive && a.stats && (a.windup > 0 || a.swing > 0 || state.grab?.id === a.id);
-    const victim = lunging && a.windupTarget === "eva" && state.world?.npc ? state.world.npc : state.player;
-    const toVictim = lunging && victim && Math.hypot(victim.x - a.x, victim.y - a.y) > .05;
+    // Kneeling at a carcass (set pieces): turned to it, the arms dip in and out every second or so.
+    const feeding = !lunging && !isPlayer && alive && a.feedOn && !moving;
+    const victim = feeding ? a.feedOn : lunging && a.windupTarget === "eva" && state.world?.npc ? state.world.npc : state.player;
+    const toVictim = (lunging || feeding) && victim && Math.hypot(victim.x - a.x, victim.y - a.y) > .05;
     const dx = ready ? state.target.x - a.x : toVictim ? victim.x - a.x : swing?.dx ?? a.headingX ?? (a.face < 0 ? -1 : 1);
     const dy = ready ? state.target.y - a.y : toVictim ? victim.y - a.y : swing?.dy ?? a.headingY ?? 0;
     const across = dx - dy, depth = dx + dy;
@@ -2348,7 +2460,8 @@ const View = (() => {
     const profile = !axial && screenY <= screenX * .414;
     const direction = Number(across < 0) + 2 * Number(depth < 0 && !profile) +
       4 * Number(axial) + 8 * Number(profile);
-    const reachSide = lunging && victim ?
+    const tearing = feeding && (clock * .8 + (a.phase ?? 0)) % 1 < .55;
+    const reachSide = (lunging || tearing) && victim ?
       (Math.sign((victim.x - a.x) - (victim.y - a.y)) || 1) : 0;
     // Held weapon angle, and the baked player animation that goes with it (raised, swing, follow-through; guard or aim when ready).
     const weaponPhase = swing ? (heldId === "pistol" ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
@@ -2377,10 +2490,26 @@ const View = (() => {
         drawHeldWeapon(heldId, Math.round(grip[0] + (lift ? lift[0] * side * scale : 0)), Math.round(grip[1] + (lift ? lift[1] * scale : 0)), side, phase);
       }
     }
+    if (alive && !isPlayer && a.stats) headwear(a, x, y - Math.round((imported ? zombieHeight : spriteHeight) * scale), scale);
     if (alive && (a.windup > 0 || a.stats && a.alert > 0)) {
       const height = Math.round((imported ? zombieHeight : spriteHeight) * scale);
       ctx.fillStyle = a.windup > 0 ? "#ff987d" : "#cb735b";
       ctx.fillRect(Math.round(x), Math.round(y) - height - 5, 2, a.windup > 0 ? 5 : 3);
+    }
+  }
+
+  // Little extras on a head: the chained gamer's headphones, and the odd walker wearing a traffic cone (one in ~45 plain walkers,
+  // from a hash of its spawn phase, so it never changes and costs nothing in the simulation).
+  const coneHead = a => a.kind === "walker" && !a.headphones && ((Math.floor((a.phase ?? 0) * 104729) >>> 0) % 45) === 7;
+  function headwear(a, x, top, scale) {
+    const k = Math.max(1, Math.round(scale)), cx = Math.round(x);
+    if (a.headphones) {
+      dot(cx - 5 * k, top + 6 * k, 2 * k, 4 * k, "#1d1f22"); dot(cx + 3 * k, top + 6 * k, 2 * k, 4 * k, "#1d1f22");
+      dot(cx - 4 * k, top + 2 * k, 8 * k, k, "#2c2f33"); dot(cx + 3 * k, top + 7 * k, k, k, "#c94c3c");
+    } else if (coneHead(a)) {
+      dot(cx - 4 * k, top + 3 * k, 8 * k, 2 * k, "#c8581f");
+      dot(cx - 3 * k, top - k, 6 * k, 4 * k, "#e2702a"); dot(cx - 2 * k, top - 4 * k, 4 * k, 3 * k, "#e2702a");
+      dot(cx - k, top - 6 * k, 2 * k, 2 * k, "#e2702a"); dot(cx - 3 * k, top + k, 6 * k, k, "#ece4d0");
     }
   }
 
@@ -3514,6 +3643,7 @@ const View = (() => {
         glow(o.x+1.5,o.y+1.5,"#ffd87a",210,.12); // a wide, faint pool of gold that reaches into the hall
       }
       if(o.active&&o.kind==="lamp"&&onScreen(o.x,o.y)&&Sim.gridPower(state)&&night)glow(o.x+.5,o.y,"#efdc9d",170,.28);
+      if(o.active&&o.kind==="gameshed"&&onScreen(o.x,o.y)&&night)glow(o.x,o.y,"#8fc4f0",70,state.reduceFlicker?.3:.26+.06*Math.sin(clock*9));
     }
     if (lit && night) glow(player.x, player.y, "#efdc9d", 190, .28);
     if (effects && night && !cave) windowGlow(state,full,clock,onScreen,known);

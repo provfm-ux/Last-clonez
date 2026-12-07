@@ -3285,6 +3285,40 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("cenas: gravar e carregar mantém a cena; um save antigo sem ela carrega e ganha a baleia",
     reloaded?.world?.objects.find(o => o.id === "piece-whale-0")?.seen === true && old?.world?.objects.some(o => o.id === "piece-whale-0"),
     typeof reloaded === "string" ? reloaded : typeof old === "string" ? old : "");
+  // Encontros improváveis (dez 2026): polvo em Lowtide, carrinha de VHS em Slagline, estação do tempo em Highmoor
+  const near = (st, o) => Object.assign(st.player, {x:o.x, y:o.y + 1.7, path:[]});
+  const seeds = [1, 7, 42, 99, 2026, 31337, 5, 11, 123, 777];
+  check("encontros: as 3 cenas aparecem em 10 sementes, longe das saídas e sem tapar o caminho", ["lowtide", "slagline", "highmoor"].every(region =>
+    seeds.every(seed => { const st = Sim.create(seed, "survival", "carer", Expedition.generator, undefined, region);
+      const id = {lowtide:"piece-octopus-0", slagline:"piece-vhs-0", highmoor:"piece-forecast-0"}[region], o = st.world.objects.find(x => x.id === id);
+      return o && World.route(st.world, st.world.start.x, st.world.start.y, o.x, o.y + 1.7, 0, true).length; })));
+  const marsh = make("lowtide"), octo = marsh.world.objects.find(o => o.id === "piece-octopus-0");
+  near(marsh, octo);
+  check("encontros: o polvo conta a história e desinsufla com a válvula, uma vez só",
+    Sim.contextual(marsh, octo) && /not my stop/.test(octo.story) && /when the sea gets here/.test(Sim.usePiece(marsh, octo)) &&
+    octo.used && Sim.usePiece(marsh, octo) === false);
+  const junction = make("slagline"), van = junction.world.objects.find(o => o.id === "piece-vhs-0"), tape = junction.world.objects.find(o => o.id === "piece-vhs-1");
+  near(junction, van);
+  const before = Sim.usePiece(junction, van), food = Sim.quantity(junction.player.bag, "food");
+  near(junction, tape);
+  const took = Sim.usePiece(junction, tape);
+  near(junction, van);
+  junction.world.enemies.forEach(z => { z.alert = 0; });
+  const z0 = junction.world.enemies.find(z => z.hp > 0);
+  if (z0) Object.assign(z0, {x:van.x + 3, y:van.y + 1.5});
+  const posted = Sim.usePiece(junction, van);
+  check("encontros: a carrinha só aceita depois de apanhar a fita; devolver faz barulho e abre o cacifo uma vez",
+    before === false && took && !tape.active && /LATE/.test(posted) && Sim.quantity(junction.player.bag, "food") === food + 1 &&
+    (!z0 || z0.alert > 0) && Sim.usePiece(junction, van) === false);
+  const moor = make("highmoor"), station = moor.world.objects.find(o => o.id === "piece-forecast-0");
+  near(moor, station);
+  const bulletin = Sim.usePiece(moor, station);
+  check("encontros: a manivela dá a hora real da próxima chuva e pode repetir-se",
+    /Fog indoors\. (Rain from \d\d:\d\d\.|Rain overhead|Dry)/.test(bulletin) && typeof Sim.usePiece(moor, station) === "string", bulletin);
+  let back = null; try { back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(junction)))); } catch (e) { back = e.message; }
+  check("encontros: gravar e carregar mantém a fita apanhada e o cacifo aberto",
+    back?.world?.objects.find(o => o.id === "piece-vhs-0")?.used === true && back.world.objects.find(o => o.id === "piece-vhs-1")?.active === false,
+    typeof back === "string" ? back : "");
 }
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

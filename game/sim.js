@@ -3820,6 +3820,31 @@ const Sim = (() => {
     return true;
   }
 
+  // A set piece with something to do (Data.setPieces prop `use`): one gesture, a visible answer, saved as o.used.
+  function pieceProp(o) {
+    const m = /^piece-([a-z]+)-(\d+)$/.exec(o?.id ?? "");
+    return m ? Data.setPieces.list.find(piece => piece.id === m[1])?.props[Number(m[2])] ?? null : null;
+  }
+
+  function usePiece(s, o) {
+    const use = pieceProp(o)?.use;
+    if (!use || o.action !== "landmark" || !o.active || o.used && !use.repeat || !onFootAt(s, o)) return false;
+    if (use.needs !== undefined && !s.world.objects.find(x => x.id === o.id.replace(/\d+$/, use.needs))?.used) { notify(s, use.needsText, true); return false; }
+    let text = use.text;
+    if (use.forecast) {
+      const wait = minutesToRain(s), at = (s.minutes + wait) % 1440, P = Data.setPieces;
+      text = text.replace("{rain}", wait === Infinity ? P.dry : wait === 0 ? P.rainNow :
+        P.rainSoon.replace("{time}", String(Math.floor(at / 60)).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0")));
+    }
+    if (!o.used) addXp(s, "foraging", 3);
+    o.used = true; o.seen = true;
+    if (o.kind === "vhstape") { o.active = false; World.sync(s.world); }
+    for (const [id, qty] of use.give ?? []) add(s.player.bag, id, qty);
+    if (use.noise) noise(s, o.x, o.y, use.noise);
+    notify(s, o.name + ": " + text, true);
+    return text;
+  }
+
   function recruit(s) {
     const npc = s.world.npc;
     if (npc.mode !== "injured" || distance(s.player, npc) > 1.85) return false;
@@ -5453,7 +5478,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {tuning, pieceProp, usePiece, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

@@ -852,8 +852,96 @@ const View = (() => {
       dot(...p(.98, -.25, 9), 3, 2, "#e8dca0"); dot(...p(.98, .25, 9), 3, 2, "#e8dca0");
       line(p(-.3, .41, 11), p(.4, .41, 11), "#4a4d44");
       dot(...p(.1, .35, 15), 3, 2, "#e9e3cc");                                // the note on the dash
-    }]
+    }],
+    // Unlikely encounters: an inflatable octopus on a bus shelter inland, a video rental van, a roadside weather station.
+    octoshelter:[210, 190, 105, 138, () => octoShelter(false)],
+    octoshelterUsed:[210, 190, 105, 138, () => octoShelter(true)],
+    vhsvan:[170, 116, 85, 74, () => vhsVan(false)],
+    vhsvanUsed:[170, 116, 85, 74, () => vhsVan(true)],
+    vhstape:[34, 26, 17, 17, () => {
+      shadow(0, 0, 8, 3, "#0d120f60");
+      box(-.16, -.1, 0, .32, .2, 4, ["#2a2a2c", "#1c1c1e", "#121214"]);
+      poly([p(-.1, .1, 1), p(.1, .1, 1), p(.1, .1, 3), p(-.1, .1, 3)], "#e9e3cc");
+      dot(...p(0, .1, 2), 2, 1, "#c8423a");
+    }],
+    weatherbox:[110, 150, 55, 118, () => weatherStation(false)],
+    weatherboxUsed:[110, 150, 55, 118, () => weatherStation(true)]
   };
+
+  const blob = (x, y, rx, ry, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
+
+  function octoShelter(flat) {
+    const steel = ["#8c949a", "#6a7278", "#4e555a"], pink = ["#e8899b", "#c86a7e", "#a45064"], glass = "#9fc4d455";
+    shadow(0, .1, 70, 20, "#0d120f70");
+    for (const px of [-1.1, 1.0]) box(px, -.45, 0, .08, .08, 46, steel);                 // back posts
+    for (const px of [-1.1, 1.0]) box(px, .35, 0, .08, .08, 46, steel);                  // front posts
+    poly([p(-1.05, -.4, 2), p(1.0, -.4, 2), p(1.0, -.4, 44), p(-1.05, -.4, 44)], glass);    // back glass
+    box(-1.2, -.55, 46, 2.4, 1.0, 3, ["#59626a", "#454c53", "#33393e"]);                 // roof
+    box(-.7, -.3, 0, 1.4, .3, 7, ["#8a6d52", "#6b543f", "#4f3e2f"]);                     // bench
+    box(-.45, -.25, 7, .1, .08, 4, ["#3f6fb0", "#2f568a", "#223f66"]);                   // the tiny wellies
+    box(-.3, -.25, 7, .1, .08, 4, ["#3f6fb0", "#2f568a", "#223f66"]);
+    dot(...p(.2, -.18, 8), 4, 3, "#efe9d4");                                             // the note
+    box(1.45, .3, 0, .06, .06, 26, steel);                                               // bus stop sign
+    box(1.3, .28, 22, .36, .1, 14, ["#f2f2ea", "#d6d6cc", "#b4b4aa"]);
+    dot(...p(1.48, .38, 30), 6, 3, flat ? "#2a2f33" : "#2f6a3a");
+    if (flat) {
+      // deflated: a pink sheet over the roof, limp tentacles hanging down, the timetable readable again
+      for (const tx of [-1.2, -.5, .3, 1.15]) line(p(tx, .5, 47), p(tx + .06, .56, 10 + (tx + 1.2) * 5), pink[2], 6);
+      poly([p(-1.3, -.62, 50), p(1.3, -.62, 50), p(1.35, .55, 47), p(-1.35, .55, 47)], pink[1]);
+      blob(...p(0, 0, 51), 34, 9, pink[0]);
+      blob(...p(-.2, .05, 53), 18, 6, pink[1]);
+      for (const ex of [-.3, .15]) line(p(ex - .07, .45, 51), p(ex + .07, .45, 51), "#2a1d22", 2);   // eyes, now sleepy
+      poly([p(1.33, .39, 23), p(1.62, .39, 23), p(1.62, .39, 35), p(1.33, .39, 35)], "#f7f4e6");
+      for (const z of [26, 29, 32]) line(p(1.37, .39, z), p(1.58, .39, z), "#5b5f63");
+      return;
+    }
+    // inflated: a big dome on the roof with tentacles curling over the edges, one through the sign
+    for (const [tx, ty, ex, ey, ez] of [[-.9, .4, -1.5, .7, 8], [-.5, .5, -.6, .9, 4], [.6, .5, .9, .9, 6], [-1.1, -.3, -1.7, -.4, 12]]) {
+      line(p(tx, ty, 50), p(ex, ey, ez + 14), pink[2], 7);
+      line(p(ex, ey, ez + 14), p(ex + .15, ey + .05, ez), pink[1], 6);
+      blob(...p(ex + .2, ey + .05, ez), 4, 3, pink[0]);
+    }
+    line(p(.9, .3, 50), p(1.45, .36, 30), pink[2], 7);                                    // straight through the timetable
+    line(p(1.45, .36, 30), p(1.75, .45, 22), pink[1], 6);
+    blob(...p(0, 0, 52), 44, 12, pink[2]);                                                // the skirt sitting on the roof
+    blob(...p(0, 0, 70), 34, 24, pink[1]);                                                // the mantle
+    blob(...p(-.1, -.1, 76), 26, 17, pink[0]);
+    blob(...p(-.2, -.2, 84), 8, 5, "#f7c3cd");                                            // the shine on the plastic
+    for (const ex of [-.35, .2]) { blob(...p(ex, .45, 60), 6, 6, "#fdfbf5"); blob(...p(ex, .47, 59), 3, 3, "#2a1d22"); }
+  }
+
+  function vhsVan(open) {
+    const body = ["#ddd6c4", "#b9b19e", "#948c7a"], tyre = ["#262624", "#1b1b1a", "#121211"];
+    shadow(0, 0, 58, 17, "#0d120f80");
+    for (const [wx, wy] of [[-.8, -.45], [.6, -.45], [-.8, .37], [.6, .37]]) box(wx, wy, 0, .22, .08, 8, tyre);
+    box(-1.1, -.45, 4, 2.2, .9, 30, body);
+    box(.7, -.42, 18, .38, .84, 10, ["#4d5f68", "#3b4a52", "#2c383f"]);                  // windscreen
+    for (const [z, c] of [[12, "#c8423a"], [16, "#e8a23a"], [20, "#3f6fb0"]]) line(p(-1.05, .46, z), p(.65, .46, z), c, 3);   // stripes
+    poly([p(-.85, .46, 22), p(-.1, .46, 22), p(-.1, .46, 31), p(-.85, .46, 31)], "#1d2226");  // the window display
+    for (let i = 0; i < 5; i++) poly([p(-.8 + i * .14, .46, 23), p(-.7 + i * .14, .46, 23), p(-.7 + i * .14, .46, 30), p(-.8 + i * .14, .46, 30)],
+      ["#c8423a", "#e8dca0", "#3f6fb0", "#6aa86a", "#e8a23a"][i]);
+    poly([p(.05, .46, 24), p(.35, .46, 24), p(.35, .46, 27), p(.05, .46, 27)], "#0d0f10"); // the return slot
+    dot(...p(.2, .46, 29), 2, 2, "#f05a3a");                                               // the one light still on
+    poly([p(-.4, .46, 6), p(.05, .46, 6), p(.05, .46, 16), p(-.4, .46, 16)], open ? "#141618" : "#8a8f93");   // side locker
+    if (open) { line(p(.05, .46, 6), p(.25, .62, 6), "#8a8f93", 3); line(p(.25, .62, 6), p(.25, .62, 16), "#8a8f93", 3); }
+    else dot(...p(-.05, .46, 11), 2, 2, "#3a3d40");
+  }
+
+  function weatherStation(cranked) {
+    const wood = ["#efeee6", "#cfcdc2", "#aaa89c"], steel = ["#8c949a", "#6a7278", "#4e555a"];
+    shadow(0, 0, 30, 10, "#0d120f60");
+    for (const [lx, ly] of [[-.45, -.2], [-.05, -.2], [-.45, .15], [-.05, .15]]) box(lx, ly, 0, .05, .05, 16, steel);
+    box(-.5, -.25, 16, .5, .45, 16, wood);                                                 // louvred screen
+    for (const z of [19, 23, 27]) line(p(-.48, .2, z), p(0, .2, z), "#9a988c");
+    box(.35, -.05, 0, .07, .07, 58, steel);                                                // mast
+    line(p(.38, -.02, 58), p(.18, -.02, 62), "#5b6268", 2); line(p(.38, -.02, 58), p(.58, -.02, 62), "#5b6268", 2);
+    dot(...p(.16, -.02, 62), 3, 3, "#c8cdd0"); dot(...p(.6, -.02, 62), 3, 3, "#c8cdd0");     // anemometer cups
+    box(.15, .05, 12, .4, .2, 18, ["#3a3f44", "#2b2f33", "#1f2225"]);                      // the display box
+    poly([p(.2, .25, 18), p(.5, .25, 18), p(.5, .25, 27), p(.2, .25, 27)], cranked ? "#2a2010" : "#0f1a12");
+    for (const z of [20, 23]) line(p(.23, .25, z), p(.47, .25, z), cranked ? "#f0b040" : "#5fd07a");
+    dot(...p(.34, .25, 31), 3, 3, "#7dff9a");                                              // ALL CLEAR, blinking forever
+    line(p(.55, .15, 20), p(.68, .2, 17), "#6a7278", 2); dot(...p(.68, .2, 17), 2, 2, "#c8423a");   // the crank
+  }
 
   function drawPiece(kind, x, y) {
     const [w, h, ox, oy, paint] = pieceArt[kind];
@@ -897,7 +985,7 @@ const View = (() => {
   function prop(o, state, clock, motion, smoke) {
     const {x, y, kind, tint: tone} = o;
     if (kind === "piece-block") return;
-    if (Object.hasOwn(pieceArt, kind)) { drawPiece(kind, x, y); return; }
+    if (Object.hasOwn(pieceArt, kind)) { drawPiece(o.used && pieceArt[kind + "Used"] ? kind + "Used" : kind, x, y); return; }
     if (darkLook) {
       const furniture = kind === "locker" && !o.opened && World.tileAt(state.world, x, y)?.room === "Bedroom" ? "cupboard" : kind;
       if (kind === "tent" && drawPropSprite("tent", x, y)) return;

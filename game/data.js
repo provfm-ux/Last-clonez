@@ -530,6 +530,7 @@ const Data = (() => {
   const setPieces = {
     feedWake:4, feedWakeQuiet:2.2, feedCall:7,
     feedersWake:"The infected look up from the carcass.",
+    rainSoon:"Rain from {time}.", rainNow:"Rain overhead. Clearing later.", dry:"Dry until further notice.",
     chainedText:"He is chained up and lost in his game. Leave him be.",
     list:[
       {id:"whale", region:"ridge", w:7, h:4, minStart:14,
@@ -552,9 +553,37 @@ const Data = (() => {
           {kind:"graves", dx:-1.5, dy:-.5, name:"Old headstones"},
           {kind:"graves", dx:1.5, dy:-.5, name:"Old headstones"},
           {kind:"oldsedan", dx:1, dy:1.5, name:"Old sedan at the cemetery gate", action:"loot",
-            story:"The keys are still in it and the radio is stuck on the emergency broadcast. A note on the dash, in a brother's hand: ‘They're coming to get you, Barbra. Not funny any more.’",
+            story:"The keys are still in it and the radio is stuck on the emergency broadcast. A note on the dash, in a brother's hand: ‘I'll stop teasing you about this place, Barbra. Promise. Wait for me by the car.’ Nobody came back for it.",
             loot:[["flashlight",1],["food",1],["water",1]]}],
-        infected:[[-1.8,.6],[2.2,.4]]}
+        infected:[[-1.8,.6],[2.2,.4]]},
+      // Unlikely encounters (brief "Encontros Improváveis", Dec 2026): odd before funny, one focal prop, at most two interactions.
+      // A prop's `use` adds a button after Look: needs = index of a sibling prop that must be used first; give = items; noise = radius;
+      // forecast = the text gets the real time of the next rain; repeat = can be used again. Its state is `used` on the object.
+      {id:"octopus", region:"lowtide", w:5, h:4, minStart:12,
+        blocks:[[-1,-1],[0,-1],[1,-1]],
+        props:[
+          {kind:"octoshelter", dx:0, dy:-.6, name:"Bus shelter with an octopus", action:"landmark",
+            story:"A giant inflatable octopus from a water park sits on the roof of a bus shelter, miles inland. One tentacle has gone straight through the timetable. On the bench there is a pair of tiny wellies and a note: ‘Sorry. It’s not my stop.’",
+            use:{verb:"Turn the valve", text:"The octopus lets out a long, tired sigh and folds over the roof. Under it, the timetable reads: ‘Next service: when the sea gets here.’",
+              after:"A deflated octopus drapes over the bus shelter like wet washing. The timetable reads: ‘Next service: when the sea gets here.’"}}]},
+      {id:"vhs", region:"slagline", w:9, h:4, minStart:12,
+        blocks:[[-1,-1],[0,-1],[1,-1],[-1,0],[0,0],[1,0]],
+        props:[
+          {kind:"vhsvan", dx:0, dy:-.4, name:"Video rental van", action:"landmark",
+            story:"A video rental van, abandoned by the fence. Everything is dead except the return slot, which still stamps LATE on whatever goes in. The window display offers ‘Beach Day III: Still Raining’. A small locker on the side is shut.",
+            use:{verb:"Post the overdue tape", needs:1, needsText:"The slot wants a tape. Someone must have one out.", noise:7, give:[["bandage",1],["food",1]],
+              text:"The slot swallows the tape and stamps it LATE with a clack you can hear across the yard. The side locker pops open: a bandage and a tin, left as a deposit.",
+              after:"The van's locker hangs open. The return slot is still waiting for the next late tape."}},
+          {kind:"vhstape", dx:-3.6, dy:1.2, name:"Overdue video tape", action:"landmark",
+            story:"A video tape in a scuffed case, three years overdue. The sticker says ‘Be kind, rewind’. It has not been rewound.",
+            use:{verb:"Take the tape", text:"You take the tape. The van's return slot is just over there."}}]},
+      {id:"forecast", region:"highmoor", w:5, h:4, minStart:12,
+        blocks:[[0,-1],[1,-1]],
+        props:[
+          {kind:"weatherbox", dx:.4, dy:-.6, name:"Roadside weather station", action:"landmark",
+            story:"A small weather station by the road. A light marked ALL CLEAR blinks over and over, and a little airport display prints tomorrow's date. There is a crank on the side.",
+            use:{verb:"Turn the crank", forecast:true, repeat:true,
+              text:"The display clicks over: ‘Fog indoors. {rain}’ The ALL CLEAR light keeps blinking. Someone still winds it up."}}]}
     ]
   };
   // Random finds: a few seeded containers per region, each a different little story. Loot is rolled by tier.

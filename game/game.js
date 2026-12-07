@@ -2135,7 +2135,7 @@
       button(night ? "Wait until dawn" : "Wait until dusk", "restwait-" + id + "-" + (night ? "dawn" : "dusk"));
   }
 
-  function objectPanel(o, feedback = "") {
+  function objectPanel(o, feedback = "", pieceText = "") {
     if (!o?.active) return;
     if (Chronicle.isScene(o) || o.action === "ledger-desk") { ledgerPanel(o); return; }
     if (o.delivery && Sim.readDispatchReport(state,o)) { save(); ledgerReport(o); return; }
@@ -2253,9 +2253,11 @@
       return;
     }
     if (o.action === "landmark") {
-      const first = !o.seen;
-      if (Sim.contextual(state, o) && first) save();
-      show(o.name, "<p>" + esc(o.story) + '</p><div class="item-actions">' + button("Back", "resume", false, "primary") + "</div>", "object-" + id);
+      const first = !o.seen, use = Sim.pieceProp(o)?.use;
+      if (!pieceText && Sim.contextual(state, o) && first) save();
+      const story = pieceText || (o.used && use?.after) || o.story;
+      const act = use && (!o.used || use.repeat) ? button(esc(use.verb), "usepiece-" + id) : "";
+      show(o.name, "<p>" + esc(story) + '</p><div class="item-actions">' + act + button("Back", "resume", false, "primary") + "</div>", "object-" + id);
       return;
     }
     if (o.action === "crib") {
@@ -2851,6 +2853,14 @@
       if (kind === "mushroom" && dialogView === "object-" + index) {
         if (Sim.harvestMushroom(state,o)) close();
         else if (o?.active) objectPanel(o,state.notice?.text);
+        updateHud();
+        return;
+      }
+      if (kind === "usepiece" && dialogView === "object-" + index) {
+        const text = Sim.usePiece(state, o);
+        if (text) save();
+        if (o?.active) objectPanel(o, "", text || state.notice?.text);
+        else close();
         updateHud();
         return;
       }

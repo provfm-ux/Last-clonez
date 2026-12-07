@@ -324,8 +324,25 @@ async function recover() {
   }
 }
 
+// (driver) A player empties the bag at home now and then; the bot drops what no step needs once the bag is 3/4 full.
+const keep = /^(bat|foundrymaul|harpoon|violin|flashlight|battery|food|water|cannedbeans|bandage|cloth|disinfectant|painkiller|serum|bitterfold|fortressmap|hammer|crowbar|backpack)$|key/;
+async function lighten() {
+  const dropped = await S(keepSource => { const s = window.__state, p = s.player, keep = new RegExp(keepSource);
+    const w = () => p.bag.reduce((n, i) => n + (Data.items[i.id]?.weight ?? 0) * i.qty, 0), cap = (p.backpack ? 26 : 16);
+    let n = 0;
+    for (const item of [...p.bag].sort((a, b) => Data.items[b.id].weight * b.qty - Data.items[a.id].weight * a.qty)) {
+      if (w() < cap * .75) break;
+      const worn = Object.values(p.gear).includes(item.id) || Sim.weapon(s) === item;
+      if (keep.test(item.id) || worn) continue;
+      n += Sim.drop(s, p.bag.indexOf(item), false, true);
+    }
+    return n; }, keep.source);
+  if (dropped) note("  (driver) bag too full: left " + dropped + " unneeded items at home");
+}
+
 async function jump(day, hour = 9) {
   await shelterForNight();
+  if ((await state()).region === "coldvale") await lighten();
   const ration = () => page.evaluate(() => { const s = window.__state; s.rationDay = Math.floor(s.minutes / 1440);
     for (const [id, n] of [["food", 3], ["water", 3], ["bandage", 4]]) {   // topped up to this much, so the bag does not fill up
       const have = Sim.quantity(s.player.bag, id); if (have < n) s.player.bag.push({id, qty: n - have, condition: 100, born: s.minutes}); } });
@@ -482,7 +499,11 @@ const STEPS = {
       for (let i = 0; i < 30; i++) {
         const seen = await S(() => { const s = window.__state, p = s.player; return s.world.enemies.some(z => z.hp > 0 && !z.dormant && z.alert > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 14); });
         if (!seen) break;
-        await fight(2000); await care();
+        // hide: walk away from whatever noticed us (quietly) and only fight what reaches us
+        const z = await S(() => { const s = window.__state, p = s.player; return s.world.enemies.filter(z => z.hp > 0 && !z.dormant && z.alert > 0)
+          .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).map(z => ({x: z.x, y: z.y}))[0]; });
+        if (z) await retreat(z, 12);
+        await fight(2500); await care();
       }
       if ((await state()).mode !== "play") return;
     }
@@ -553,7 +574,10 @@ const STEPS = {
   async optional() {
     for (const [day, id] of [[22, "opt-school"]]) {
       await jump(Math.max(day, (await state()).day), 10);
-      if (await walkToObject(id, id)) { await use(id, false, true); await takeAll(); }
+      const reached = await walkToObject(id, id), t = reached ? await use(id, false, true) : "";
+      if (process.env.WT_DEBUG) console.log("    optional", reached, t.replace(/\s+/g, " ").slice(0, 160), await S(id => { const s = window.__state, o = s.world.objects.find(o => o.id === id), p = s.player;
+        return JSON.stringify({active: o?.active, searched: o?.searched, loot: o?.loot?.length, d: o && Math.hypot(o.x - p.x, o.y - p.y).toFixed(2), reach: o && Sim.reachableObject(s, o)}); }, id));
+      await takeAll();
       note("Optional " + id + ": claimed=" + await S(id => window.__state.campaign.opt.includes(id.replace("opt-", "opt.")), id));
     }
   },
@@ -606,7 +630,7 @@ const STEPS = {
     await page.click("#continue-btn");
   } else {
     await page.click("#story-btn");
-    const level = await page.waitForSelector('[data-level="normal"]', {timeout: 1500}).catch(() => null);   // "Choose difficulty" (PR #143)
+    const level = await page.waitForSelector('[data-level="' + (process.env.WT_LEVEL || "normal") + '"]', {timeout: 1500}).catch(() => null);   // "Choose difficulty": WT_LEVEL=calm|normal|hard|brutal
     if (level) await level.click();
   }
   await page.waitForFunction(() => window.__state?.mode === "play");
@@ -616,10 +640,10 @@ const STEPS = {
     const t0 = Date.now(); note("== " + name);
     try { await recover(); await STEPS[name](); } catch (e) { issue(name + " crashed: " + e.message.split("\n")[0]); }
     const st = await state(); note("   (" + Math.round((Date.now() - t0) / 1000) + " s) day " + st.day + " " + st.hour + ":00, " + st.region + ", hp " + st.hp + ", clues " + st.clues + ", mode " + st.mode);
-    if (st.mode === "play") fs.writeFileSync(path.join(out, "wt-save-" + name + ".json"), await page.evaluate(() => JSON.stringify(Sim.snapshot(window.__state))));
+    if (st.mode === "play") fs.writeFileSync(path.join(out, "wt-save-" + (process.env.WT_LEVEL ? process.env.WT_LEVEL + "-" : "") + name + ".json"), await page.evaluate(() => JSON.stringify(Sim.snapshot(window.__state))));
     if (st.mode !== "play") { issue("Run ended at " + name + " (" + st.mode + ")"); break; }
   }
   if (errors.length) issue("Page errors: " + [...new Set(errors)].join(" | "));
-  fs.writeFileSync(path.join(out, "walkthrough.md"), "# Walkthrough run\n\n" + log.map(l => "- " + l).join("\n") + "\n\n## Issues\n\n" + (issues.map(i => "- " + i).join("\n") || "- none") + "\n\nChores (eat, drink, bandage): " + chores + ". Virus infections treated with a driver serum: " + serums.length + ", with the player's own serum: " + serumsOwn.length + ". Swings " + stats.swings + ", shoves " + stats.shoves + ", back-offs from groups " + stats.backoffs + ", doors opened " + stats.doors + ".\n");
+  fs.writeFileSync(path.join(out, "walkthrough" + (process.env.WT_LEVEL ? "-" + process.env.WT_LEVEL : "") + ".md"), "# Walkthrough run" + (process.env.WT_LEVEL ? " (" + process.env.WT_LEVEL + ")" : "") + "\n\n" + log.map(l => "- " + l).join("\n") + "\n\n## Issues\n\n" + (issues.map(i => "- " + i).join("\n") || "- none") + "\n\nChores (eat, drink, bandage): " + chores + ". Virus infections treated with a driver serum: " + serums.length + ", with the player's own serum: " + serumsOwn.length + ". Swings " + stats.swings + ", shoves " + stats.shoves + ", back-offs from groups " + stats.backoffs + ", doors opened " + stats.doors + ".\n");
   await browser.close();
 })();

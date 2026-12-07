@@ -1035,6 +1035,27 @@ def ammo(i):
 
 
 @recipe
+def vinyl(i):
+    """A black record with a red label, half out of its paper sleeve."""
+    i.rect(1, 2, 9, 13, i.m("#d8cfb4"))
+    i.ell(9, 8, 6, 6, i.m("#1e1e22"))
+    i.ell(9, 8, 4.4, 4.4, i.m("#2c2c32", flat=True))
+    i.ell(9, 8, 2.2, 2.2, i.m("#c0392e", flat=True))
+    i.px(9, 8, "#101012")
+    i.pxs([(6, 5), (7, 4), (12, 11)], "#5a5a66")
+
+
+@recipe
+def cd(i):
+    """A silver compact disc with a rainbow sheen and a clear centre."""
+    i.ell(7.5, 7.5, 6.2, 6.2, i.m("#b8c0c8"))
+    i.ell(7.5, 7.5, 4.5, 4.5, i.m("#d8dee4", flat=True))
+    i.pxs([(4, 5), (5, 4), (6, 4)], "#e0a0d8")
+    i.pxs([(10, 10), (11, 9), (9, 11)], "#90d0e8")
+    i.ell(7.5, 7.5, 1.6, 1.6, i.m("#3a4048", flat=True))
+
+
+@recipe
 def rifleammo(i):
     """Rifle cartridges: taller than the 9 mm rounds, with a bottleneck and a pointed copper bullet."""
     for x in (2, 7, 12):

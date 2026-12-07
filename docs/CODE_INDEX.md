@@ -4,8 +4,8 @@ Use `grep -n "name" docs/CODE_INDEX.md` to find a function, then open only that 
 
 Load order (index.html): data -> legacy-level -> level -> expedition -> regions -> homes -> chronicle -> world -> atmosphere -> recordings -> soundscape -> afterlife -> field-stories -> campaign-hints -> campaign -> sim -> view -> game
 
-## game/data.js (986 lines)
-worldRules:303 | traitLoadout:797 | character:882
+## game/data.js (984 lines)
+worldRules:301 | traitLoadout:795 | character:880
 
 ## game/legacy-level.js (107 lines)
 seeded:11 | create:17 | loot:56

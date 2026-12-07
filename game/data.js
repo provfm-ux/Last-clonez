@@ -195,7 +195,6 @@ const Data = (() => {
     blackout:{name:"Blackout", desc:"Power and water are already off. Rain and fuel become priorities.", count:55, weather:"showers", loot:90, powerDays:0, waterDays:0},
     nightshift:{name:"Night Shift", desc:"Start at 22:00 in steady rain with fast infected in town.", count:75, mix:"runners", startHour:22, weather:"rain", powerDays:0, waterDays:1},
     laststand:{name:"Last Stand", desc:"Dense crowds, frequent hordes, limited supplies and infection from bites or other wounds.", count:140, hordes:"frequent", mix:"runners", damage:145, needs:140, loot:50, startHour:18, powerDays:0, waterDays:0, infection:"wounds"},
-    chamas:{name:"Chamas", desc:"Just the fight. Hordes come often, weapons are plentiful, and hunger, thirst, infection and exposure barely matter.", noStarve:true, count:120, hordes:"frequent", mix:"walkers", damage:60, needs:25, loot:170, powerDays:-1, waterDays:-1, infection:"off", exposure:"off"},
     // Arcade (parallel) mode, "I just want to kill zombies": three levels, no journal, no campaign. waveScale multiplies
     // the infected per wave and their health (sim.js updateWaves).
     waveseasy:{name:"Kill zombies · Easy", desc:"Arcade waves at the house. Fewer, weaker infected; they hit softly.", parallel:true, waves:true, waveScale:.75,
@@ -268,7 +267,6 @@ const Data = (() => {
     blackout:"For managing light, water and fuel from day one.",
     nightshift:"For players comfortable navigating in darkness and rain.",
     laststand:"For experienced players seeking sustained pressure.",
-    chamas:"For fighting for its own sake, with no survival grind.",
     waveseasy:"Arcade, gentle.",
     waves:"Arcade, standard.",
     waveshard:"Arcade, punishing."

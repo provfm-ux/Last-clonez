@@ -1072,6 +1072,7 @@
     return (next ? next.text + " · " : "") + "Day " + run.days + "/30" + (run.complete ? " · complete" : "");
   }
 
+  let hiddenHint = "";
   function updateHud() {
     const mapName = $("map-card-name"), regionName = Regions.definitions[state.world.region].name.toUpperCase();
     if (mapName && mapName.textContent !== regionName) mapName.textContent = regionName;
@@ -1088,7 +1089,9 @@
     const tip = inRun ? Sim.openingHint(state) || (!state.longHaul ? Sim.campaignTip(state) : "") : "";   // campaign: always a next step, whatever the guide toggle says
     const radio = inRun ? Sim.radioChecklist(state) : "";
     const guide = inRun && $("guide-enabled").checked && Sim.assistLevel(state) !== "off";   // Survival: never
-    const hint = [onScreen ? tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : "") : "", radio].filter(Boolean).join(" · ");
+    const fullHint = [onScreen ? tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : "") : "", radio].filter(Boolean).join(" · ");
+    const hint = fullHint === hiddenHint ? "" : fullHint;   // Hide: the hint stays away until the next one comes
+    $("hint-hide").hidden = !hint;
     $("onboarding").hidden = !goal && !hint;
     $("opening-skip").hidden = !(inRun && state.opening);
     $("hint-btn").hidden = !(inRun && !state.opening && goal && Sim.assistLevel(state) === "standard");
@@ -3127,7 +3130,7 @@
   const handlers = {
     "opening-btn":opening, "intro-btn":startLesson,
     "opening-skip": () => { if (Sim.skipOpening(state)) { updateHud(); save(); } },
-    "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
+    "hint-hide": () => { hiddenHint = $("guide-hint").textContent; updateHud(); }, "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
     "start-btn": () => { runLevel = null; start(); }, "story-btn": () => chooseLevel("story"), "recommended-btn": () => chooseLevel("survival"), "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),

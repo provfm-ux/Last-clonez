@@ -3332,5 +3332,39 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("encontros: o polvo vazio continua vazio depois de gravar e carregar", back?.world?.objects.find(o => o.id === "piece-octopus-0")?.turned === true,
     typeof back === "string" ? back : "");
 }
+// ---- perseguição entre zonas e infetados que "agarram" o rasto (Data.pursuit) ----
+{ const s = fresh("training"), exit = s.world.objects.find(o => o.id === "exit-ridge"), p = s.player;
+  Object.assign(p, {x: exit.x, y: exit.y + 1});
+  for (const z of s.world.enemies) z.hp = 0;
+  const live = ["tz1", "tz2", "tz3"].map(id => World.infected(s.world, id, p.x, p.y, "walkers", () => .5));
+  for (const z of live) { z.kind = "walker"; z.stats = Data.infected.walker; s.world.enemies.push(z); }
+  const [near, far, locked] = live;
+  for (const z of live) Object.assign(z, {hp: z.stats.hp, dormant: false, docile: false, alert: 8, chaseX: p.x, chaseY: p.y});
+  Object.assign(near, {x: p.x + 3, y: p.y + 1});
+  Object.assign(far, {x: p.x + 20, y: p.y + 1});
+  Object.assign(locked, {x: p.x + 21, y: p.y + 3, locked: true, alert: 0});
+  let t = null, err = ""; try { t = Sim.travel(s, exit); } catch (e) { err = e.message; }
+  const ids = (t?.world.incoming ?? []).map(z => z.id);
+  check("perseguição: quem te persegue de perto e quem agarrou o rasto segue-te na travessia; os de longe ficam",
+    t?.world.region === "ridge" && ids.includes(near.id) && ids.includes(locked.id) && !ids.includes(far.id) &&
+    !t.regionStates.coldvale.enemies.some(z => z.id === near.id) && t.regionStates.coldvale.enemies.some(z => z.id === far.id), err || ids.join(","));
+  check("perseguição: não aparecem logo em cima de ti (chegam com atraso)", t && !t.world.enemies.some(z => ids.includes(z.id)) &&
+    t.world.incoming.every(z => z.due >= t.elapsed + Data.pursuit.minDelay));
+  let back = null, why = ""; try { back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(t)))); } catch (e) { why = e.message; }
+  check("perseguição: gravar e carregar mantém quem vem no rasto", back?.world.incoming.length === ids.length, why);
+  for (let i = 0; i < 400 && back?.world.incoming.length; i++) { back.player.hp = 100; Sim.tick(back, .1, idle); }
+  const entry = back?.world.objects.find(o => o.id === "exit-coldvale"), came = (back?.world.enemies ?? []).filter(z => ids.includes(z.id));
+  check("perseguição: chegam pela mesma passagem, ainda atrás de ti", came.length === ids.length &&
+    came.every(z => z.alert > 0 && Math.hypot(z.x - entry.x, z.y - entry.y) < 6) && back.messages.some(m => /followed you/.test(m.text ?? m)), came.length + "/" + ids.length);
+  const hunter = came.find(z => z.locked);
+  Object.assign(back.player, {x: hunter.x + 18, y: hunter.y});
+  for (let i = 0; i < 60; i++) { back.player.hp = 100; Sim.tick(back, .1, idle); }
+  check("perseguição: quem agarrou o rasto nunca desiste, mesmo sem te ver", hunter.alert > 0 && Math.hypot(hunter.chaseX - back.player.x, hunter.chaseY - back.player.y) < 1);
+  const old = JSON.parse(JSON.stringify(Sim.snapshot(t))); delete old.incoming;
+  let legacy = null; try { legacy = Sim.restore(old); } catch (e) { legacy = e.message; }
+  check("perseguição: saves antigos sem a lista carregam", Array.isArray(legacy?.world?.incoming) && legacy.world.incoming.length === 0, typeof legacy === "string" ? legacy : "");
+  const share = Object.keys(Data.pursuit.lockShare).map(level => { const r = fresh("survival"); r.difficultyOptions = {pressure: level};
+    return r.world.enemies.filter(z => z.hp > 0).map(z => Sim.locksOn(r, z)).filter(Boolean).length / Math.max(1, r.world.enemies.length); });
+  check("perseguição: mais pressão, mais infetados que agarram o rasto (cerca de 5-25 %)", share[0] < share[3] && share[3] < .4, share.map(n => n.toFixed(2)).join(" ")); }
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

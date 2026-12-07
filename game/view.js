@@ -1063,6 +1063,46 @@ const View = (() => {
     "d-stools":small(() => { for (const [x, y] of [[-.15, 0], [.15, -.05]]) { shadow(x, y, 4, 2, "#0d120f70"); line(p(x, y, 0), p(x, y, 13), "#3a3a36", 2); can(x, y, .07, 2, ["#8a3a2a", "#6a2a1e", "#4a1e16"], 13); } })
   });
 
+  // Wreckage (see `wreckage` below): the street mess of an apocalypse. Burnt-out car hulks, rubbish, papers, glass, scorch marks.
+  const shell = ["#5e5249", "#3a322d", "#2a2420"], rust = ["#8a4a26", "#6a3a22", "#4e2a18"];
+  function burntCar(alongX) {
+    const b = (x, y, z, w, d, h, c) => alongX ? box(x, y, z, w, d, h, c) : box(y, x, z, d, w, h, c);
+    const at = (u, v, z) => alongX ? p(u, v, z) : p(v, u, z);
+    poly([at(-1.05, -.62, 0), at(1.05, -.62, 0), at(1.05, .62, 0), at(-1.05, .62, 0)], "#0b0908a0");    // scorched tarmac
+    for (const u of [-.55, .5]) for (const v of [-.46, .46]) dot(...at(u, v, 2), 4, 3, "#151315");    // bare rims
+    b(-.82, -.44, 2, 1.64, .88, 10, shell);
+    b(-.45, -.38, 12, .86, .76, 9, [shell[0], "#0e0c0b", "#120f0d"]);                                // burnt-out cabin, no glass
+    for (const [u, v] of [[-.45, .38], [.41, .38], [.41, -.38], [-.05, .38]]) line(at(u, v, 12), at(u, v, 21), "#5c5049");   // pillars
+    b(-.43, -.36, 21, .82, .72, 1, ["#3e3530", "#2a2420", "#201b18"]);                               // roof
+    b(.46, -.3, 12, .3, .6, .5, rust); b(-.8, -.25, 12, .22, .5, .5, rust);                          // paint burnt off bonnet and boot
+    for (const [u, v, z] of [[-.6, .44, 7], [.2, .44, 5], [.7, .44, 9], [-.2, .44, 9]]) dot(...at(u, v, z), 3, 2, rust[1]);
+    for (const [u, v] of [[-.2, .58], [.3, .64], [.05, -.6], [.72, .56], [-.7, -.55]]) dot(...at(u, v, 0), 2, 1, "#a8c4cc");  // glass on the road
+  }
+  Object.assign(pieceArt, {
+    "w-wreck-x":[160, 96, 80, 62, () => burntCar(true)],
+    "w-wreck-y":[160, 96, 80, 62, () => burntCar(false)],
+    "w-bags":small(() => { shadow(0, 0, 12, 4, "#0d120f70");
+      for (const [x, y, r, c] of [[-.12, .04, 6, "#1d1f22"], [.1, -.06, 7, "#24262a"], [.02, .14, 5, "#2f4a32"], [-.02, -.12, 5, "#1d1f22"]]) {
+        const [sx, sy] = p(x, y, 4); ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(sx, sy, r, r * .8, 0, 0, 6.3); ctx.fill();
+        dot(sx - 2, sy - r * .6, 3, 1, "#4a4e55"); dot(sx - 1, sy - r * .8 - 2, 2, 2, c); }
+      dot(...p(.24, .12, 0), 3, 2, "#c8c0a8"); dot(...p(-.25, .2, 0), 2, 2, "#8a3a2a"); }),
+    "w-bin-over":small(() => { shadow(0, 0, 12, 4, "#0d120f60"); box(-.3, -.1, 0, .4, .22, 9, green);
+      dot(...p(.12, 0, 4), 5, 4, "#141614");
+      for (const [x, y, c] of [[.22, .05, "#c8c0a8"], [.3, -.08, "#6a5a3a"], [.34, .14, "#1d1f22"], [.18, .2, "#a84a32"], [.4, .02, "#d8d2c0"]]) dot(...p(x, y, 0), 3, 2, c); }),
+    "w-papers":small(() => { for (const [x, y, c] of [[-.25, .05, "#d8d2c0"], [-.05, -.15, "#c8c0a8"], [.15, .1, "#e0dccf"], [.3, -.05, "#bfb8a4"], [.02, .22, "#d0c8b0"]]) {
+      poly([p(x - .07, y, 0), p(x, y - .05, 0), p(x + .07, y, 0), p(x, y + .05, 0)], c); line(p(x - .03, y, 0), p(x + .03, y, 0), "#8a8478"); } }),
+    "w-glass":small(() => { for (const [x, y] of [[-.2, .05], [-.1, -.1], [0, .12], [.12, -.02], [.22, .1], [.05, -.2]]) dot(...p(x, y, 0), 2, 1, "#b8d0d6");
+      dot(...p(-.05, 0, 0), 3, 1, "#e8f2f4"); }),
+    "w-scorch":small(() => { for (const [k, c] of [[1, "#0d0b0a55"], [.65, "#0d0b0a70"], [.3, "#1a120c90"]]) {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, 0, 22 * k, 10 * k, 0, 0, 6.3); ctx.fill(); }
+      dot(...p(.1, .05, 0), 3, 2, "#3a2a1e"); }),
+    "w-tyre":small(() => { shadow(0, 0, 8, 3, "#0d120f60"); can(0, 0, .17, 4, tyre); dot(...p(0, 0, 4), 6, 2, "#0c0c0c"); dot(...p(.12, .1, 4), 3, 1, "#3a3634"); }),
+    "w-suitcase":small(() => { shadow(0, 0, 10, 4, "#0d120f60"); box(-.2, -.14, 0, .4, .28, 4, ["#6a3a2a", "#4e2a1e", "#3a1e16"]);
+      box(-.2, -.18, 4, .4, .04, 12, ["#6a3a2a", "#4e2a1e", "#3a1e16"]);
+      for (const [x, c] of [[-.1, "#6a8ab0"], [.02, "#e8e4d8"], [.12, "#c06a6a"]]) dot(...p(x, 0, 4), 4, 2, c);
+      dot(...p(.3, .16, 0), 5, 2, "#6a8ab0"); })
+  });
+
   function pubRifle(loaded) {
     const board = ["#8a6642", "#6b4e33", "#4e3926"], brass = "#e0c070", y = -.47;
     box(-.46, -.5, 17, .92, .03, 20, board);
@@ -1143,7 +1183,37 @@ const View = (() => {
         if (indoors >= 3) break;
       }
     }
+    wreckage(world, list, taken, clearOf, hash);
     return list;
+  }
+
+  // Wreckage: burnt-out cars on the roads, rubbish, papers and glass on roads and pavements. View only, like the dressing:
+  // a position hash picks the tiles (no rng, nothing saved). Cars only on roads, clear of exits, doors and other objects.
+  const litter = ["w-bags", "w-papers", "w-glass", "w-bin-over", "w-papers", "w-scorch", "w-tyre", "w-suitcase", "w-glass", "d-trolley"];
+  function wreckage(world, list, taken, clearOf, hash) {
+    const town = world.region === "coldvale" || Object.hasOwn(Expedition.districts, world.region);
+    const road = (x, y) => { const t = World.tileAt(world, x, y); return t && !t.solid && !t.building && t.surface === "asphalt" && !taken.has(x + "," + y); };
+    let cars = 0, mess = 0;
+    const maxCars = town ? 8 : 3, maxMess = town ? 150 : 60;
+    for (let y = 2; y < world.height - 2; y++) for (let x = 2; x < world.width - 2; x++) {
+      const t = World.tileAt(world, x, y);
+      if (!t || t.solid || t.building || taken.has(x + "," + y)) continue;
+      const h = hash(x, y, 911);
+      if (t.surface === "asphalt" && cars < maxCars && h % (town ? 110 : 260) === 0 && clearOf(x, y, 2.5)) {
+        const alongX = road(x - 1, y) && road(x + 1, y), alongY = road(x, y - 1) && road(x, y + 1);
+        if (alongX || alongY) {
+          const kind = alongX && (!alongY || h & 32) ? "w-wreck-x" : "w-wreck-y";
+          list.push({id:"wreck-" + x + "-" + y, kind, x:x + .5, y:y + .5, building:null, active:true, decor:true, smoulder:(h >>> 7) % 3 === 0});
+          for (const [u, v] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) taken.add((x + u) + "," + (y + v));
+          cars++; continue;
+        }
+      }
+      if (mess >= maxMess || !["asphalt", "path", "concrete"].includes(t.surface) || h % (town ? 13 : 29) !== 3 || !clearOf(x, y, 1.4)) continue;
+      const kind = litter[(h >>> 9) % litter.length];
+      list.push({id:"litter-" + x + "-" + y, kind, x:x + .3 + ((h >>> 3) % 5) / 10, y:y + .3 + ((h >>> 13) % 5) / 10, building:null, active:true, decor:true,
+        flat:kind === "w-papers" || kind === "w-glass" || kind === "w-scorch"});
+      taken.add(x + "," + y); mess++;
+    }
   }
 
   function drawPiece(kind, x, y) {
@@ -1191,6 +1261,7 @@ const View = (() => {
     if (kind === "riflemount") { drawPiece(o.loot?.some(item => item.id === "leverrifle") ? "riflemount" : "riflehooks", x, y); return; }
     if (Object.hasOwn(pieceArt, kind)) {
       drawPiece(kind === "octopus" && o.turned ? "octopus-flat" : kind === "rentlocker" && (o.loot?.length || o.searched) ? "rentlocker-open" : kind, x, y);
+      if (smoke && o.smoulder) campfireSmoke(...p(x + .1, y, 18), clock);
       if (kind === "forecast" && Math.floor(clock * 1.5) % 2 === 0) { const [bx, by] = p(x - .1, y + .11, 25); dot(bx, by, 3, 2, "#9be07a"); }   // ALL CLEAR
       return;
     }
@@ -3923,7 +3994,7 @@ const View = (() => {
       }
     }
     let fireBudget = full ? 8 : 4, smokeBudget = full ? 6 : 2;
-    if (!menu) for (const d of dressing(world)) if (onScreen(d.x, d.y) && shown(d.x, d.y) && !covered(d)) stack.push({kind:"prop", obj:d, depth:d.x + d.y});
+    if (!menu) for (const d of dressing(world)) if (onScreen(d.x, d.y) && shown(d.x, d.y) && !covered(d)) stack.push({kind:"prop", obj:d, depth:d.x + d.y - (d.flat ? 1.5 : 0)});
     for(const o of world.objects) {
       if(o.active&&onScreen(o.x,o.y)&&shown(o.x,o.y)&&(!covered(o)||o.action==="door"))stack.push({kind:"prop",obj:o,depth:o.x+o.y});
       if (o.active && o.kind === "campfire" && onScreen(o.x,o.y) && (!cave || shown(o.x,o.y))) {
@@ -3969,7 +4040,7 @@ const View = (() => {
     for(const entry of stack) {
       if(entry.kind==="wall")wall(entry.obj,player,menu);
       else if(entry.kind==="prop") {
-        const smoke = darkLook && motion && !cave && entry.obj.kind === "campfire" && smokeBudget > 0;
+        const smoke = darkLook && motion && !cave && (entry.obj.kind === "campfire" || entry.obj.smoulder) && smokeBudget > 0;
         if (smoke) smokeBudget--;
         prop(entry.obj, state, clock, motion && !cave, smoke);
       }

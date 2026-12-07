@@ -80,7 +80,7 @@ const context = {console, Math: Object.assign(Object.create(Math), {random: (() 
 context.globalThis = context.window = context; vm.createContext(context);
 let source = ""; for (const f of files) source += fs.readFileSync(path.join(dir, f + ".js"), "utf8").replace(/^"use strict";/, "") + `\n;globalThis.${pascal(f)}=${pascal(f)};\n`;
 vm.runInContext(source, context);
-const {Sim, View} = context;
+const {Sim, View, World} = context;
 
 let failures = 0;
 const check = (name, ok, detail = "") => { if (!ok) failures++; if (ok && quiet) return; console.log((ok ? "PASS " : "FAIL ") + name + (detail ? "  [" + detail + "]" : "")); };
@@ -88,6 +88,13 @@ const reset = () => { for (const k of Object.keys(counts)) delete counts[k]; };
 const per = (fn, n = 1) => { reset(); fn(n); return Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, v / n])); };
 
 const s = Sim.createControl("survival", "carer", "shelter"); View.prepare(s.world);
+{ // Wreckage: burnt cars and litter in town, on open ground only, never on an exit or door, same list every time (view only).
+  const list = View.dressing(s.world), wrecks = list.filter(d => d.kind.startsWith("w-wreck")), litter = list.filter(d => d.id.startsWith("litter-"));
+  const doors = s.world.objects.filter(o => o.action === "door" || o.action === "travel");
+  const ok = list.filter(d => d.id.startsWith("wreck-") || d.id.startsWith("litter-")).every(d => { const t = World.tileAt(s.world, d.x, d.y);
+    return t && !t.solid && !t.building && !doors.some(o => Math.abs(o.x - d.x) < 1 && Math.abs(o.y - d.y) < 1); });
+  check("wreckage: burnt cars and litter on open streets", wrecks.length >= 2 && litter.length >= 30 && ok, wrecks.length + " cars, " + litter.length + " litter");
+}
 { // Autumn palette: grass turns ochre (red above blue, hue shifted from green), greys lose their green cast, alpha kept.
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), grass = rgb(View.autumn("#45553a")), asphalt = rgb(View.autumn("#484d43"));
   check("autumn palette: grass dries to ochre, asphalt stays grey", grass[0] > grass[2] + 20 && grass[0] >= grass[1] - 12 &&

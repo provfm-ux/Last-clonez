@@ -111,7 +111,7 @@
 
   const esc = value => String(value).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const icon = name => '<svg class="icon"><use href="#' + name + '"/></svg>';
-  const itemIconsVersion = "icons-4";                     // also in style.css .item-icon: bump both after pixelforge icons
+  const itemIconsVersion = "icons-6";                     // also in style.css .item-icon: bump both after pixelforge icons
   const button = (label, action, disabled = false, extra = "") => navigation === "discover" && mapAction.test(action) ? "" : '<button type="button" class="small-button ' + extra + '" data-action="' + action + '"' + (disabled ? " disabled" : "") + ">" + label + "</button>";
   const time = minutes => {
     const n = Math.floor(minutes % 1440);
@@ -2258,7 +2258,9 @@
     if (o.action === "landmark") {
       const first = !o.seen;
       if (Sim.contextual(state, o) && first) save();
-      show(o.name, "<p>" + esc(o.story) + '</p><div class="item-actions">' + button("Back", "resume", false, "primary") + "</div>", "object-" + id);
+      const verb = {valve:o.turned ? "" : "Turn the valve", return:o.turned ? "" : "Return a tape", crank:"Turn the crank"}[o.use] ?? "";
+      show(o.name, "<p>" + esc(Sim.landmarkText(state, o)) + "</p>" + (feedback ? '<p class="bag-feedback" role="status">' + esc(feedback) + "</p>" : "") +
+        '<div class="item-actions">' + (verb ? button(verb, "landmarkuse-" + id, false, "primary") : "") + button("Back", "resume", false, verb ? "" : "primary") + "</div>", "object-" + id);
       return;
     }
     if (o.action === "crib") {
@@ -2854,6 +2856,12 @@
       if (kind === "mushroom" && dialogView === "object-" + index) {
         if (Sim.harvestMushroom(state,o)) close();
         else if (o?.active) objectPanel(o,state.notice?.text);
+        updateHud();
+        return;
+      }
+      if (kind === "landmarkuse" && dialogView === "object-" + index) {
+        if (Sim.landmarkUse(state, o)) save();
+        objectPanel(o, state.notice?.text ?? state.messages.at(-1)?.text ?? "");
         updateHud();
         return;
       }

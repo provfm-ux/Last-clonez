@@ -2205,9 +2205,13 @@ const Sim = (() => {
         const t = World.tileAt(world, x, y);
         return t && !t.solid && !t.building && !t.baseSolid && !["water", "bridge", "road", "rock"].includes(t.surface) && !taken.has(y * world.width + x);
       };
+      // `near`: somewhere around the middle of the named buildings (a patch of up to 30 x 30 tiles), else anywhere
+      const anchors = (piece.near ?? []).map(name => world.buildings.find(b => b.name === name)).filter(Boolean);
+      const mid = anchors.length && {x:anchors.reduce((t, b) => t + b.x + b.w / 2, 0) / anchors.length, y:anchors.reduce((t, b) => t + b.y + b.h / 2, 0) / anchors.length};
       let spot = null;
       for (let tries = 0; tries < 600 && !spot; tries++) {
-        const x0 = 3 + Math.floor(rng() * (world.width - piece.w - 6)), y0 = 3 + Math.floor(rng() * (world.height - piece.h - 6));
+        const x0 = mid ? Math.max(3, Math.min(world.width - piece.w - 4, Math.floor(mid.x - 15 + rng() * 30))) : 3 + Math.floor(rng() * (world.width - piece.w - 6));
+        const y0 = mid ? Math.max(3, Math.min(world.height - piece.h - 4, Math.floor(mid.y - 15 + rng() * 30))) : 3 + Math.floor(rng() * (world.height - piece.h - 6));
         const cx = x0 + piece.w / 2, cy = y0 + piece.h / 2;
         if (Math.hypot(cx - world.start.x, cy - world.start.y) < piece.minStart || exits.some(e => Math.hypot(e.x - cx, e.y - cy) < 8)) continue;
         let ok = true;
@@ -2220,7 +2224,7 @@ const Sim = (() => {
       const zone = World.tileAt(world, cx, cy).zone;
       piece.props.forEach((prop, i) => {
         const o = {id:base + "-" + i, x:cx + prop.dx, y:cy + prop.dy, kind:prop.kind, name:prop.name, zone, building:null, tint:.5, active:true, solid:false};
-        if (prop.action) Object.assign(o, {action:prop.action, story:prop.story});
+        if (prop.action) Object.assign(o, {action:prop.action}, prop.story ? {story:prop.story} : {}, prop.use ? {use:prop.use} : {});
         if (prop.action === "loot") Object.assign(o, {searched:false, loot:prop.loot.map(([id, qty]) => ({id, qty, born:0, condition:100,
           ...(id === "flashlight" ? {uid:base + "-light", charge:0} : {})}))});
         world.objects.push(o);
@@ -2251,8 +2255,11 @@ const Sim = (() => {
   function placePub(world, region) {
     const pub = Data.setPieces.pub, b = region === pub.region && world.buildings.find(x => x.name === pub.building);
     if (!b?.door) return;
-    const doorX = Math.floor(b.door.x), wall = t => World.tileAt(world, t.x, t.y - 1)?.solid;
-    const spot = roomSpots(world, b).find(t => wall(t) && t.x !== doorX) ?? roomSpots(world, b).find(t => t.x !== doorX);
+    // A solid stretch of back wall three tiles wide (the board is wider than a tile), with no door or window in it.
+    const doorX = Math.floor(b.door.x), opening = (x, y) => world.objects.some(o => (o.action === "door" || o.kind === "window") &&
+      Math.floor(o.x) === x && Math.floor(o.y) === y);
+    const wall = t => [-1, 0, 1].every(d => World.tileAt(world, t.x + d, t.y - 1)?.solid && !opening(t.x + d, t.y - 1));
+    const spot = roomSpots(world, b).find(wall) ?? roomSpots(world, b).find(t => t.x !== doorX);
     if (spot) world.objects.push({id:"piece-pub-rifle", kind:"riflemount", name:pub.rifle.name, story:pub.rifle.story, x:spot.x + .5, y:spot.y + .5,
       building:b.id, zone:b.id, tint:.5, active:true, solid:false, action:"loot", searched:false,
       loot:[{id:"leverrifle", qty:1, born:0, condition:pub.condition}, {id:"rifleammo", qty:pub.rounds, born:0, condition:100}]});
@@ -3946,8 +3953,56 @@ const Sim = (() => {
   function inspectLandmark(s, o) {
     if (o?.action !== "landmark" || !onFootAt(s, o)) return false;
     if (!o.seen) { o.seen = true; addXp(s, "foraging", 4); }
-    notify(s, o.name + ": " + o.story);
+    notify(s, o.name + ": " + landmarkText(s, o));
     return true;
+  }
+
+  // The one thing to do at an unlikely encounter: deflate the octopus, return the tape, crank the forecast.
+  function landmarkText(s, o) {
+    const piece = Data.setPieces.list.find(p => o.id.startsWith("piece-" + p.id + "-"));
+    const prop = piece?.props.find(p => p.kind === o.kind);
+    return o.turned && prop?.after ? prop.after : o.story;
+  }
+
+  function landmarkUse(s, o) {
+    if (o?.action !== "landmark" || !o.use || !onFootAt(s, o)) return false;
+    const S = Data.setPieces;
+    if (o.use === "valve") {
+      if (o.turned) return false;
+      o.turned = true;
+      hear(s, "doorClose", o, .6);
+      notify(s, S.valveText);
+    } else if (o.use === "return") {
+      if (o.turned) return false;
+      if (!quantity(s.player.bag, "overduetape")) { notify(s, S.tapeReturn.noTape); return false; }
+      remove(s.player.bag, "overduetape", 1);
+      o.turned = true;
+      const locker = s.world.objects.find(x => x.id === o.id.replace(/-\d+$/, "-1"));
+      if (locker) locker.loot = S.tapeReturn.loot.map(([id, qty]) => ({id, qty, born:s.minutes, condition:100}));
+      hear(s, "doorClose", o, 1.2);
+      noise(s, o.x, o.y, S.tapeReturn.noise);
+      notify(s, S.tapeReturn.text, true);
+    } else if (o.use === "crank") {
+      notify(s, forecastText(s, o));
+    } else return false;
+    return true;
+  }
+
+  // The weather station prints real things: when the rain comes, when it gets dark, and where most of the infected are.
+  function forecastText(s, o) {
+    const first = !o.turned;
+    o.turned = true;
+    const hours = m => m < 60 ? "under an hour" : "about " + Math.round(m / 60) + " h";
+    const rain = minutesToRain(s), now = s.minutes % 1440, dark = now < 1200 ? 1200 - now : 0;
+    const awake = s.world.enemies.filter(z => z.hp > 0 && !z.dormant && !z.docile);
+    let crowd = "Nobody about.";
+    if (awake.length) {
+      const cx = awake.reduce((t, z) => t + z.x, 0) / awake.length, cy = awake.reduce((t, z) => t + z.y, 0) / awake.length;
+      const ns = cy < s.world.height / 3 ? "north" : cy > s.world.height * 2 / 3 ? "south" : "", ew = cx < s.world.width / 3 ? "west" : cx > s.world.width * 2 / 3 ? "east" : "";
+      crowd = "Most movement: " + (ns && ew ? ns + "-" + ew : ns || ew || "the middle of the moor") + ", " + awake.length + " sighted.";
+    }
+    return (first ? Data.setPieces.forecastJoke + " " : "") + "Rain: " + (rain === Infinity ? "none due." : rain === 0 ? "now." : "in " + hours(rain) + ".") +
+      " Dark: " + (dark ? "in " + hours(dark) + "." : "already.") + " " + crowd;
   }
 
   function recruit(s) {
@@ -5602,7 +5657,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

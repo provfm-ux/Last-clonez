@@ -767,6 +767,46 @@ const View = (() => {
 
   // Set pieces (Data.setPieces): bigger one-off scenery, painted once with the box primitives into a cached canvas.
   // [canvas width, height, origin x, origin y, painter]
+  // A bus shelter on the marsh with a water-park octopus wrapped round it (the unlikely encounter in Lowtide), or the same
+  // octopus let down over the roof once its valve is turned.
+  function paintShelter(flat) {
+    const steel = ["#8f9690", "#6b726d", "#515752"], glass = ["#7d949a", "#5d7379", "#4a5c61"];
+    const pink = ["#e0697f", "#b84a61", "#8e3549"], light = "#f2a3b3";
+    shadow(0, 0, 50, 14, "#0d120f70");
+    box(-1, -.32, 0, 2, .04, 28, glass);                                     // back panel
+    for (const px of [-1, .94]) box(px, -.32, 0, .06, .06, 30, steel);
+    box(-.8, -.25, 0, 1.5, .2, 8, ["#7a6a55", "#5a4d3e", "#41372c"]);       // bench
+    box(-.3, -.15, 8, .07, .06, 4, ["#e5c13a", "#b79a2c", "#8b7521"]);      // the very small wellies
+    box(-.2, -.15, 8, .07, .06, 4, ["#e5c13a", "#b79a2c", "#8b7521"]);
+    dot(...p(.2, -.1, 9), 4, 2, "#e8e1cc");                                  // the note
+    box(1.15, .2, 0, .05, .05, 30, steel);                                   // timetable post and board
+    box(1.05, .17, 22, .25, .1, 12, ["#e5e0cd", "#bdb8a6", "#97927f"]);
+    box(-1.05, -.45, 30, 2.15, .8, 3, steel);                                // roof
+    if (flat) {
+      poly([p(-.9, -.4, 34), p(.9, -.45, 34), p(1.0, .35, 33), p(-.6, .4, 33)], pink[1]);
+      poly([p(-.5, -.25, 36), p(.5, -.3, 37), p(.6, .2, 35), p(-.3, .25, 35)], pink[0]);
+      dot(...p(.1, .05, 37), 3, 1, "#3a2a2e"); dot(...p(.3, 0, 37), 3, 1, "#3a2a2e");    // squashed eyes
+      for (const [tx, ty] of [[-.95, .3], [-.2, .42], [.5, .42], [1.0, .1]]) line(p(tx, ty, 33), p(tx + .02, ty + .05, 12), pink[2], 3);
+      dot(...p(1.17, .27, 28), 6, 1, "#3d3f3a"); dot(...p(1.17, .27, 26), 5, 1, "#3d3f3a");   // timetable now readable
+    } else {
+      for (const [tx, ty, ex, ey, ez] of [[-.6, .3, -1.15, .45, 4], [-.1, .35, -.35, .55, 2], [.4, .35, .65, .6, 3], [.75, .15, 1.2, .25, 27], [-.8, -.2, -1.2, -.3, 18]]) {
+        line(p(tx, ty, 40), p(ex, ey, ez + 8), pink[2], 8);
+        line(p(tx, ty, 40), p(ex, ey, ez + 8), pink[1], 4);
+        line(p(ex, ey, ez + 8), p(ex + .1, ey + .06, ez), pink[1], 5);
+        line(p(ex + .1, ey + .06, ez), p(ex + .2, ey + .02, ez + 3), pink[0], 3);   // the curled tip
+        dot(...p(ex + .2, ey + .02, ez + 3), 2, 2, light);
+      }
+      // the head: a big round inflated dome sitting on the roof, shaded like vinyl
+      const [hx, hy] = p(.05, .05, 52), blob = (dx, dy, rx, ry, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(hx + dx, hy + dy, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
+      blob(0, 16, 30, 11, pink[2]);                                          // the skirt where the arms start
+      blob(0, 0, 29, 25, pink[1]);
+      blob(-5, -6, 22, 18, pink[0]);
+      blob(-11, -14, 6, 4, light);                                           // shine on the vinyl
+      for (const ex of [-9, 9]) { blob(ex, 8, 6, 6, "#f4efe6"); blob(ex + 1, 9, 3, 4, "#1a1416"); }   // eyes
+      for (const [ax, ay] of [[-14, 20], [-4, 22], [6, 22], [15, 19]]) for (let k = 0; k < 3; k++) blob(ax + k * 2, ay + k * 4, 2, 1, light);   // suckers
+    }
+  }
+
   const pieceSprites = new Map();
   const pieceArt = {
     whale:[270, 175, 135, 112, () => {
@@ -880,7 +920,43 @@ const View = (() => {
       dot(...p(.98, -.25, 9), 3, 2, "#e8dca0"); dot(...p(.98, .25, 9), 3, 2, "#e8dca0");
       line(p(-.3, .41, 11), p(.4, .41, 11), "#4a4d44");
       dot(...p(.1, .35, 15), 3, 2, "#e9e3cc");                                // the note on the dash
-    }]
+    }],
+    octopus:[180, 160, 90, 118, () => paintShelter(false)],
+    "octopus-flat":[180, 160, 90, 118, () => paintShelter(true)],
+    vhsvan:[180, 124, 90, 88, () => {
+      const body = ["#d9d3c1", "#b3ad9c", "#8c8779"], tyre = ["#262624", "#1b1b1a", "#121211"];
+      shadow(0, 0, 52, 15, "#0d120f80");
+      for (const [wx, wy] of [[-.75, -.4], [.55, -.4], [-.75, .32], [.55, .32]]) box(wx, wy, 0, .2, .08, 7, tyre);
+      box(-1.0, -.4, 3, 2.0, .8, 22, body);
+      box(.55, -.4, 3, .45, .8, 14, body);                                     // the cab, lower
+      box(.62, -.36, 17, .3, .72, 7, ["#4d5f68", "#3b4a52", "#2c383f"]);       // windscreen
+      for (const [z, c] of [[11, "#c0477e"], [14, "#3fa6b8"]]) line(p(-.95, .41, z), p(.5, .41, z), c, 2);   // 80s stripes
+      for (let k = 0; k < 5; k++) dot(...p(-.75 + k * .14, .41, 19), 3, 2, "#2c2a35");   // VIDEO in block letters
+      box(-.35, .4, 6, .34, .02, 5, ["#3a3d42", "#2a2c30", "#1f2124"]);        // the return slot
+      dot(...p(-.18, .43, 9), 3, 1, "#e0473c");
+      for (let k = 0; k < 4; k++) box(-.9 + k * .16, .41, 4, .1, .01, 3, [["#7a3b3b", "#3b5a7a", "#6a6a3b", "#4a3b6a"][k], "#222", "#222"]);   // tapes in the hatch
+    }],
+    rentlocker:[64, 70, 32, 54, () => {
+      shadow(0, 0, 12, 4, "#0d120f70");
+      box(-.18, -.14, 0, .36, .28, 24, ["#8d948f", "#6a716d", "#4f5552"]);
+      line(p(-.14, .15, 3), p(-.14, .15, 22), "#3d4240"); dot(...p(.1, .15, 13), 2, 2, "#c9b37a");
+    }],
+    "rentlocker-open":[64, 70, 32, 54, () => {
+      shadow(0, 0, 12, 4, "#0d120f70");
+      box(-.18, -.14, 0, .36, .28, 24, ["#8d948f", "#6a716d", "#4f5552"]);
+      poly([p(-.15, .15, 2), p(.15, .15, 2), p(.15, .15, 22), p(-.15, .15, 22)], "#1d2120");
+      poly([p(.16, .15, 2), p(.4, .38, 2), p(.4, .38, 22), p(.16, .15, 22)], "#7c837f");   // the door swung open
+    }],
+    forecast:[76, 112, 38, 94, () => {
+      shadow(0, 0, 12, 4, "#0d120f70");
+      box(-.04, -.04, 0, .08, .08, 44, ["#9aa09a", "#727872", "#565b56"]);     // mast
+      box(-.16, -.1, 14, .32, .2, 14, ["#cfcbbd", "#a9a597", "#848173"]);     // instrument box
+      poly([p(-.12, .105, 17), p(.12, .105, 17), p(.12, .105, 22), p(-.12, .105, 22)], "#23272a");   // split-flap board
+      for (let k = 0; k < 5; k++) dot(...p(-.1 + k * .045, .11, 21), 1, 2, "#e6dfc6");
+      line(p(.17, 0, 20), p(.3, .05, 18), "#6b5a44", 2); dot(...p(.3, .05, 18), 2, 2, "#8a7356");   // crank
+      for (const a of [0, 2.1, 4.2]) line(p(0, 0, 46), p(Math.cos(a) * .12, Math.sin(a) * .12, 46), "#8f958f");   // anemometer
+      for (const a of [0, 2.1, 4.2]) dot(...p(Math.cos(a) * .12, Math.sin(a) * .12, 46), 2, 2, "#d0ccbd");
+    }],
   };
 
   // Dressing (see `dressing` below): small props that give each kind of place its own look. [w, h, origin x, origin y, painter].
@@ -1086,7 +1162,11 @@ const View = (() => {
     const {x, y, kind, tint: tone} = o;
     if (kind === "piece-block") return;
     if (kind === "riflemount") { drawPiece(o.loot?.some(item => item.id === "leverrifle") ? "riflemount" : "riflehooks", x, y); return; }
-    if (Object.hasOwn(pieceArt, kind)) { drawPiece(kind, x, y); return; }
+    if (Object.hasOwn(pieceArt, kind)) {
+      drawPiece(kind === "octopus" && o.turned ? "octopus-flat" : kind === "rentlocker" && (o.loot?.length || o.searched) ? "rentlocker-open" : kind, x, y);
+      if (kind === "forecast" && Math.floor(clock * 1.5) % 2 === 0) { const [bx, by] = p(x - .1, y + .11, 25); dot(bx, by, 3, 2, "#9be07a"); }   // ALL CLEAR
+      return;
+    }
     if (darkLook) {
       const furniture = kind === "locker" && !o.opened && World.tileAt(state.world, x, y)?.room === "Bedroom" ? "cupboard" : kind;
       if (kind === "tent" && drawPropSprite("tent", x, y)) return;

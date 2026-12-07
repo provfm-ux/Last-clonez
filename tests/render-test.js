@@ -960,7 +960,8 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
 // Cenas especiais: baleia (com infetados a comer), barracão do Ted e cemitério desenham-se de sprites em cache, de dia e de noite.
 // The Malt house pub: the rifle on the wall (seen from inside, so the roof is off), the sign and the kegs by the door.
 { const shots = [["ridge", "piece-whale-0", "270x175"], ["coldvale", "piece-shed-0", "150x120"], ["fields", "piece-cemetery-2", "150x96"],
-    ["fields", "piece-pub-rifle", "80x70", [0, 1]], ["fields", "piece-pub-pubsign", "90x110"], ["fields", "piece-pub-kegs", "70x54"]];
+    ["fields", "piece-pub-rifle", "80x70", [0, 1]], ["fields", "piece-pub-pubsign", "90x110"], ["fields", "piece-pub-kegs", "70x54"],
+    ["lowtide", "piece-octopus-0", "180x160"], ["slagline", "piece-vhs-0", "180x124"], ["highmoor", "piece-forecast-0", "76x112"]];
   for (const [region, id, size, [dx, dy] = [1, 2.5]] of shots) {
     const d = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, region), o = d.world.objects.find(x => x.id === id);
     View.prepare(d.world); d.look = "dark";

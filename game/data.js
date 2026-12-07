@@ -589,6 +589,14 @@ const Data = (() => {
   // Screamer: keeps its distance and screams when it sees you, calling every infected in `radius`; kill it first or from range.
   // Bloater: bursts into a gas cloud when it dies; standing in it hurts, sickens and tires you. Kill it from range or step back.
   // Riot infected: armour shrugs off light hits; shove it over and hit it while it is down (x `exposed`), or use a heavy weapon.
+  // Pursuit across zones and "locked" infected (mestre, Dec 2026): you cannot simply outrun everyone through a crossing.
+  // Chasers near you when you cross arrive at the same crossing later, after the time their walk would take.
+  // A share of ordinary infected, set by pressure, lock on once they see you: they follow your trail and never give up.
+  const pursuit = {followRange:12, maxFollowers:6, minDelay:3, maxDelay:30, carDelay:25, staleAfter:90, chaseNear:5,
+    lockShare:{low:.05, standard:.12, high:.18, extreme:.25}, lockTrail:2.5,
+    followed:"Footsteps on the trail behind you. Something followed you across.",
+    locked:"That one has your scent. It will not give up: kill it or keep moving.",
+    unfollowed:["cinema-winner","cinema-sleeper","violin"]};
   const specialInfected = {
     share:{crawler:.05, screamer:.03, bloater:.04, armored:.04}, calm:["crawler"],
     hideRange:3,
@@ -883,6 +891,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {prologue,assist,setPieces,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {pursuit,prologue,assist,setPieces,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

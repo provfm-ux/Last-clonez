@@ -1048,3 +1048,4 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 
 /* Arcade (parallel) mode: no journal, no campaign hints. */
 body.arcade .briefing, body.arcade #hint-btn, body.arcade #hint-hide { display: none !important; }
+body.arcade .world-clock, body.arcade .vital.fatigue { display: none !important; }

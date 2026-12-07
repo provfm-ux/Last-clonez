@@ -4984,6 +4984,7 @@ const Sim = (() => {
   }
 
   function updateNeeds(s, dt) {
+    if (Data.modes[s.difficulty]?.parallel) { s.player.fatigue = 0; return; }   // arcade: no hunger, thirst or tiredness drain
     // Needs follow game time on clocks slower than the default 2 (1.6 campaign, 0.4 Realistic), so a day costs the same food,
     // water and sleep at any of those paces. Clocks 2-4 are unchanged. Slow processes (healing, starving, the virus) use
     // the same pace, so an hour asleep or waiting heals or harms the same at every clock up to 2.

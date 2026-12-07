@@ -3488,6 +3488,8 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     ["waveseasy", "waves", "waveshard"].map(budget).join(","));
   const said = s => JSON.stringify(s.messages).includes(Data.campaignText.rumour.slice(0, 30));
   check("waves: arcade has no story rumour, survival still does", !said(fresh("waves")) && said(fresh("survival")));
+  { const arc = fresh("waves"); const before = arc.player.hunger; run(arc, 600);
+    check("arcade: needs do not drain", arc.player.hunger === before && arc.player.fatigue === 0, arc.player.hunger + " " + arc.player.fatigue); }
   check("waves: arcade has no radio broadcast at the start", !JSON.stringify(fresh("waves").messages).includes("87.6 FM") && JSON.stringify(fresh("survival").messages).includes("87.6 FM"));
   check("waves: arcade levels are parallel modes", ["waveseasy", "waves", "waveshard"].every(id => Data.modes[id].parallel && Data.modes[id].waves));
 }

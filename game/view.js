@@ -197,7 +197,8 @@ const View = (() => {
       }
       const floors = {home: t.room ? "#80735f" : "#787d69", clinic: "#708078", market: "#7d8071", workshop: "#6b6354", police: "#6d7669", fuel: "#747566"};
       if (building?.compact) floors.home = t.room === "Bedroom" ? "#6c665b" : building.color;
-      const color = autumn(surfaces[t.surface] || floors[building?.type] || world.zones[t.zone].color);
+      const base = surfaces[t.surface] || floors[building?.type] || world.zones[t.zone].color;
+      const color = t.surface === "grass" ? livingGrass(base) : autumn(base);
       const variance = t.surface === "water" ? Math.floor(t.tint * 6 - 3) : Math.floor(t.tint * 14 - 7) + ((t.x + t.y) % 2 ? -3 : 4);
       t.color = tint(color, variance);
       if (t.surface === "grass") t.grassColor = tint(color, Math.floor(t.tint * 4 - 2));   // textured grass: barely varies
@@ -211,6 +212,11 @@ const View = (() => {
     const ring = (k, color) => poly(Array.from({length: 10}, (_, i) => p(wx + Math.cos(i / 10 * 6.283) * rx * k * (1 + .18 * Math.sin(seed + i * 2.3)), wy + Math.sin(i / 10 * 6.283) * ry * k)), color);
     ring(1, BLOOD[3]); ring(.72, BLOOD[0]); ring(.34, BLOOD[1]);
     const [hx, hy] = p(wx - rx * .2, wy - ry * .1); dot(hx, hy, 3, 2, BLOOD[2]);
+  }
+  // Grass stays mostly green (only a quarter of the way to the autumn ochre): the dry look read as dead ground.
+  function livingGrass(hex) {
+    const a = Number.parseInt(hex.slice(1, 7), 16), b = Number.parseInt(autumn(hex).slice(1, 7), 16);
+    return "#" + [16, 8, 0].map(k => Math.round((a >> k & 255) * .75 + (b >> k & 255) * .25).toString(16).padStart(2, "0")).join("");
   }
   const TUFTS = ["#2a3a22", "#4b5f38", "#364a2a", "#5d6e42"].map(autumn);
   const WALL_OUT = ["#667369", "#454e44", "#343f35"].map(autumn), WALL_IN = ["#727b6c", "#475248", "#39463e"].map(autumn);

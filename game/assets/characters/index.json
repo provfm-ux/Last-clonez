@@ -790,6 +790,36 @@
       "555145"
      ]
     }
+   },
+   "strike": {
+    "game": {
+     "file": "walker_strike_game.png",
+     "cell": [
+      87,
+      86
+     ],
+     "anchor": [
+      43,
+      84
+     ],
+     "frames": 4,
+     "scale": 0.20566,
+     "outline": 2
+    },
+    "mini": {
+     "file": "walker_strike_mini.png",
+     "cell": [
+      43,
+      43
+     ],
+     "anchor": [
+      22,
+      42
+     ],
+     "frames": 4,
+     "scale": 0.10283,
+     "outline": 1
+    }
    }
   },
   {
@@ -1052,6 +1082,36 @@
       "575755"
      ]
     }
+   },
+   "strike": {
+    "game": {
+     "file": "runner_strike_game.png",
+     "cell": [
+      90,
+      86
+     ],
+     "anchor": [
+      45,
+      83
+     ],
+     "frames": 4,
+     "scale": 0.19947,
+     "outline": 2
+    },
+    "mini": {
+     "file": "runner_strike_mini.png",
+     "cell": [
+      45,
+      43
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.09973,
+     "outline": 1
+    }
    }
   },
   {
@@ -1166,7 +1226,37 @@
      "outline": 1
     }
    },
-   "shade_pivot": 77.2
+   "shade_pivot": 77.2,
+   "strike": {
+    "game": {
+     "file": "brute_strike_game.png",
+     "cell": [
+      118,
+      115
+     ],
+     "anchor": [
+      59,
+      111
+     ],
+     "frames": 4,
+     "scale": 0.26528,
+     "outline": 2
+    },
+    "mini": {
+     "file": "brute_strike_mini.png",
+     "cell": [
+      59,
+      58
+     ],
+     "anchor": [
+      29,
+      55
+     ],
+     "frames": 4,
+     "scale": 0.13264,
+     "outline": 1
+    }
+   }
   },
   {
    "id": "construction",
@@ -1425,6 +1515,36 @@
       "1b1c23",
       "212329"
      ]
+    }
+   },
+   "strike": {
+    "game": {
+     "file": "construction_strike_game.png",
+     "cell": [
+      88,
+      84
+     ],
+     "anchor": [
+      44,
+      82
+     ],
+     "frames": 4,
+     "scale": 0.20356,
+     "outline": 2
+    },
+    "mini": {
+     "file": "construction_strike_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.10178,
+     "outline": 1
     }
    }
   },
@@ -1694,6 +1814,36 @@
       "93a888"
      ]
     }
+   },
+   "strike": {
+    "game": {
+     "file": "paramedic_strike_game.png",
+     "cell": [
+      87,
+      84
+     ],
+     "anchor": [
+      43,
+      82
+     ],
+     "frames": 4,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "paramedic_strike_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.1023,
+     "outline": 1
+    }
    }
   },
   {
@@ -1951,6 +2101,36 @@
       "332f3b",
       "5b574b"
      ]
+    }
+   },
+   "strike": {
+    "game": {
+     "file": "hiker_strike_game.png",
+     "cell": [
+      87,
+      84
+     ],
+     "anchor": [
+      43,
+      82
+     ],
+     "frames": 4,
+     "scale": 0.20942,
+     "outline": 2
+    },
+    "mini": {
+     "file": "hiker_strike_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.10471,
+     "outline": 1
     }
    }
   },
@@ -2224,6 +2404,36 @@
       "373345",
       "39384b"
      ]
+    }
+   },
+   "strike": {
+    "game": {
+     "file": "police_strike_game.png",
+     "cell": [
+      86,
+      85
+     ],
+     "anchor": [
+      42,
+      83
+     ],
+     "frames": 4,
+     "scale": 0.20408,
+     "outline": 2
+    },
+    "mini": {
+     "file": "police_strike_mini.png",
+     "cell": [
+      43,
+      42
+     ],
+     "anchor": [
+      21,
+      42
+     ],
+     "frames": 4,
+     "scale": 0.10204,
+     "outline": 1
     }
    }
   },
@@ -9760,6 +9970,36 @@
       "556d7e"
      ]
     }
+   },
+   "strike": {
+    "game": {
+     "file": "missing_left_arm_strike_game.png",
+     "cell": [
+      88,
+      84
+     ],
+     "anchor": [
+      44,
+      82
+     ],
+     "frames": 4,
+     "scale": 0.20356,
+     "outline": 2
+    },
+    "mini": {
+     "file": "missing_left_arm_strike_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.10178,
+     "outline": 1
+    }
    }
   },
   {
@@ -10028,6 +10268,36 @@
       "803e48"
      ]
     }
+   },
+   "strike": {
+    "game": {
+     "file": "missing_right_forearm_strike_game.png",
+     "cell": [
+      90,
+      86
+     ],
+     "anchor": [
+      45,
+      83
+     ],
+     "frames": 4,
+     "scale": 0.20619,
+     "outline": 2
+    },
+    "mini": {
+     "file": "missing_right_forearm_strike_mini.png",
+     "cell": [
+      45,
+      43
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.10309,
+     "outline": 1
+    }
    }
   },
   {
@@ -10295,6 +10565,36 @@
       "948360",
       "998967"
      ]
+    }
+   },
+   "strike": {
+    "game": {
+     "file": "limping_strike_game.png",
+     "cell": [
+      88,
+      86
+     ],
+     "anchor": [
+      44,
+      83
+     ],
+     "frames": 4,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "limping_strike_mini.png",
+     "cell": [
+      44,
+      43
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.1023,
+     "outline": 1
     }
    }
   },
@@ -10631,6 +10931,36 @@
       "a37556"
      ]
     }
+   },
+   "strike": {
+    "game": {
+     "file": "elderly_female_strike_game.png",
+     "cell": [
+      88,
+      85
+     ],
+     "anchor": [
+      44,
+      83
+     ],
+     "frames": 4,
+     "scale": 0.20408,
+     "outline": 2
+    },
+    "mini": {
+     "file": "elderly_female_strike_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      42
+     ],
+     "frames": 4,
+     "scale": 0.10204,
+     "outline": 1
+    }
    }
   },
   {
@@ -10895,6 +11225,36 @@
       "928976"
      ]
     }
+   },
+   "strike": {
+    "game": {
+     "file": "obese_male_strike_game.png",
+     "cell": [
+      108,
+      108
+     ],
+     "anchor": [
+      54,
+      103
+     ],
+     "frames": 4,
+     "scale": 0.7541,
+     "outline": 2
+    },
+    "mini": {
+     "file": "obese_male_strike_mini.png",
+     "cell": [
+      54,
+      54
+     ],
+     "anchor": [
+      27,
+      52
+     ],
+     "frames": 4,
+     "scale": 0.37705,
+     "outline": 1
+    }
    }
   },
   {
@@ -11149,6 +11509,36 @@
       "4b4f55",
       "626966"
      ]
+    }
+   },
+   "strike": {
+    "game": {
+     "file": "obese_female_strike_game.png",
+     "cell": [
+      111,
+      106
+     ],
+     "anchor": [
+      55,
+      104
+     ],
+     "frames": 4,
+     "scale": 0.74797,
+     "outline": 2
+    },
+    "mini": {
+     "file": "obese_female_strike_mini.png",
+     "cell": [
+      55,
+      53
+     ],
+     "anchor": [
+      27,
+      52
+     ],
+     "frames": 4,
+     "scale": 0.37398,
+     "outline": 1
     }
    }
   }

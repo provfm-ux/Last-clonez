@@ -358,6 +358,14 @@ def _despeckle(a, colours, far=70):
     return a
 
 
+def _safe_hand(frame, ax, d):
+    """hand_point, or the anchor when the strip it searches is empty (a lunging infected; infected hold no weapon)."""
+    try:
+        return hand_point(frame, ax, d)
+    except ValueError:
+        return [float(ax), float(frame.shape[0] // 2)]
+
+
 def ai_cycle(cid, name, colours, strike_pick=STRIKE_PICK):
     """Pixel Lab frames (PixMiniMax, first frame = the clean HD idle cell) -> per direction ([rgba], [code], [hand], (mx, mt)),
     cropped to one box for all directions so the atlas keeps a single cell and anchor. A strike keeps STRIKE_PICK of its 8."""
@@ -378,12 +386,17 @@ def ai_cycle(cid, name, colours, strike_pick=STRIKE_PICK):
     h0, w0 = alpha.shape                                # 176 x 176 (AI_ANCHOR), or larger for the big infected: feet 8 px up
     ax, ay = (w0 // 2, h0 - 8) if (w0, h0) != (176, 176) else AI_ANCHOR
     half = int(max(ax - xs.min(), xs.max() - ax)) + 2   # symmetric about the feet, so mirrored views share the anchor
-    x0, x1, y0, y1 = ax - half, ax + half + 1, ys.min() - 1, max(ys.max(), ay) + 2
+    y0, y1 = max(0, ys.min() - 1), max(ys.max(), ay) + 2
+    pad = max(0, half - ax, ax + half + 1 - w0, y1 - h0)     # a wide claw reaching the canvas edge: pad, never wrap
+    if pad:
+        raw = {d: [np.pad(f, ((0, pad), (pad, pad), (0, 0))) for f in fr] for d, fr in raw.items()}
+        ax += pad
+    x0, x1 = ax - half, ax + half + 1
     out = []
     for d in DIRS:
         frames = [f[y0:y1, x0:x1].copy() for f in raw[d]]
         codes_ = [_codes(f) for f in frames]
-        hands = [hand_point(f, ax - x0, d) for f in frames]
+        hands = [_safe_hand(f, ax - x0, d) for f in frames]
         out.append((frames, codes_, hands, (ax - x0, ay - y0)))
     return out
 

@@ -97,6 +97,8 @@ const Data = (() => {
     scrap: {name:"Scrap", group:"Materials", weight:.3, icon:"build"},
     tape: {name:"Duct tape", group:"Materials", weight:.1, icon:"build"},
     ammo: {name:"9 mm rounds", group:"Materials", weight:.02, icon:"aim"},
+    vinyl: {name:"Vinyl record", group:"Equipment", weight:.25, use:"record", icon:"radio", detail:"Throw it at an infected. It will do nothing at all"},
+    cd: {name:"Compact disc", group:"Equipment", weight:.05, use:"record", icon:"radio", detail:"Throw it at an infected. It will do even less than a record"},
     rifleammo: {name:"Rifle cartridges", group:"Materials", weight:.03, icon:"aim", detail:"For the lever-action rifle. Almost nobody kept these. Count every one"},
     fuel: {name:"Fuel", group:"Materials", weight:.8, icon:"bolt"},
     part: {name:"Radio component", group:"Materials", weight:.2, icon:"radio"},
@@ -539,7 +541,12 @@ const Data = (() => {
     pub:{building:"Malt house", region:"fields", rounds:4, condition:70,
       rifle:{name:"Rifle on the wall", story:"Two brass hooks where the Malt house used to pull its pints. A card tucked behind the rifle says ‘Decorative. Probably.’ The lever still works. There are four rounds in a pint glass on the shelf."},
       sign:{name:"The Malt House sign", story:"A faded pub sign: a pint and a barley sheaf. Someone has chalked underneath it: ‘Have a pint, wait for this all to blow over.’"},
-      kegs:{name:"Empty kegs"}},
+      kegs:{name:"Empty kegs"},
+      records:{name:"Box of old records", story:"The landlord's record collection, sorted by how much he hated each one. A note on the lid: ‘Throwables’.", loot:[["vinyl", 4], ["cd", 3]]}},
+    // Records and CDs: thrown at the infected, they bounce off and do nothing (a nod to the garden record-throwing scene).
+    records:{range:4, noise:2, quip:"I don't know why I thought that would work.",
+      titles:["Smooth Accordion Classics", "Disco Hits of the Fortnight", "Synth Ballads Vol. 3", "Brass Band Christmas", "Now That's What I Call Elevator Music",
+        "Greatest Hits of a Band Nobody Remembers", "Learn Spanish in Your Sleep", "Whale Song for Relaxation", "Dad's Air Guitar Anthems", "Panpipe Moods"]},
     lateRounds:{regions:{coldvale:7, fields:9, ironworks:11, coast:13, ridge:15, reservoir:18, lighthouse:21}, rounds:[1, 2],
       names:["Hunter's tin", "Shoebox under the floorboards", "Rusty cartridge tin", "Biscuit tin of odds and ends"],
       story:"A handful of old rifle cartridges, wrapped in an oily rag. Somebody was saving these."},
@@ -573,7 +580,7 @@ const Data = (() => {
   const randomFinds = {
     perRegion:[3, 5], tiers:[["common", .68], ["uncommon", .26], ["rare", .06]],
     loot:{
-      common:[["food",1,2],["water",1,2],["bandage",1,2],["cloth",1,3],["tape",1,2],["battery",1,2],["nails",4,8],["scrap",1,3],["wood",1,2],["cannedbeans",1,2],["berries",2,4]],
+      common:[["vinyl",1,2],["cd",1,3],["food",1,2],["water",1,2],["bandage",1,2],["cloth",1,3],["tape",1,2],["battery",1,2],["nails",4,8],["scrap",1,3],["wood",1,2],["cannedbeans",1,2],["berries",2,4]],
       uncommon:[["painkiller",1,2],["disinfectant",1,1],["flashlight",1,1],["raincoat",1,1],["emptybottle",1,2],["fuel",1,1],["ammo",3,6],["radishseed",2,3],["splint",1,1],["tape",2,3]],
       rare:[["machete",1,1],["crowbar",1,1],["pistol",1,1],["wintercoat",1,1],["sleepingbag",1,1],["backpack",1,1]]
     },

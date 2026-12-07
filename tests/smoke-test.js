@@ -3320,5 +3320,17 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("espingarda: um save antigo do Westfields carrega e ganha a espingarda na parede",
     old?.world?.objects.some(o => o.id === "piece-pub-rifle"), typeof old === "string" ? old : "");
 }
+{ // discos e CDs: atiram-se aos infetados e não fazem nada (a homenagem à cena de atirar discos)
+  const s = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, "fields"), p = s.player;
+  const box = s.world.objects.find(o => o.id === "piece-pub-records");
+  p.bag.push({id:"vinyl", qty:2}, {id:"cd", qty:1});
+  const z = World.infected(s.world, "test-record-target", p.x + 1.5, p.y, "walkers", context.Level.seeded(9));
+  s.world.enemies.push(z); s.target = z;
+  const hp = z.hp, thrown = Sim.use(s, p.bag.findIndex(i => i.id === "vinyl")), cd = Sim.use(s, p.bag.findIndex(i => i.id === "cd"));
+  const said = s.messages.slice(-2).map(m => m.text ?? m).join(" | ");
+  check("discos: há uma caixa de discos no pub; atirar um disco ou um CD gasta-o, não tira vida e diz que não ia funcionar",
+    Sim.quantity(box?.loot ?? [], "vinyl") === 4 && thrown && cd && Sim.quantity(p.bag, "vinyl") === 1 && !Sim.quantity(p.bag, "cd") &&
+    z.hp === hp && /thought that would work/.test(said), said);
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

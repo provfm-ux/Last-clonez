@@ -1196,6 +1196,7 @@ const Sim = (() => {
     if (item.id === "flashlight") return toggleLight(s, item);
     if (item.id === "violin") return playViolin(s);
     if (item.id === "molotov") return throwMolotov(s, index);
+    if (data.use === "record") return throwRecord(s, index);
     if (item.id === "sleepingbag") {
       if (!startSleep(s)) return false;
       s.sleepGear = "bag"; s.sleepPending = true; p.path = [];
@@ -2261,6 +2262,10 @@ const Sim = (() => {
         !world.objects.some(o => o.active && Math.floor(o.x) === x && Math.floor(o.y) === y); };
     const doorY = Math.floor(b.door.y), front = [[2, 1], [-2, 1], [2, 2], [-2, 2], [3, 1], [-3, 1], [1, 2], [-1, 2]]
       .map(([dx, dy]) => [doorX + dx, doorY + dy]).filter(([x, y]) => outside(x, y));
+    const box = roomSpots(world, b).find(t => t.x !== doorX && !(spot && t.x === spot.x && t.y === spot.y));
+    if (box) world.objects.push({id:"piece-pub-records", kind:"crate", name:pub.records.name, story:pub.records.story, x:box.x + .5, y:box.y + .5,
+      building:b.id, zone:b.id, tint:.4, active:true, solid:false, action:"loot", searched:false,
+      loot:pub.records.loot.map(([id, qty]) => ({id, qty, born:0, condition:100}))});
     [["pubsign", pub.sign, "landmark"], ["kegs", pub.kegs, null]].forEach(([kind, about, action], i) => {
       const at = front[i];
       if (!at) return;
@@ -2441,6 +2446,22 @@ const Sim = (() => {
     hear(s, "molotov", {x, y});
     noise(s, x, y, R.noise);
     notify(s, "The bottle bursts into flames.", true);
+    return true;
+  }
+
+  // Records and CDs: thrown at the target (or where the player faces), they bounce off and do no damage at all. The record is gone.
+  function throwRecord(s, index) {
+    const p = s.player, item = p.bag[index], R = Data.setPieces.records;
+    if (s.mode !== "play" || p.vehicle || !item || Data.items[item.id]?.use !== "record") return false;
+    const z = s.target?.hp > 0 && distance(p, s.target) <= R.range ? s.target : closestInReach(s, R.range);
+    const at = z ?? {x:p.x + (p.headingX || 0) * 2, y:p.y + (p.headingY || 1) * 2};
+    remove(p.bag, item.id, 1);
+    if (z) faceTowards(p, z);
+    s.effects.push({x:at.x, y:at.y, text:z ? "BONK" : "CLATTER", color:"#c8c0a8", life:1});
+    hear(s, "hitBlunt", at, .6, .05);
+    noise(s, at.x, at.y, R.noise);
+    const title = R.titles[Math.floor(s.elapsed * 7) % R.titles.length];
+    notify(s, (item.id === "cd" ? "The CD" : "‘" + title + "’") + (z ? " bounces off its head. It doesn't even notice. " : " skids across the ground. ") + R.quip, true);
     return true;
   }
 

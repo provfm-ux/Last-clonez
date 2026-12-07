@@ -3222,6 +3222,30 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     /Turn off parent mode", "auto-pause-off"/.test(ui) && /"auto-pause-toggle"/.test(ui) && /type="range" name="auto-pause"/.test(ui) &&
     /pause\("auto"\)/.test(ui) && /addEventListener\("blur", pauseOnInterruption\)/.test(ui));
 }
+{ // níveis de dificuldade: vírus mais lento, mordidas presas mais leves e feridas que coagulam (achados do robô, dez 2026)
+  const run = pressure => { const s = Sim.createControl("survival", "carer", "shelter", undefined, {seed:2026});
+    if (pressure) s.difficultyOptions = Sim.difficultyOptions(s, {pressure, bleed: pressure === "standard"});
+    for (const z of s.world.enemies) z.hp = 0;
+    s.player.exposure = 1; s.player.hunger = s.player.hydration = 100;
+    Sim.fastForward(s, 240, {x:0, y:0}); return s; };
+  const normal = run("standard"), hard = run("high"), old = run(null);
+  check("nível: o vírus avança mais devagar no Normal do que no Difícil; jogos antigos sem nível ficam iguais ao Difícil",
+    normal.player.exposure > 1 && normal.player.exposure < hard.player.exposure * .7 && Math.abs(old.player.exposure - hard.player.exposure) < .01,
+    normal.player.exposure.toFixed(1) + " / " + hard.player.exposure.toFixed(1) + " / " + old.player.exposure.toFixed(1));
+  check("nível: mordida enquanto preso pesa menos no Calmo/Normal; sem nível mantém 1.3",
+    Sim.tuning({difficultyOptions:{pressure:"low"}}, "pinned", 1.3) < Sim.tuning({difficultyOptions:{pressure:"extreme"}}, "pinned", 1.3) &&
+    Sim.tuning({}, "pinned", 1.3) === 1.3 && /tuning\(s, "pinned", G\.pinnedDamage\)/.test(fs.readFileSync(path.join(dir, "sim.js"), "utf8")));
+  const bleed = assist => { const s = Sim.createControl("survival", "carer", "shelter", undefined, {seed:2027});
+    s.difficultyOptions = Sim.difficultyOptions(s, {bleed: assist, pressure:"standard"});
+    for (const z of s.world.enemies) z.hp = 0;
+    s.player.wounds = [{part:"arm", type:"cut", bleed:.18, bandaged:false, clean:false, infection:0, age:0}];
+    s.player.hp = 100; s.player.hunger = s.player.hydration = 100;
+    for (let i = 0; i < 240; i++) Sim.tick(s, .5);
+    return 100 - s.player.hp; };
+  const withClot = bleed(true), without = bleed(false);
+  check("nível: com a ajuda de sangramento a ferida aberta coagula (perde muito menos vida em 2 minutos)",
+    withClot > 0 && withClot < without * .45, withClot.toFixed(1) + " vs " + without.toFixed(1));
+}
 { // cenas especiais (homenagens): baleia em Pine Ridge com infetados a comer, o Ted acorrentado na vila, o cemitério nos Westfields
   const {Expedition} = context;
   const make = region => Sim.create(42, "survival", "carer", Expedition.generator, undefined, region);

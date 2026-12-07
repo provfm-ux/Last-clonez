@@ -4172,6 +4172,12 @@ const View = (() => {
         }
         ctx.globalAlpha = 1;
       }
+      // Waves power-ups on the ground: a bobbing label, blinking in its last 5 seconds. A handful at most.
+      for (const d of state.waves?.drops ?? []) {
+        const [x,y]=p(d.x,d.y,18+Math.sin(state.elapsed*4)*3);
+        ctx.globalAlpha=d.life<5?.5+.5*Math.sin(state.elapsed*12):1;ctx.fillStyle="#7dff6a";ctx.font="800 13px monospace";ctx.textAlign="center";
+        ctx.fillText(Data.waves.drops.labels[d.kind],x,y);ctx.globalAlpha=1;
+      }
       for(const effect of state.effects){
         if (effect.burst) { drawBurst(effect); if (!effect.text) continue; }
         const [x,y]=p(effect.x,effect.y,25+(1-effect.life)*23);

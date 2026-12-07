@@ -22,8 +22,8 @@
 <meta property="og:image:alt" content="Survivors and infected on a dark isometric street, with the Last CloneZ title">
 <meta name="twitter:card" content="summary_large_image">
 <link id="micro-zombie-atlas" rel="preload" as="image" href="micro-zombies.png?v=0.34">
-<link rel="stylesheet" href="style.css?v=discos-3">
-<script src="data.js?v=discos-3" defer></script>
+<link rel="stylesheet" href="style.css?v=arcade-7">
+<script src="data.js?v=medic-2" defer></script>
 <script src="legacy-level.js?v=0.33" defer></script>
 <script src="level.js?v=0.33" defer></script>
 <script src="expedition.js?v=0.33" defer></script>
@@ -38,9 +38,9 @@
 <script src="field-stories.js?v=fb-3" defer></script>
 <script src="campaign-hints.js?v=story-5" defer></script>
 <script src="campaign.js?v=fb-6" defer></script>
-<script src="sim.js?v=discos-3" defer></script>
-<script src="view.js?v=wreck-1" defer></script>
-<script src="game.js?v=discos-3" defer></script>
+<script src="sim.js?v=medic-2" defer></script>
+<script src="view.js?v=waves-3" defer></script>
+<script src="game.js?v=medic-2" defer></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -56,6 +56,7 @@
     <symbol id="sneak" viewBox="0 0 24 24"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z M4 20 20 4"/><path d="M10 14a3 3 0 0 1 4-4"/></symbol>
     <symbol id="map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></symbol>
     <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="target-blood" viewBox="0 0 24 24"><circle cx="12" cy="11" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="11" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="11" r="1.4" fill="#ff1f1f"/><g fill="#ff1f1f" stroke="#3a0000" stroke-width=".5""><rect x="9.6" y="16.6" width="1.4" height="4.6" rx=".7"/><circle cx="10.3" cy="21.7" r="1"/><rect x="12.2" y="16.6" width="1.6" height="2.9" rx=".8"/><circle cx="13" cy="19.9" r="1.1"/><rect x="14.7" y="16.6" width="1.2" height="1.8" rx=".6"/></g></symbol>
     <symbol id="radio" viewBox="0 0 24 24"><path d="M12 19v-5m-5-1a7 7 0 0 1 0-9m10 0a7 7 0 0 1 0 9M4 16a11 11 0 0 1 0-15m16 0a11 11 0 0 1 0 15"/><circle cx="12" cy="9" r="2"/></symbol>
     <symbol id="bolt" viewBox="0 0 24 24"><path d="m13 3-8 11h6l-1 7 9-11h-6z"/></symbol>
     <symbol id="badge" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.2"/><path d="M7 15c.8-2 3.2-2 4 0m3-5h3m-3 4h3"/></symbol>
@@ -145,6 +146,8 @@
             <p class="recommended-detail">30 days · Follow the radio rumour · About 15 minutes per day</p>
             <button class="start-button" id="recommended-btn" type="button"><svg class="icon"><use href="#play"/></svg> Survival <svg class="icon end-icon"><use href="#arrow"/></svg></button>
             <p class="recommended-detail">Same world and villains · No calendar · No hints</p>
+            <button class="start-button arcade-start" id="waves-btn" type="button"><svg class="icon target-icon" aria-hidden="true"><use href="#target-blood"/></svg> I just want to kill zombies <svg class="icon end-icon"><use href="#arrow"/></svg></button>
+            <p class="recommended-detail">Arcade waves at the house · Easy, Moderate or Hard · No story, no journal</p>
             <details id="advanced-start" class="advanced-start">
               <summary>More modes and options</summary>
               <button class="small-button" id="longhaul-btn" type="button">Easy · 30 Days (guided)</button>

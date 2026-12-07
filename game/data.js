@@ -100,6 +100,7 @@ const Data = (() => {
     rifleammo: {name:"Rifle cartridges", group:"Materials", weight:.03, icon:"aim", detail:"For the lever-action rifle. Almost nobody kept these. Count every one"},
     fuel: {name:"Fuel", group:"Materials", weight:.8, icon:"bolt"},
     part: {name:"Radio component", group:"Materials", weight:.2, icon:"radio"},
+    overduetape: {name:"Overdue tape", group:"Equipment", weight:.25, icon:"pack", detail:"A video club tape, weeks late. Someone still wants it back"},
     battery: {name:"Battery", group:"Materials", weight:.06, icon:"battery", detail:"Powers a flashlight"},
     hammer: {name:"Hammer", group:"Equipment", weight:.7, icon:"build"},
     fortressmap: {name:"Fortress map", group:"Equipment", weight:.05, icon:"key", detail:"The way to the fortress, in Vic's handwriting"},
@@ -564,10 +565,36 @@ const Data = (() => {
           {kind:"graves", dx:-1.5, dy:-.5, name:"Old headstones"},
           {kind:"graves", dx:1.5, dy:-.5, name:"Old headstones"},
           {kind:"oldsedan", dx:1, dy:1.5, name:"Old sedan at the cemetery gate", action:"loot",
-            story:"The keys are still in it and the radio is stuck on the emergency broadcast. A note on the dash, in a brother's hand: ‘They're coming to get you, Barbra. Not funny any more.’",
+            story:"The keys are still in it and the radio is stuck on the emergency broadcast. A note on the dash, in a brother's hand: ‘Stop teasing your sister about the graveyard. Back before dark. J.’ The passenger door hangs open.",
             loot:[["flashlight",1],["food",1],["water",1]]}],
-        infected:[[-1.8,.6],[2.2,.4]]}
-    ]
+        infected:[[-1.8,.6],[2.2,.4]]},
+      // Unlikely encounters: things so out of place you stop walking. One focal object each, at most one thing to do.
+      {id:"octopus", region:"lowtide", near:["Salt Store", "Marsh Survey Hut"], w:5, h:4, minStart:14,
+        blocks:[[-1,-1],[0,-1],[1,-1]],
+        props:[
+          {kind:"octopus", dx:0, dy:-.8, name:"Bus shelter", action:"landmark", use:"valve",
+            story:"A giant inflatable octopus from a water park has wrapped itself round a bus shelter, miles from any sea. One tentacle runs straight through the timetable. On the bench sit a pair of very small wellies and a note: ‘Sorry. It's not my stop.’ There is a valve by its eye.",
+            after:"The octopus has sagged over the roof like a wet coat. The timetable underneath reads: ‘Next service: when the sea gets here.’"}]},
+      {id:"vhs", region:"slagline", near:["Scrap Auction"], w:6, h:4, minStart:14,
+        blocks:[[-2,-1],[-1,-1],[0,-1],[2,-1]],
+        props:[
+          {kind:"vhsvan", dx:-.5, dy:-.8, name:"Video club van", action:"landmark", use:"return",
+            story:"A mobile video club, abandoned by the fence. Every tape on the shelf has been stamped LATE. The return slot on the side still has power, and a sign: ‘Return one tape, release one locker.’ Titles include ‘Beach Day III: Still Raining’.",
+            after:"The return slot has gone dark. It got what it wanted."},
+          {kind:"rentlocker", dx:2, dy:-.8, name:"Video club locker", action:"loot", loot:[]},
+          {kind:"drop", dx:2.2, dy:1.4, name:"Tape in the weeds", action:"loot", loot:[["overduetape",1]],
+            story:"The case is warped by rain. The sticker says it was due back three weeks before the end of the world."}]},
+      {id:"forecast", region:"highmoor", near:["Weather Mast"], w:4, h:3, minStart:14,
+        blocks:[[0,-1]],
+        props:[
+          {kind:"forecast", dx:0, dy:-.6, name:"Automatic weather station", action:"landmark", use:"crank",
+            story:"A little weather station by the track. ALL CLEAR blinks on its panel, over and over. A slot like an airport departure board prints tomorrow's date. There is a crank on the side."}]}
+    ],
+    tapeReturn:{loot:[["battery",2],["food",1],["bandage",1]], noise:9,
+      text:"The machine stamps LATE on the tape, swallows it and the locker beside the van clicks open. Every head nearby turns to the noise.",
+      noTape:"The return slot whirrs and waits. It wants a tape back."},
+    valveText:"The octopus lets out a long sigh and folds over the roof. Underneath, the timetable reads: ‘Next service: when the sea gets here.’",
+    forecastJoke:"TOMORROW: Fog indoors. Clear under the table."
   };
   // Random finds: a few seeded containers per region, each a different little story. Loot is rolled by tier.
   const randomFinds = {

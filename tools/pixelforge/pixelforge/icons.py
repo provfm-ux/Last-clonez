@@ -1147,6 +1147,15 @@ def pistol(i):
     i.pxs([(4, 4), (5, 4), (6, 4)], WLSTEEL)
 
 
+@recipe
+def overduetape(i):
+    i.rect(1, 4, 14, 12, i.m("#2a2b30"))
+    i.rect(3, 5, 12, 7, i.m("#e2dccb"))
+    i.rect(4, 8, 11, 10, i.m("#4b4f57", flat=True))
+    i.pxs([(5, 9), (10, 9)], "#d9d3c1")
+    i.rect(8, 5, 12, 6, i.m("#c0392f", flat=True))   # the LATE stamp
+
+
 # ---------------------------------------------------------------- build
 def item_ids(data_js):
     """Item ids of the game, in Data.items order (read by node from game/data.js, so the list is always the game's own)."""

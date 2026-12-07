@@ -68,6 +68,9 @@ def main(argv=None):
     zw = sub.add_parser("zwalk", help="infected walk atlases from Pixel Lab frames in sources/ai/<id>/walk (then looks)")
     zw.add_argument("-o", "--out", default="out/chars")
     zw.add_argument("--only", nargs="*")
+    zw.add_argument("--name", default="walk", choices=["walk", "strike"], help="strike: attack frames in sources/ai/<id>/strike")
+    gr = sub.add_parser("ground", help="ground texture atlas from the Pixel Lab tiles in sources/ai/ground")
+    gr.add_argument("-o", "--out", default="../../game/assets/ground/ground.png")
     bd = sub.add_parser("beard", help="beard region (mask value 128) for the bearded player character (run last, after looks)")
     bd.add_argument("-o", "--out", default="out/chars")
     bd.add_argument("--only", nargs="*")
@@ -96,7 +99,12 @@ def main(argv=None):
         return
     if a.cmd == "zwalk":
         from .anim import build_infected_walk
-        build_infected_walk(a.out, a.only)
+        build_infected_walk(a.out, a.only, a.name)
+        return
+    if a.cmd == "ground":
+        from .ground import build as build_ground
+        os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+        build_ground(a.out)
         return
     if a.cmd == "beard":
         from .beard import build as build_beard

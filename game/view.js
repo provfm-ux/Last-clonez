@@ -200,6 +200,7 @@ const View = (() => {
       const color = autumn(surfaces[t.surface] || floors[building?.type] || world.zones[t.zone].color);
       const variance = t.surface === "water" ? Math.floor(t.tint * 6 - 3) : Math.floor(t.tint * 14 - 7) + ((t.x + t.y) % 2 ? -3 : 4);
       t.color = tint(color, variance);
+      if (t.surface === "grass") t.grassColor = tint(color, Math.floor(t.tint * 4 - 2));   // textured grass: barely varies
     }
   }
 
@@ -217,7 +218,7 @@ const View = (() => {
   function microDetail(t) {
     const {x, y} = t, h = ((x * 73856093) ^ (y * 19349663)) >>> 0, at = (u, v) => p(x + u, y + v);
     if (t.surface === "grass" || t.surface === "field") {
-      for (let k = 0; k < 6; k++) { const q = ((h + k * 977) * 2246822519) >>> 0, [px, py] = at(.12 + (q % 76) / 100, .12 + ((q >> 7) % 76) / 100);
+      if (!(t.surface === "grass" && groundReady())) for (let k = 0; k < 6; k++) { const q = ((h + k * 977) * 2246822519) >>> 0, [px, py] = at(.12 + (q % 76) / 100, .12 + ((q >> 7) % 76) / 100);
         dot(px, py - 3, 2, 4, TUFTS[k % 3]); if (k === 2) dot(px + 2, py - 2, 2, 3, TUFTS[3]); }
       if (t.nearHome && h % 17 === 0) {
         const [px, py] = at(.64, .62);
@@ -265,11 +266,40 @@ const View = (() => {
     }
   }
 
+  // Ground textures (Pixel Lab tiles, built by tools/pixelforge `ground`): one atlas of 64 x 32 cells. Row 0 = grass DETAIL
+  // (black / white at low alpha over the tile's own colour, so grass keeps one even colour) by corner mask: 1 bottom, 2 left,
+  // 4 right, 8 top corner in tall grass. Rows 1-3 = full colour: asphalt (4 + 4 puddles), path (4 slabs + 4 gravel),
+  // dirt (4 + 4 mud). Drawn into the cached ground chunks only; until the atlas loads the plain diamonds stand in.
+  let groundAtlas = null;
+  function groundReady() {
+    if (!groundAtlas && typeof Image !== "undefined") { groundAtlas = new Image(); groundAtlas.src = "assets/ground/ground.png?v=1"; }
+    return Boolean(groundAtlas?.complete && groundAtlas.naturalWidth > 0);
+  }
+  const gHash = (x, y) => ((((x * 73856093) ^ (y * 19349663)) >>> 0) * 2654435761 >>> 0) / 4294967296;
+  // Tall grass grows in patches: smooth value noise over the tile corners (a fixed function of position, never rng()).
+  function tallCorner(x, y) {
+    const S = 6, gx = Math.floor(x / S), gy = Math.floor(y / S), fx = x / S - gx, fy = y / S - gy;
+    const ease = v => v * v * (3 - 2 * v), u = ease(fx), v = ease(fy);
+    const top = gHash(gx, gy) * (1 - u) + gHash(gx + 1, gy) * u, bottom = gHash(gx, gy + 1) * (1 - u) + gHash(gx + 1, gy + 1) * u;
+    return top * (1 - v) + bottom * v > .7;
+  }
+  const GROUND_ROW = {grass: 0, asphalt: 1, path: 2, concrete: 2, trail: 2, field: 3};
+  function groundCell(t) {
+    const row = GROUND_ROW[t.surface];
+    if (row === undefined || t.building || t.room) return null;
+    const {x, y} = t, h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+    if (row === 0) return [0, (tallCorner(x, y + 1) ? 1 : 0) | (tallCorner(x, y) ? 2 : 0) | (tallCorner(x + 1, y + 1) ? 4 : 0) | (tallCorner(x + 1, y) ? 8 : 0)];
+    const rare = row === 1 ? h % 13 === 0 : row === 3 ? h % 9 === 0 : t.surface === "trail";   // puddle, mud, gravel
+    return [row, h % 4 + (rare ? 4 : 0)];
+  }
+
   function tileArt(t) {
     const {x, y} = t;
     const a = p(x, y), b = p(x + 1, y), c = p(x + 1, y + 1), d = p(x, y + 1);
     const points = [a, b, c, d];
-    poly(points, t.color, t.surface === "water" ? null : (t.surface === "grass" || t.surface === "field" || t.surface === "sand") ? "#101b1318" : "#101b1349");
+    const cell = groundReady() && groundCell(t), even = cell && cell[0] === 0;   // textured grass: no tile edge, one even colour
+    poly(points, even ? t.grassColor : t.color, t.surface === "water" || even ? null : (t.surface === "grass" || t.surface === "field" || t.surface === "sand") ? "#101b1318" : "#101b1349");
+    if (cell) ctx.drawImage(groundAtlas, cell[1] * 64, cell[0] * 32, 64, 32, a[0] - 32, a[1], 64, 32);
     if (t.surface === "asphalt") {
       const town = t.roadLine === undefined;
       if ((town ? x === 29 : t.roadLine === "y") && y % 4 < 2) line(p(x+.5,y+.08),p(x+.5,y+.88),"#c4ae737d",2);
@@ -2724,15 +2754,16 @@ const View = (() => {
     if (!charactersReady()) return false;
     const entry = charEntries.get(characterFor(a, isPlayer)), t = entry?.tiers[charTier];
     if (!t) return false;
-    // Reaching (infected winding up, swinging or holding the player): arms out. Straight on (S, N) the diagonal towards the victim.
-    const reachSrc = reachSide && entry.reach?.[charTier], reachImg = reachSrc && charImage(reachSrc.file);
-    const reaching = Boolean(reachImg && decoded(reachImg, reachSrc.cell));
     // The player's sheets are recoloured with a mask: an animation counts as ready only once its mask is decoded too,
     // until then the walk or idle sheet stands in (never the procedural figure).
     const rcs = isPlayer && entry.recolor?.[charTier];
     const maskReady = (key, img) => !rcs?.[key] || decoded(charImage(rcs[key]), [img.naturalWidth / 8, 1], img.naturalHeight);
-    const named = !reaching && anim && entry[anim[0]]?.[charTier], namedImg = named && charImage(named.file);
+    const named = anim && entry[anim[0]]?.[charTier], namedImg = named && charImage(named.file);
     const posed = Boolean(namedImg && decoded(namedImg, named.cell, named.frames) && maskReady(anim[0] + "Mask", namedImg));
+    // Reaching (infected holding on, or winding up / swinging without a drawn strike): arms out. Straight on (S, N) the
+    // diagonal towards the victim.
+    const reachSrc = !posed && reachSide && entry.reach?.[charTier], reachImg = reachSrc && charImage(reachSrc.file);
+    const reaching = Boolean(reachImg && decoded(reachImg, reachSrc.cell));
     const walk = a.moving && !reaching && !posed ? entry.walk?.[charTier] : null;   // baked walk cycle: rows = 8 frames, columns = 8 directions
     const walkImg = walk && charImage(walk.file);
     const baked = Boolean(walkImg && decoded(walkImg, walk.cell, walk.frames) && maskReady("walkMask", walkImg));
@@ -2836,7 +2867,10 @@ const View = (() => {
     // Held weapon angle, and the baked player animation that goes with it (raised, swing, follow-through; guard or aim when ready).
     const weaponPhase = swing ? (guns.has(heldId) ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
       chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (guns.has(heldId) ? 4 : 0) : 6;
-    const anim = !isPlayer || !alive ? null : swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
+    // An infected with a drawn strike (Pixel Lab): wind-up, raised, claw, follow-through; holding on keeps the reach pose.
+    const clawing = lunging && state.grab?.id !== a.id && (a.windup > 0 || a.swing > 0);
+    const anim = !alive ? null : !isPlayer ? (clawing ? ["strike", a.windup > .16 ? 0 : a.windup > 0 ? 1 : a.swing > .08 ? 2 : 3] : null) :
+      swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
       pose === "ready" ? ["strike", guns.has(heldId) ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
       pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
     const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide, anim);
@@ -3290,11 +3324,12 @@ const View = (() => {
   let chunkWorld = null, chunkFrame = 0, fastGround = true;
 
   function chunkSignature(world, cx, cy, menu) {
-    if (menu) return darkLook ? "dm2" : -1;
+    const g = groundReady() ? "g" : "";                     // the ground atlas arriving redraws the cached chunks once
+    if (menu) return g + (darkLook ? "dm2" : -1);
     let n = 0;
     const x1 = Math.min(world.width, cx * CH + CH), y1 = Math.min(world.height, cy * CH + CH);
     for (let y = cy * CH; y < y1; y++) for (let x = cx * CH; x < x1; x++) if (world.explored[y * world.width + x]) n++;
-    return darkLook ? "d2:" + n : n;
+    return g + (darkLook ? "d2:" + n : n);
   }
 
   function buildChunk(world, key, cx, cy, menu, scale, signature, entry) {
@@ -4332,5 +4367,5 @@ const View = (() => {
     c.font="700 10px monospace";c.fillStyle="#d6d7ba";c.textAlign="center";
     if(world.base)c.fillText("SHELTER",ox+10*unit,oy+40*unit+15);
   }
-  return {prepare,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing,autumn};
+  return {prepare,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing,autumn,groundCell};
 })();

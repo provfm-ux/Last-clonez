@@ -724,6 +724,17 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       cs.grab = null; cs.player.grabbed = 0;
       check("agarrar: o infetado que agarra usa os braços esticados, virado para o jogador (NW=7), não de costas", cell === 7, "célula " + cell);
     }
+    { // atacar: o infetado com ataque desenhado (Pixel Lab) usa a folha strike, virado para o jogador: braços no ar no aviso
+      // (linha 1 na última fração), garra no golpe (linha 2); sem folha fica o reach
+      const strikeOf = () => charDraws.filter(a => a[0]._s.includes("_strike_mini") && !a[0]._s.includes("protagonist")).at(-1);
+      Object.assign(z, {headingX: 1, headingY: 0, moving: false, windup: .1, swing: 0});
+      charDraws.length = 0; View.render(cs, .4, 1 / 60); const wind = strikeOf();
+      Object.assign(z, {windup: 0, swing: .15}); charDraws.length = 0; View.render(cs, .5, 1 / 60); const claw = strikeOf();
+      Object.assign(z, {swing: 0});
+      const at = d => d ? [d[2] / d[4], d[1] / d[3]] : null;
+      check("atacar: o infetado levanta os braços e arranha com a folha strike, virado para o jogador (NW=7)",
+        JSON.stringify(at(wind)) === "[1,7]" && JSON.stringify(at(claw)) === "[2,7]", "aviso " + at(wind) + ", golpe " + at(claw));
+    }
     { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
       const walkerZ = cs.world.enemies[0], keep = {...walkerZ};
       Object.assign(walkerZ, {kind: "walker", moving: true, alert: 0, x: cs.player.x + 2, y: cs.player.y, stats: context.Data.infected?.walker ?? walkerZ.stats});
@@ -996,6 +1007,20 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     check("decoração: " + region + " tem adereços variados, iguais para a mesma semente, longe de portas e paredes, e desenham-se",
       list.length >= 8 && kinds.size >= 3 && JSON.stringify(list) === JSON.stringify(again) && !bad.length && e === null,
       list.length + " adereços, " + kinds.size + " tipos" + (bad.length ? ", mal postos: " + bad.length : "") + (e ? " " + e : "")); } }
+
+// Chão com texturas (atlas Pixel Lab): relva com a cor do próprio tile e zonas de relva alta (máscara de cantos, mesma para a mesma
+// posição), asfalto / passeio / terra a cores; os blocos em cache desenham-nos a partir do atlas.
+{ const d = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, "coldvale");
+  View.prepare(d.world); d.look = "dark";
+  const tiles = d.world.tiles.filter(t => t.surface === "grass" && !t.building), cells = tiles.map(t => View.groundCell(t));
+  const tall = cells.filter(c => c && c[1] === 15).length, short = cells.filter(c => c && c[1] === 0).length;
+  const same = JSON.stringify(cells.slice(0, 400)) === JSON.stringify(tiles.slice(0, 400).map(t => View.groundCell(t)));
+  const road = View.groundCell(d.world.tiles.find(t => t.surface === "asphalt" && !t.building)), indoor = d.world.tiles.find(t => t.room);
+  for (let y = 0; y < d.world.height; y++) for (let x = 0; x < d.world.width; x++) d.world.explored[y * d.world.width + x] = 1;
+  opLog = []; let e = null; try { View.render(d, 0, 1 / 60); } catch (x) { e = x.stack.split("\n").slice(0, 2).join(" | "); } opLog = null;
+  check("chão: relva homogénea com manchas de relva alta, asfalto do atlas, interiores sem textura",
+    e === null && short > tiles.length * .5 && tall > 10 && same && road?.[0] === 1 && View.groundCell(indoor) === null,
+    `${short} curta, ${tall} alta de ${tiles.length}, estrada ${road}` + (e ? " " + e : "")); }
 
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

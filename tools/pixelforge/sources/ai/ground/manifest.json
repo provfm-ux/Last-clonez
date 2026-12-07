@@ -1,7 +1,7 @@
 {
  "fonte": "Pixel Lab API v2",
  "gerado": "2026-12-07",
- "nota": "Variações: canvas 64x64 com losango 64x32 (relva pode ter tufos acima). Tileset: 64x32, regra de cantos (Wang 16, mask 0-15), terreno 1 relva seca / terreno 2 asfalto rachado.",
+ "nota": "Variações: canvas 64x64 com losango 64x32 (relva pode ter tufos acima). Tileset: 64x32, regra de cantos (Wang 16, mask 0-15), terreno 1 relva seca / terreno 2 asfalto rachado. relva_alta: tileset relva curta (terreno 1) / relva alta (terreno 2), paleta fixa; bits da máscara: 1 = canto de baixo, 2 = esquerda, 4 = direita, 8 = cima (relva alta).",
  "tiles": [
   {
    "nome": "relva_seca",
@@ -849,6 +849,518 @@
     "tile_depth_ratio": 0,
     "outline_mode": "segmentation",
     "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_0.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 0,
+   "mascara_cantos": 0,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_1.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 1,
+   "mascara_cantos": 1,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_2.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 2,
+   "mascara_cantos": 2,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_3.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 3,
+   "mascara_cantos": 3,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_4.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 4,
+   "mascara_cantos": 4,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_5.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 5,
+   "mascara_cantos": 5,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_6.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 6,
+   "mascara_cantos": 6,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_7.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 7,
+   "mascara_cantos": 7,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_8.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 8,
+   "mascara_cantos": 8,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_9.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 9,
+   "mascara_cantos": 9,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_10.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 10,
+   "mascara_cantos": 10,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_11.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 11,
+   "mascara_cantos": 11,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_12.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 12,
+   "mascara_cantos": 12,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_13.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 13,
+   "mascara_cantos": 13,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_14.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 14,
+   "mascara_cantos": 14,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
+   }
+  },
+  {
+   "nome": "relva_alta",
+   "ficheiro": "relva_alta_15.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 5505,
+   "tile_id": "fc66f344-8c3f-4997-adfd-64e98d72d70a",
+   "indice": 15,
+   "mascara_cantos": 15,
+   "prompt": "short flat dry autumn grass, uniform even colour, subtle texture to tall dry autumn grass with long blades. Realistic pixel art, muted olive and straw tones, no outline, no grid, no objects, seamless.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset",
+    "target_palette": {
+     "colors": [
+      "#2c2d16",
+      "#3a3b1c",
+      "#474820",
+      "#58592a",
+      "#6b6a33",
+      "#7d7a3d",
+      "#8e8848",
+      "#a39a5a"
+     ],
+     "name": "dry olive grass"
+    }
    }
   }
  ]

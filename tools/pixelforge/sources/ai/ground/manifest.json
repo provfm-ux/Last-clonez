@@ -1,0 +1,855 @@
+{
+ "fonte": "Pixel Lab API v2",
+ "gerado": "2026-12-07",
+ "nota": "Variações: canvas 64x64 com losango 64x32 (relva pode ter tufos acima). Tileset: 64x32, regra de cantos (Wang 16, mask 0-15), terreno 1 relva seca / terreno 2 asfalto rachado.",
+ "tiles": [
+  {
+   "nome": "relva_seca",
+   "ficheiro": "relva_seca_1.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 0,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "relva_seca",
+   "ficheiro": "relva_seca_2.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 1,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "terra_batida",
+   "ficheiro": "terra_batida_1.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 2,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "terra_batida",
+   "ficheiro": "terra_batida_2.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 3,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "asfalto_rachado",
+   "ficheiro": "asfalto_rachado_1.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 4,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "asfalto_rachado",
+   "ficheiro": "asfalto_rachado_2.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 5,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "passeio_lajes",
+   "ficheiro": "passeio_lajes_1.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 6,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "passeio_lajes",
+   "ficheiro": "passeio_lajes_2.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 7,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "gravilha",
+   "ficheiro": "gravilha_1.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 8,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "gravilha",
+   "ficheiro": "gravilha_2.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 9,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "folhas_relva",
+   "ficheiro": "folhas_relva_1.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 10,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "folhas_relva",
+   "ficheiro": "folhas_relva_2.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 11,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "poca_asfalto",
+   "ficheiro": "poca_asfalto_1.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 12,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "poca_asfalto",
+   "ficheiro": "poca_asfalto_2.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 13,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "lama",
+   "ficheiro": "lama_1.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 14,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "lama",
+   "ficheiro": "lama_2.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 1101,
+   "tile_id": "fca70667-b5ea-4ab4-991f-782dd7bcbf12",
+   "indice": 15,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "relva_seca",
+   "ficheiro": "relva_seca_3.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 0,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "relva_seca",
+   "ficheiro": "relva_seca_4.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 1,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "terra_batida",
+   "ficheiro": "terra_batida_3.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 2,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "terra_batida",
+   "ficheiro": "terra_batida_4.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 3,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "asfalto_rachado",
+   "ficheiro": "asfalto_rachado_3.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 4,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "asfalto_rachado",
+   "ficheiro": "asfalto_rachado_4.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 5,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "passeio_lajes",
+   "ficheiro": "passeio_lajes_3.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 6,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "passeio_lajes",
+   "ficheiro": "passeio_lajes_4.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 7,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "gravilha",
+   "ficheiro": "gravilha_3.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 8,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "gravilha",
+   "ficheiro": "gravilha_4.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 9,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "folhas_relva",
+   "ficheiro": "folhas_relva_3.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 10,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "folhas_relva",
+   "ficheiro": "folhas_relva_4.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 11,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "poca_asfalto",
+   "ficheiro": "poca_asfalto_3.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 12,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "poca_asfalto",
+   "ficheiro": "poca_asfalto_4.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 13,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "lama",
+   "ficheiro": "lama_3.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 14,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "lama",
+   "ficheiro": "lama_4.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tiles",
+   "seed": 2202,
+   "tile_id": "0208f8aa-3864-4e64-9c1b-4965939d6169",
+   "indice": 15,
+   "prompt": "Realistic pixel art ground texture, autumn, natural muted desaturated earthy tones, no strong outline, no objects on top, flat ground surface. 1) dry autumn grass 2) packed dirt 3) cracked asphalt 4) cement slab sidewalk pavers 5) gravel 6) fallen brown and orange leaves on grass 7) water puddle on asphalt 8) mud",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_0.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 0,
+   "mascara_cantos": 0,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_1.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 1,
+   "mascara_cantos": 1,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_2.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 2,
+   "mascara_cantos": 2,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_3.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 3,
+   "mascara_cantos": 3,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_4.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 4,
+   "mascara_cantos": 4,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_5.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 5,
+   "mascara_cantos": 5,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_6.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 6,
+   "mascara_cantos": 6,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_7.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 7,
+   "mascara_cantos": 7,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_8.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 8,
+   "mascara_cantos": 8,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_9.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 9,
+   "mascara_cantos": 9,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_10.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 10,
+   "mascara_cantos": 10,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_11.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 11,
+   "mascara_cantos": 11,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_12.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 12,
+   "mascara_cantos": 12,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_13.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 13,
+   "mascara_cantos": 13,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_14.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 14,
+   "mascara_cantos": 14,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  },
+  {
+   "nome": "transicao_relva_asfalto",
+   "ficheiro": "transicao_relva_asfalto_15.png",
+   "endpoint": "POST /v2/create-tiles-pro",
+   "tipo": "tileset",
+   "seed": 4404,
+   "tile_id": "7d5e8787-c95c-4587-b0ce-35f61622b11e",
+   "indice": 15,
+   "mascara_cantos": 15,
+   "prompt": "dry yellow-brown autumn grass to cracked dark grey asphalt. Realistic pixel art, muted desaturated natural earthy tones, no outline, no grid lines, no objects.",
+   "parametros": {
+    "tile_type": "isometric",
+    "tile_size": 64,
+    "tile_view_angle": 30,
+    "tile_depth_ratio": 0,
+    "outline_mode": "segmentation",
+    "tile_feature": "tileset"
+   }
+  }
+ ]
+}

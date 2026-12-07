@@ -3509,6 +3509,17 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("arena props: a reload keeps the same obstacles", back.world.tiles.every((t, i) => t.prop === tiles[i].prop && t.solid === tiles[i].solid));
   check("arena props: none in the main game", !fresh("normal").world.tiles.some(t => t.prop));
 }
+// Arena map: a small square round the farmhouse, the only building; no exits, no other houses; infected spawn close by.
+{
+  const s = fresh("waves"), w = s.world, house = Sim.arenaHouse(s);
+  check("arena map: small, one house, no exits", w.width === 44 && w.height === 44 && w.buildings.length === 1 && !w.homes.length &&
+    !w.objects.some(o => o.action === "travel" || o.kind === "car" || String(o.action).startsWith("ledger")) && w.tiles.every(t => !t.building || t.building === house.id), w.width + " " + w.buildings.length);
+  check("arena map: fenced at the edge", w.tiles.filter(t => t.x === 0 || t.y === 0 || t.x === w.width - 1 || t.y === w.height - 1).every(t => t.solid));
+  s.waves = {wave:1, phase:"active", timer:0, budget:6, spawnTimer:0, points:0, kills:0};
+  run(s, 300);
+  const c = {x:house.x + house.w / 2, y:house.y + house.h / 2}, spawned = w.enemies.filter(z => z.origin === "wave");
+  check("arena map: infected spawn close to the house", spawned.length > 0 && spawned.every(z => Math.hypot(z.x - c.x, z.y - c.y) < 18), spawned.length + "");
+}
 // Critical kills: now and then a wave kill throws ribs, guts and chunks that land, then fade away; never in the main game.
 {
   const s = fresh("waves"), house = Sim.arenaHouse(s), at = {x:house.x - 6, y:house.y + 2};

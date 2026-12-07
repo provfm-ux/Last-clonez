@@ -3009,9 +3009,48 @@ const Sim = (() => {
   function placeArena(s) {
     const house = arenaHouse(s);
     if (!house) throw new Error("The arena farmhouse is missing.");
-    s.player.x = house.x + 5.5; s.player.y = house.y + 4.5;
-    arenaProps(s);
+    arenaWorld(s);
+    s.player.x = arenaHouse(s).x + 5.5; s.player.y = arenaHouse(s).y + 4.5;
     return s;
+  }
+  // The arena map: a square of Westfields cut round the farmhouse. Only the farmhouse stands; the other houses become grass,
+  // exits, cars, stores, story notes and the fungal nest go, trees stay. Done the same way on a reload, before the save is laid over it.
+  const arenaSize = 44;
+  function arenaWorld(s) {
+    const world = s.world, house = arenaHouse(s);
+    if (!house || world.arenaProps) return;
+    const size = Math.min(arenaSize, world.width, world.height);
+    const x0 = clamp(Math.round(house.x + house.w / 2 - size / 2), 0, world.width - size), y0 = clamp(Math.round(house.y + house.h / 2 - size / 2), 0, world.height - size);
+    const tiles = [];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const t = world.tiles[(y + y0) * world.width + x + x0];
+      tiles.push(t.building && t.building !== house.id
+        ? {x, y, surface:"grass", kind:"floor", zone:"wild", building:null, tint:t.tint, marks:t.marks, solid:false, baseKind:"floor", baseSolid:false}
+        : Object.assign(t, {x, y}));
+      const edgeX = x === 0 || x === size - 1, edgeY = y === 0 || y === size - 1;   // a farm fence closes the map
+      if (edgeX || edgeY) Object.assign(tiles.at(-1), {solid:true, baseSolid:true, prop:"fence", propAnchor:edgeY ? "fence-x" : "fence-y"});
+    }
+    const inside = o => o.x >= x0 && o.y >= y0 && o.x < x0 + size && o.y < y0 + size;
+    const objects = world.objects.filter(o => inside(o) && (o.building === house.id || o.kind === "tree") && !String(o.action).startsWith("ledger"));
+    for (const o of objects) { o.x -= x0; o.y -= y0; }
+    if (house.door && !objects.includes(house.door)) { house.door.x -= x0; house.door.y -= y0; }
+    house.x -= x0; house.y -= y0;
+    Object.assign(world, {width:size, height:size, tiles, objects, buildings:[house], homes:[], nest:null, routing:undefined, enemies:[],
+      hotspots:world.hotspots.filter(inside).map(h => ({x:h.x - x0, y:h.y - y0})), start:{x:house.x + 5.5, y:house.y + 4.5},
+      explored:new Uint8Array(size * size), initialPopulation:0, basePopulation:0});
+    world.npc.x = world.start.x; world.npc.y = world.start.y;
+    s.waypoint = "";
+    World.sync(world);
+    arenaProps(s);
+  }
+  // Arena spawns: a ring of open ground 12 to 17 tiles from the house, away from the survivor.
+  function arenaSpots(s) {
+    const house = arenaHouse(s), c = {x:house.x + house.w / 2, y:house.y + house.h / 2}, spots = [];
+    for (const t of s.world.tiles) {
+      const point = {x:t.x + .5, y:t.y + .5}, d = distance(point, c);
+      if (d >= 12 && d <= 17 && !t.solid && !t.building && t.surface !== "water" && distance(point, s.player) > 7 && World.clear(s.world, point.x, point.y)) spots.push(point);
+    }
+    return spots;
   }
   // Farm obstacles to run the infected around: a broken fence round the house, a dead tractor, a parked car and hay bales in
   // two-row stacks. Solid tiles with a `prop` the view draws; the anchor tile of each piece carries `propAnchor`. Laid out from
@@ -3066,7 +3105,7 @@ const Sim = (() => {
   const waveScale = s => Data.modes[s.difficulty]?.waveScale ?? 1;   // Easy / Moderate / Hard
   const waveLiving = s => s.world.enemies.filter(z => z.hp > 0 && z.origin === "wave");
   function spawnWaveInfected(s) {
-    const w = s.waves, routes = Atmosphere.arrivals[s.world.region] ?? [], spots = routes.flatMap(route => waveSpots(s, route));
+    const w = s.waves, spots = arenaHouse(s) && s.world.arenaProps ? arenaSpots(s) : (Atmosphere.arrivals[s.world.region] ?? []).flatMap(route => waveSpots(s, route));
     if (!spots.length) return false;
     const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)], rush = rushWave(w.wave);
     const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, rush ? "runners" : w.wave < 3 ? "walkers" : "mixed", rng, "wave");
@@ -5494,7 +5533,7 @@ const Sim = (() => {
 
   function zoneShape(data, region) {
     const map = Regions.definitions[region];
-    const mapSize = data?.mapRevision === undefined ? Regions.oldWidth(region)**2 : map?.width * map?.height;
+    const mapSize = Data.modes[data?.difficulty]?.arena ? arenaSize ** 2 : data?.mapRevision === undefined ? Regions.oldWidth(region)**2 : map?.width * map?.height;
     const supportedMap = data?.mapRevision === Regions.mapRevision ||
       region !== Regions.cavern && (data?.mapRevision === undefined || data.mapRevision === 2);
     return data && Object.hasOwn(Regions.definitions, region) && supportedMap &&
@@ -5537,7 +5576,7 @@ const Sim = (() => {
       try { built = create(data.seed, data.difficulty, data.role, data.generator, rules, region); } finally { legacyFieldLayout = false; }
     }
     const s = built, p = data.player;
-    if (Data.modes[data.difficulty]?.arena) arenaProps(s);
+    if (Data.modes[data.difficulty]?.arena) arenaWorld(s);
     s.regionStates = {...regionStates};
     s.ledger = Chronicle.restore(data.ledger,data.minutes);
     s.world.coverage = data.coverage === true;

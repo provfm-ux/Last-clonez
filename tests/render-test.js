@@ -17,7 +17,7 @@ const bagPigments = new Set(["#3b2822","#c4875e","#985b40","#714534","#513629","
 const bagPixels = [];
 let lastTranslate = null;
 const rotations = [];
-const smokeFrames = [], canopyPositions = [], rippleFrames = [], propSprites = [];
+const smokeFrames = [], canopyPositions = [], rippleFrames = [], propSprites = [], pieceBlits = {};
 let beamOpacity = 1;
 let sheetsLoading = false;
 const labelTexts = [];
@@ -54,6 +54,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
         }
       }
       if (k === "drawImage" && args.length === 3 && args[0]?.width === 54 && args[0]?.height === 61) canopyPositions.push(args[1]);
+      if (k === "drawImage" && args.length === 3) { const key = args[0]?.width + "x" + args[0]?.height; pieceBlits[key] = (pieceBlits[key] || 0) + 1; }
       if (k === "drawImage" && args.length === 3 && args[0]?.width === 72 && args[0]?.height === 64) {
         counts.furnitureBlit = (counts.furnitureBlit || 0) + 1;
         propSprites.push(args[0]);
@@ -955,6 +956,17 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       worldCanvas.width === Math.round(1280 * dpr) && k && Math.abs(k - Math.round(k)) < 1e-9 && lastBlit[3] >= worldCanvas.width,
       worldCanvas.width + " px, x" + k); }
   context.devicePixelRatio = 1; }
+
+// Cenas especiais: baleia (com infetados a comer), barracão do Ted e cemitério desenham-se de sprites em cache, de dia e de noite.
+{ const shots = {ridge:["piece-whale-0", "270x175"], coldvale:["piece-shed-0", "150x120"], fields:["piece-cemetery-2", "150x96"]};
+  for (const [region, [id, size]] of Object.entries(shots)) {
+    const d = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, region), o = d.world.objects.find(x => x.id === id);
+    View.prepare(d.world); d.look = "dark";
+    Object.assign(d.player, {x: o.x + 1, y: o.y + 2.5});
+    for (let y = 0; y < d.world.height; y++) for (let x = 0; x < d.world.width; x++) d.world.explored[y * d.world.width + x] = 1;
+    let e = null; for (const k of Object.keys(pieceBlits)) delete pieceBlits[k];
+    try { View.render(d, 0, 1 / 60); d.minutes = 23 * 60; View.render(d, .5, 1 / 60); } catch (x) { e = x.stack.split("\n").slice(0, 2).join(" | "); }
+    check("cenas: " + id + " desenha-se de um sprite em cache, de dia e de noite", e === null && (pieceBlits[size] || 0) >= 2, e ?? JSON.stringify(pieceBlits[size])); } }
 
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

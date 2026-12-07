@@ -3246,5 +3246,45 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("nível: com a ajuda de sangramento a ferida aberta coagula (perde muito menos vida em 2 minutos)",
     withClot > 0 && withClot < without * .45, withClot.toFixed(1) + " vs " + without.toFixed(1));
 }
+{ // cenas especiais (homenagens): baleia em Pine Ridge com infetados a comer, o Ted acorrentado na vila, o cemitério nos Westfields
+  const {Expedition} = context;
+  const make = region => Sim.create(42, "survival", "carer", Expedition.generator, undefined, region);
+  const ridge = make("ridge"), w = ridge.world, whale = w.objects.find(o => o.id === "piece-whale-0");
+  const feeders = w.enemies.filter(z => z.feedOn);
+  check("cenas: a baleia está em Pine Ridge, sólida, com vaso de petúnias e 4 infetados a comer",
+    whale?.kind === "whale" && whale.action === "landmark" && w.objects.some(o => o.kind === "petunias") &&
+    World.tileAt(w, whale.x, whale.y).solid && feeders.length === 4 && w.initialPopulation === w.enemies.length);
+  check("cenas: a mesma semente dá a mesma cena, e outras áreas não a têm",
+    JSON.stringify(make("ridge").world.objects.filter(o => o.id.startsWith("piece-"))) === JSON.stringify(w.objects.filter(o => o.id.startsWith("piece-"))) &&
+    !make("coast").world.objects.some(o => o.id.startsWith("piece-whale")));
+  const p = ridge.player, eater = feeders[0];
+  const far = Math.max(...feeders.map(z => z.x)) + 6;
+  Object.assign(p, {x: far, y: eater.y});
+  for (let i = 0; i < 20; i++) Sim.tick(ridge, .05, {});
+  const calm = feeders.every(z => z.feedOn && Math.hypot(z.x - z.homeX, z.y - z.homeY) < .01);
+  Object.assign(p, {x: eater.x + 2, y: eater.y, path: []});
+  for (let i = 0; i < 4; i++) Sim.tick(ridge, .05, {});
+  check("cenas: os infetados comem quietos até o sobrevivente chegar perto, e então acordam todos", calm &&
+    feeders.every(z => !z.feedOn && z.alert > 0) && ridge.messages.some(m => /look up from the carcass/.test(m.text ?? m)));
+  const look = make("ridge"), lw = look.world.objects.find(o => o.id === "piece-whale-0");
+  Object.assign(look.player, {x: lw.x, y: lw.y + 1.5});
+  check("cenas: olhar para a baleia conta a história uma vez e dá um pouco de prática",
+    Sim.contextual(look, lw) && lw.seen && look.player.skills.foraging > 0 && look.messages.some(m => /sperm whale/.test(m.text ?? m)));
+  const town = make("coldvale"), ted = town.world.enemies.find(z => z.chained);
+  Object.assign(town.player, {x: ted.x + .8, y: ted.y, path: []});
+  check("cenas: o Ted está acorrentado com auscultadores, não ataca nem é alvo automático", ted?.docile && ted.headphones &&
+    !Sim.attackTarget(town) && (Sim.tick(town, .5, {}), Math.hypot(ted.x - ted.homeX, ted.y - ted.homeY) < .01));
+  const fields = make("fields"), car = fields.world.objects.find(o => o.kind === "oldsedan");
+  check("cenas: o carro velho no cemitério tem uma nota e algo para levar", car?.action === "loot" && car.loot.length === 3 && /Barbra/.test(car.story) &&
+    fields.world.objects.filter(o => o.kind === "graves").length === 2);
+  const saved = JSON.parse(JSON.stringify(Sim.snapshot(look)));
+  let reloaded = null; try { reloaded = Sim.restore(JSON.parse(JSON.stringify(saved))); } catch (e) { reloaded = e.message; }
+  saved.objects = saved.objects.filter(o => !o.id.startsWith("piece-"));
+  saved.enemies = saved.enemies.filter(z => !z.id.startsWith("piece-"));
+  let old = null; try { old = Sim.restore(saved); } catch (e) { old = e.message; }
+  check("cenas: gravar e carregar mantém a cena; um save antigo sem ela carrega e ganha a baleia",
+    reloaded?.world?.objects.find(o => o.id === "piece-whale-0")?.seen === true && old?.world?.objects.some(o => o.id === "piece-whale-0"),
+    typeof reloaded === "string" ? reloaded : typeof old === "string" ? old : "");
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

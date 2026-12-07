@@ -523,6 +523,40 @@ const Data = (() => {
     "opt.station":{region:"ironworks", place:"the freight depot at the Ironworks", cache:"Wagon toolbox", building:"Freight depot", loot:{battery:5, flashlight:1}, guards:2},
     "opt.harvest":{region:"fields", place:"the hay barn in Westfields", cache:"Harvest sacks", building:"Hay barn", loot:{fresh:6, potato:4, radish:4, food:3}, guards:0}
   };
+  // Set pieces: one-off scenes that give each region a bit of personality, nods to zombie and pop culture under playful names
+  // (like the special encounters of old wasteland RPGs). Placed once per world on a free patch of ground (w x h tiles) by a separate
+  // seeded stream; `blocks` are the solid tiles, `props` the drawn parts ([kind, dx, dy, name, action, story/loot]),
+  // `feeders` infected kneel at the carcass until the survivor comes close or makes noise, `infected` just roam the scene.
+  const setPieces = {
+    feedWake:4, feedWakeQuiet:2.2, feedCall:7,
+    feedersWake:"The infected look up from the carcass.",
+    chainedText:"He is chained up and lost in his game. Leave him be.",
+    list:[
+      {id:"whale", region:"ridge", w:7, h:4, minStart:14,
+        blocks:[[-2,0],[-1,0],[0,0],[1,0],[2,0],[-2,-1],[-1,-1],[0,-1],[1,-1],[2,-1]],
+        props:[
+          {kind:"whale", dx:0, dy:0, name:"Beached whale", action:"landmark",
+            story:"A sperm whale, half a mountain up and miles from any sea. The pines around it are snapped as if it fell out of a clear sky. The infected have been at it for days."},
+          {kind:"petunias", dx:2.9, dy:1.4, name:"Smashed flowerpot", action:"landmark",
+            story:"A pot of petunias lies shattered beside the whale. The flowers look as if this has happened to them before."}],
+        feeders:[[-1.3,1.1],[.2,1.2],[1.6,1.1],[-.4,-1.8]]},
+      {id:"shed", region:"coldvale", w:4, h:3, minStart:9,
+        blocks:[[-1,-1],[0,-1]],
+        props:[
+          {kind:"gameshed", dx:-.5, dy:-.8, name:"Garden shed", action:"landmark",
+            story:"A games console hums on a car battery in the shed. The infected chained to the post still holds the controller. Someone visits him: the batteries are fresh, and there is a cup of tea going cold on the crate."}],
+        chained:[0,-.1]},
+      {id:"cemetery", region:"fields", w:6, h:4, minStart:12,
+        blocks:[[-2,-1],[-1,-1],[1,-1],[2,-1],[0,1],[1,1]],
+        props:[
+          {kind:"graves", dx:-1.5, dy:-.5, name:"Old headstones"},
+          {kind:"graves", dx:1.5, dy:-.5, name:"Old headstones"},
+          {kind:"oldsedan", dx:1, dy:1.5, name:"Old sedan at the cemetery gate", action:"loot",
+            story:"The keys are still in it and the radio is stuck on the emergency broadcast. A note on the dash, in a brother's hand: ‘They're coming to get you, Barbra. Not funny any more.’",
+            loot:[["flashlight",1],["food",1],["water",1]]}],
+        infected:[[-1.8,.6],[2.2,.4]]}
+    ]
+  };
   // Random finds: a few seeded containers per region, each a different little story. Loot is rolled by tier.
   const randomFinds = {
     perRegion:[3, 5], tiers:[["common", .68], ["uncommon", .26], ["rare", .06]],
@@ -532,12 +566,12 @@ const Data = (() => {
       rare:[["machete",1,1],["crowbar",1,1],["pistol",1,1],["wintercoat",1,1],["sleepingbag",1,1],["backpack",1,1]]
     },
     kinds:[
-      {name:"Abandoned backpack", kind:"crate", stories:["A name tag on the strap: ‘If found, I went north.’", "The zip is broken. Someone packed in a hurry and never came back for it.", "A school timetable is folded in the front pocket. Tuesday is circled."]},
+      {name:"Abandoned backpack", kind:"crate", stories:["A name tag on the strap: ‘If found, I went north.’", "The zip is broken. Someone packed in a hurry and never came back for it.", "A school timetable is folded in the front pocket. Tuesday is circled.", "A notebook titled RULES. 1: Cardio. 2: Always tap twice. 3: Check the back seat. Rule 4 is just a drawing of a toilet, crossed out."]},
       {name:"Dropped holdall", kind:"crate", stories:["Gym kit, a towel and a list: ‘Mum’s pills, charger, water’. Only the first is crossed out.", "The handle is snapped clean. Whoever carried it ran."]},
       {name:"Cool box", kind:"crate", stories:["The ice melted long ago. A note on the lid: ‘Picnic cancelled. Sorry, kids.’", "Fishing flies stuck in the foam lid, sorted by colour."]},
       {name:"Courier's satchel", kind:"crate", stories:["Undelivered parcels. One is addressed to the Night Reel cinema.", "A delivery sheet signed by nobody, for forty houses in a row."]},
       {name:"Overturned trolley", kind:"crate", stories:["Someone made it this far from the shop and no further.", "The receipt is longer than the trolley. Tins, water and a birthday candle."]},
-      {name:"Hiker's stash", kind:"crate", stories:["Wrapped in a bin bag under a rock. A map with an X drawn over Pine Ridge.", "A hiker's notebook: ‘Day 4. Quiet. Too quiet to sleep.’"]},
+      {name:"Hiker's stash", kind:"crate", stories:["Wrapped in a bin bag under a rock. A map with an X drawn over Pine Ridge.", "A hiker's notebook: ‘Day 4. Quiet. Too quiet to sleep.’", "A dog-eared survival handbook. One line is underlined twice: ‘Get organised before they get up.’"]},
       {name:"Child's school bag", kind:"crate", stories:["A drawing of a house with a red door and five stick people. One is crossed out.", "Spelling homework: shelter, water, brave."]}
     ]
   };
@@ -854,6 +888,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {levelTuning,prologue,assist,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {levelTuning,prologue,assist,setPieces,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
 })();

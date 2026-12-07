@@ -560,6 +560,7 @@ const Sim = (() => {
       }
     }
     if (region !== "cinema") placeRandomFinds(world, seed, region);
+    placeSetPieces(world, seed, region);
     if (difficulty === "longhaul") {
       s.longHaul = newLongHaul();
       s.waypoint = "";
@@ -2188,6 +2189,60 @@ const Sim = (() => {
     }
   }
 
+  // Set pieces (Data.setPieces): a free patch of open ground, reachable from the start, away from exits; own seeded stream, so the
+  // shared rng() and every other placement stay as they were. Ids start with "piece-": old saves gain them on load.
+  function placeSetPieces(world, seed, region) {
+    const pieces = Data.setPieces.list.filter(piece => piece.region === region);
+    if (!pieces.length) return;
+    const rng = Level.seeded((seed ^ 0x7e1c ^ [...region].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261)) >>> 0);
+    const taken = new Set(world.objects.filter(o => o.active).map(o => Math.floor(o.y) * world.width + Math.floor(o.x)));
+    const exits = world.objects.filter(o => o.action === "travel");
+    for (const piece of pieces) {
+      const free = (x, y) => {
+        const t = World.tileAt(world, x, y);
+        return t && !t.solid && !t.building && !t.baseSolid && !["water", "bridge", "road", "rock"].includes(t.surface) && !taken.has(y * world.width + x);
+      };
+      let spot = null;
+      for (let tries = 0; tries < 600 && !spot; tries++) {
+        const x0 = 3 + Math.floor(rng() * (world.width - piece.w - 6)), y0 = 3 + Math.floor(rng() * (world.height - piece.h - 6));
+        const cx = x0 + piece.w / 2, cy = y0 + piece.h / 2;
+        if (Math.hypot(cx - world.start.x, cy - world.start.y) < piece.minStart || exits.some(e => Math.hypot(e.x - cx, e.y - cy) < 8)) continue;
+        let ok = true;
+        for (let y = y0 - 1; ok && y <= y0 + piece.h; y++) for (let x = x0 - 1; ok && x <= x0 + piece.w; x++) ok = free(x, y);
+        if (ok && World.route(world, world.start.x, world.start.y, cx, y0 + piece.h - .5, 0, true).length) spot = {x0, y0, cx, cy};
+      }
+      if (!spot) continue;
+      const {x0, y0, cx, cy} = spot, base = "piece-" + piece.id;
+      for (let y = y0 - 1; y <= y0 + piece.h; y++) for (let x = x0 - 1; x <= x0 + piece.w; x++) taken.add(y * world.width + x);
+      const zone = World.tileAt(world, cx, cy).zone;
+      piece.props.forEach((prop, i) => {
+        const o = {id:base + "-" + i, x:cx + prop.dx, y:cy + prop.dy, kind:prop.kind, name:prop.name, zone, building:null, tint:.5, active:true, solid:false};
+        if (prop.action) Object.assign(o, {action:prop.action, story:prop.story});
+        if (prop.action === "loot") Object.assign(o, {searched:false, loot:prop.loot.map(([id, qty]) => ({id, qty, born:0, condition:100,
+          ...(id === "flashlight" ? {uid:base + "-light", charge:0} : {})}))});
+        world.objects.push(o);
+      });
+      piece.blocks.forEach(([dx, dy], i) => world.objects.push({id:base + "-block-" + i, x:Math.floor(cx) + dx + .5, y:Math.floor(cy) + dy + .5,
+        kind:"piece-block", name:piece.props[0].name, zone, building:null, active:true, solid:true, decor:true}));
+      const mob = (list, what) => (list ?? []).forEach(([dx, dy], i) => {
+        const z = World.infected(world, base + "-" + what + "-" + i, cx + dx, cy + dy, "walkers", rng, "setpiece");
+        if (what === "feeder") z.feedOn = {x:cx + Math.max(-2, Math.min(2, dx)), y:cy};
+        world.enemies.push(z);
+      });
+      mob(piece.feeders, "feeder");
+      mob(piece.infected, "roam");
+      if (piece.chained) {
+        const [dx, dy] = piece.chained, z = World.infected(world, base + "-ted", cx + dx, cy + dy, "walkers", rng, "setpiece");
+        const shed = world.objects.find(o => o.id === base + "-0");
+        Object.assign(z, {kind:"walker", stats:Data.infected.walker, hp:Data.infected.walker.hp, docile:true, chained:true, headphones:true,
+          headingX:shed.x - z.x, headingY:shed.y - z.y});
+        world.enemies.push(z);
+      }
+    }
+    world.initialPopulation = world.enemies.length;
+    World.sync(world);
+  }
+
   // Optional areas: a supply cache in a named place, hidden until the area opens on the calendar (market: weekdays 08:00 to 18:00).
   // Cheap spots inside a building (no route search): free floor tiles, nearest the centre first.
   function roomSpots(world, b) {
@@ -3703,6 +3758,7 @@ const Sim = (() => {
     const p = s.player;
     if (p.vehicle) { notify(s, "Exit the vehicle to interact."); return false; }
     if (o.action === "door") return door(s, o);
+    if (o.action === "landmark") return inspectLandmark(s, o);
     if (o.action === "bed") {
       if (threats(s).length) { notify(s, "Infected are nearby. Find a safer place to rest.", true); return false; }
       if (!p.resting && sleepReady(s)) {
@@ -3756,6 +3812,14 @@ const Sim = (() => {
     return true;
   }
 
+  // A set piece to look at: the story goes in the log the first time, with a little scavenging know-how for the curious.
+  function inspectLandmark(s, o) {
+    if (o?.action !== "landmark" || !onFootAt(s, o)) return false;
+    if (!o.seen) { o.seen = true; addXp(s, "foraging", 4); }
+    notify(s, o.name + ": " + o.story);
+    return true;
+  }
+
   function recruit(s) {
     const npc = s.world.npc;
     if (npc.mode !== "injured" || distance(s.player, npc) > 1.85) return false;
@@ -3789,7 +3853,7 @@ const Sim = (() => {
   function closestInReach(s, range) {
     let closest = null, reach = range;
     for (const enemy of s.world.enemies) {
-      if (inAttackRange(s, enemy, reach)) {
+      if (!enemy.chained && inAttackRange(s, enemy, reach)) {
         closest = enemy;
         reach = distance(s.player, enemy);
       }
@@ -3917,7 +3981,7 @@ const Sim = (() => {
       if (s.target === z) endPursuit(s);
       return false;
     }
-    if (z.docile) { notify(s, Data.campaignText.fathillDocile, true); if (s.target === z) endPursuit(s); return false; }
+    if (z.docile) { notify(s, z.chained ? Data.setPieces.chainedText : Data.campaignText.fathillDocile, true); if (s.target === z) endPursuit(s); return false; }
     recordPlaytest(s, "fight");
     recordDaily(s,"attacks");
     faceTowards(p, z);
@@ -4430,6 +4494,15 @@ const Sim = (() => {
         continue;
       }
       if (z.docile) { z.moving = false; z.alert = 0; continue; }
+      if (z.feedOn) {                                    // kneeling at a carcass: deaf to all but noise, a hit or someone close by
+        const close = distance(z, p) < (s.quiet ? Data.setPieces.feedWakeQuiet : Data.setPieces.feedWake) && lineOfSight(s, z, p);
+        if (!close && !(z.alert > 0) && z.hp >= z.stats.hp) { z.moving = false; continue; }
+        for (const e of s.world.enemies) if (e.feedOn && e.hp > 0 && distance(e, z) < Data.setPieces.feedCall) {
+          delete e.feedOn; Object.assign(e, {alert:8, chaseX:p.x, chaseY:p.y, replan:0});
+        }
+        hear(s, "near", z);
+        notify(s, Data.setPieces.feedersWake, true);
+      }
       if (z.kind === "pip") pipBurn(s, z, dt);
       if (z.lured > 0) {                                 // the violin: he walks up to the player and stands there, not attacking
         z.lured = Math.max(0, z.lured - dt);
@@ -5122,7 +5195,7 @@ const Sim = (() => {
         region === "ridge" && data.mapRevision !== Regions.mapRevision && ["exit-" + Regions.cavern,"cave-gear"].includes(o.id) ||
         Chronicle.isFixture(o) && (ledgerVersion === 0 || ledgerVersion === 1 && entry?.extra || ledgerVersion < (entry?.added ?? 0)) ||
         data.fieldRevision === undefined && FieldStories.isFixture(o) || oldMap && Atmosphere.isFixture(o) ||
-        campaignFixtures.has(o.id) || o.id.startsWith("find-");
+        campaignFixtures.has(o.id) || o.id.startsWith("find-") || o.id.startsWith("piece-");
     };
     const validTimer = (until, recipe) => Number.isFinite(until) && until > 0 && until <= data.minutes + recipe.minutes;
     const validStation = (o, original) => {

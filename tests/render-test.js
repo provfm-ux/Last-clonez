@@ -958,7 +958,8 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   context.devicePixelRatio = 1; }
 
 // Cenas especiais: baleia (com infetados a comer), barracão do Ted e cemitério desenham-se de sprites em cache, de dia e de noite.
-{ const shots = {ridge:["piece-whale-0", "270x175"], coldvale:["piece-shed-0", "150x120"], fields:["piece-cemetery-2", "150x96"]};
+{ const shots = {ridge:["piece-whale-0", "270x175"], coldvale:["piece-shed-0", "150x120"], fields:["piece-cemetery-2", "150x96"],
+    lowtide:["piece-octopus-0", "180x160"], slagline:["piece-vhs-0", "180x124"], highmoor:["piece-forecast-0", "76x112"]};
   for (const [region, [id, size]] of Object.entries(shots)) {
     const d = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, region), o = d.world.objects.find(x => x.id === id);
     View.prepare(d.world); d.look = "dark";

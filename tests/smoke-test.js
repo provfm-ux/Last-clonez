@@ -3495,6 +3495,20 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   run(s, 1);
   check("arena: an infected at the bed ends the run", s.player.hp <= 0 && s.deathCause === "an infected that reached the bed", s.player.hp + " " + s.deathCause);
 }
+// Arena obstacles: broken fence round the house, a tractor, a car and hay bales, all solid; the infected still reach the bed;
+// the same farm comes back after a reload; the main game gets none of it.
+{
+  const s = fresh("waves"), tiles = s.world.tiles, props = k => tiles.filter(t => t.prop === k);
+  check("arena props: fence, tractor, car and hay bales are placed", props("fence").length > 20 && props("tractor").length === 4 && props("car").length === 2 && props("hay").length >= 24,
+    ["fence", "tractor", "car", "hay"].map(k => k + " " + props(k).length).join(", "));
+  check("arena props: every obstacle tile is solid", tiles.filter(t => t.prop).every(t => t.solid));
+  const bed = Sim.arenaBed(s), w = s.world;
+  check("arena props: the infected can still reach the bed from every corner", [[3, 3], [w.width - 4, 3], [3, w.height - 4], [w.width - 4, w.height - 4]]
+    .every(([x, y]) => World.route(w, x, y, bed.x, bed.y, 1, true).length > 0));
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("arena props: a reload keeps the same obstacles", back.world.tiles.every((t, i) => t.prop === tiles[i].prop && t.solid === tiles[i].solid));
+  check("arena props: none in the main game", !fresh("normal").world.tiles.some(t => t.prop));
+}
 // Arcade levels: Easy, Moderate and Hard scale the infected per wave; all three are parallel modes with waves on.
 {
   const budget = mode => { const s = fresh(mode); s.waves = {wave:0, phase:"intermission", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; run(s, 1); return s.waves.budget; };

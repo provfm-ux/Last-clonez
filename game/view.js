@@ -1078,9 +1078,53 @@ const View = (() => {
     for (const [u, v, z] of [[-.6, .44, 7], [.2, .44, 5], [.7, .44, 9], [-.2, .44, 9]]) dot(...at(u, v, z), 3, 2, rust[1]);
     for (const [u, v] of [[-.2, .58], [.3, .64], [.05, -.6], [.72, .56], [-.7, -.55]]) dot(...at(u, v, 0), 2, 1, "#a8c4cc");  // glass on the road
   }
+  function fencePiece(alongX, broken) {
+    const at = (u, v, z) => alongX ? p(u, v, z) : p(v, u, z), wood = "#7a5a3a", dark = "#4e3824";
+    for (const u of [-.45, .45]) { line(at(u, 0, 0), at(u, 0, 17), dark, 4); line(at(u, 0, 0), at(u, 0, 17), wood, 2); }
+    line(at(-.45, 0, 6), at(.45, 0, 6), wood, 3);
+    if (broken) { line(at(-.45, 0, 13), at(.05, 0, 13), wood, 3); line(at(.12, 0, 12), at(.45, .12, 1), dark, 3); }
+    else line(at(-.45, 0, 13), at(.45, 0, 13), wood, 3);
+  }
+  function tractor() {
+    const red = ["#b0402a", "#8a301e", "#6a2416"], tyreDark = "#1a1918", wheel = (u, v, r) => {
+      const [x, y] = p(u, v, r); ctx.fillStyle = tyreDark; ctx.beginPath(); ctx.ellipse(x, y, r * .9, r, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = "#c8a040"; ctx.beginPath(); ctx.ellipse(x, y, r * .35, r * .4, 0, 0, 6.3); ctx.fill(); };
+    shadow(0, 0, 60, 26, "#0d120f70");
+    wheel(-.5, -.72, 17); wheel(.62, -.55, 10);                                         // far wheels
+    box(-.15, -.32, 8, 1.05, .64, 12, red);                                            // engine
+    box(-.15, -.32, 20, .55, .64, 2, ["#5a5a56", "#3e3e3a", "#2e2e2a"]);              // grille top
+    box(-.85, -.45, 10, .72, .9, 8, red);                                              // rear body
+    box(-.7, -.2, 18, .3, .4, 8, ["#2e2e2a", "#1e1e1c", "#141412"]);                   // seat
+    for (const [u, v] of [[-.82, -.4], [-.82, .4], [-.25, -.4], [-.25, .4]]) line(p(u, v, 18), p(u, v, 44), "#3a3a36", 2);   // roll frame
+    box(-.84, -.42, 44, .62, .84, 2, ["#8a301e", "#6a2416", "#4a1a10"]);              // canopy
+    line(p(.6, -.2, 20), p(.6, -.2, 36), "#2a2826", 3);                               // exhaust
+    wheel(-.5, .72, 17); wheel(.62, .55, 10);                                          // near wheels
+    dot(...p(.2, .33, 12), 6, 3, rust[0]); dot(...p(-.4, .46, 14), 4, 2, rust[1]);     // rust patches
+    poly([p(.95, .1, 0), p(1.2, .3, 0), p(1.0, .45, 0)], "#1a120ca0");                // oil stain
+  }
+  function parkedCar() {
+    const paint = ["#4a6a8a", "#36506a", "#283c50"];
+    poly([p(-1, -.55, 0), p(1, -.55, 0), p(1, .55, 0), p(-1, .55, 0)], "#0b090860");
+    for (const u of [-.55, .5]) for (const v of [-.46, .46]) dot(...p(u, v, 2), 5, 4, "#151315");
+    box(-.9, -.44, 3, 1.8, .88, 10, paint);
+    box(-.45, -.38, 13, .9, .76, 8, ["#a8c4cc", "#6a8a98", "#58707c"]);              // glass
+    box(-.43, -.36, 21, .86, .72, 1, paint);                                          // roof
+    dot(...p(.9, -.3, 8), 3, 2, "#f0e8c8"); dot(...p(.9, .3, 8), 3, 2, "#f0e8c8");    // headlights
+    dot(...p(-.2, .44, 6), 4, 1, "#1e2a36");                                           // door line
+  }
   Object.assign(pieceArt, {
     "w-wreck-x":[160, 96, 80, 62, () => burntCar(true)],
     "w-wreck-y":[160, 96, 80, 62, () => burntCar(false)],
+    // Arcade farm obstacles (see `arenaProps`).
+    "a-hay":[72, 64, 36, 42, () => { shadow(0, .1, 26, 11, "#0d120f70"); box(-.45, -.45, 0, .9, .9, 20, ["#ecd05a", "#c9a834", "#a68826"]);
+      for (const v of [-.18, .18]) { line(p(-.45, v, 20), p(.45, v, 20), "#7a5a22", 2); line(p(.45, v, 20), p(.45, v, 0), "#6a4c1c", 2); }
+      for (const u of [-.3, .1, .3]) dot(...p(u, .45, 12), 2, 1, "#f6e48a"); }],
+    "a-fence-x":[72, 56, 36, 40, () => fencePiece(true, false)],
+    "a-fence-y":[72, 56, 36, 40, () => fencePiece(false, false)],
+    "a-fence-x-broken":[72, 56, 36, 40, () => fencePiece(true, true)],
+    "a-fence-y-broken":[72, 56, 36, 40, () => fencePiece(false, true)],
+    "a-tractor":[176, 140, 88, 92, tractor],
+    "a-car":[160, 96, 80, 62, parkedCar],
     "w-bags":small(() => { shadow(0, 0, 12, 4, "#0d120f70");
       for (const [x, y, r, c] of [[-.12, .04, 6, "#1d1f22"], [.1, -.06, 7, "#24262a"], [.02, .14, 5, "#2f4a32"], [-.02, -.12, 5, "#1d1f22"]]) {
         const [sx, sy] = p(x, y, 4); ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(sx, sy, r, r * .8, 0, 0, 6.3); ctx.fill();
@@ -1184,7 +1228,21 @@ const View = (() => {
       }
     }
     wreckage(world, list, taken, clearOf, hash);
+    if (world.arenaProps) arenaProps(world, list);
     return list;
+  }
+  // Arcade farm obstacles (Sim.arenaProps marks the solid tiles): a bale or fence piece on every tile, one tractor or car per anchor.
+  function arenaProps(world, list) {
+    for (let y = 0; y < world.height; y++) for (let x = 0; x < world.width; x++) {
+      const t = world.tiles[y * world.width + x];
+      if (!t.prop) continue;
+      const id = "arena-" + x + "-" + y;
+      if (t.prop === "hay") list.push({id, kind:"a-hay", x:x + .5, y:y + .5, building:null, active:true, decor:true});
+      else if (t.prop === "fence") list.push({id, kind:(t.propAnchor === "fence-y" ? "a-fence-y" : "a-fence-x") + ((x * 5 + y * 3) % 4 ? "" : "-broken"),
+        x:x + .5, y:y + .5, building:null, active:true, decor:true});
+      else if (t.propAnchor === "tractor") list.push({id, kind:"a-tractor", x:x + 1, y:y + 1, building:null, active:true, decor:true});
+      else if (t.propAnchor === "car") list.push({id, kind:"a-car", x:x + 1, y:y + .5, building:null, active:true, decor:true});
+    }
   }
 
   // Wreckage: burnt-out cars on the roads, rubbish, papers and glass on roads and pavements. View only, like the dressing:

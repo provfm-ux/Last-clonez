@@ -3010,15 +3010,45 @@ const Sim = (() => {
     const house = arenaHouse(s);
     if (!house) throw new Error("The arena farmhouse is missing.");
     s.player.x = house.x + 5.5; s.player.y = house.y + 4.5;
-    const seed = Math.abs(s.seed | 0);
-    for (let k = 0; k < 9; k++) {
-      const x = 20 + (seed * 31 + k * 97) % 70, y = 12 + (seed * 17 + k * 53) % 70;
-      const tile = World.tileAt(s.world, x + .5, y + .5);
-      if (!tile || tile.building || tile.solid || distance({x:x + .5, y:y + .5}, s.player) < 5) continue;
-      Object.assign(tile, {kind:"hay", solid:true, surface:"grass", hay:true});
-    }
-    World.sync(s.world);
+    arenaProps(s);
     return s;
+  }
+  // Farm obstacles to run the infected around: a broken fence round the house, a dead tractor, a parked car and hay bales in
+  // two-row stacks. Solid tiles with a `prop` the view draws; the anchor tile of each piece carries `propAnchor`. Laid out from
+  // the house, so the same farm comes back on a reload.
+  function arenaProps(s) {
+    const house = arenaHouse(s), world = s.world;
+    if (!house || world.arenaProps) return;
+    world.arenaProps = true;
+    const near = (x, y, r) => world.objects.some(o => Math.abs(o.x - x - .5) < r && Math.abs(o.y - y - .5) < r);
+    const free = (x, y) => { const t = World.tileAt(world, x + .5, y + .5); return t && !t.solid && !t.building && !t.prop && !near(x, y, 1.5) ? t : null; };
+    const put = (cells, prop, anchor) => {
+      if (!cells.every(([x, y]) => free(x, y))) return false;
+      cells.forEach(([x, y], i) => Object.assign(World.tileAt(world, x + .5, y + .5), {solid:true, baseSolid:true, prop, ...(i === 0 ? {propAnchor:anchor} : {})}));
+      return true;
+    };
+    const left = house.x - 4, right = house.x + house.w + 3, top = house.y - 4, bottom = house.y + house.h + 3;
+    const midX = Math.round(house.x + house.w / 2), midY = Math.round(house.y + house.h / 2);
+    // Fence: a ring four tiles out, broken in places, always open in the middle of each side.
+    for (let x = left; x <= right; x++) for (const y of [top, bottom]) {
+      const broken = Math.abs(x - midX) <= 1 || (x * 7 + y * 3) % 5 === 0;
+      if (!broken) put([[x, y]], "fence", "fence-x");
+    }
+    for (let y = top + 1; y < bottom; y++) for (const x of [left, right]) {
+      const broken = Math.abs(y - midY) <= 1 || (y * 7 + x * 3) % 5 === 0;
+      if (!broken) put([[x, y]], "fence", "fence-y");
+    }
+    // A broken-down tractor, a parked car and hay bales (two rows of three yellow blocks), each nudged to the nearest free ground.
+    const place = ([x, y], cells, prop, anchor) => {
+      for (let r = 0; r <= 6; r++) for (let v = -r; v <= r; v++) for (let u = -r; u <= r; u++)
+        if (Math.max(Math.abs(u), Math.abs(v)) === r && put(cells.map(([a, b]) => [x + u + a, y + v + b]), prop, anchor)) return;
+    };
+    place([right + 6, top + 2], [[0, 0], [1, 0], [0, 1], [1, 1]], "tractor", "tractor");
+    place([left - 7, bottom + 2], [[0, 0], [1, 0]], "car", "car");
+    const bales = [[0, 0], [1, 0], [2, 0], [0, 2], [1, 2], [2, 2]];
+    for (const spot of [[midX - 3, top - 8], [midX + 2, bottom + 7], [right + 8, bottom + 3], [left - 11, top - 4], [right + 10, top - 8], [left - 8, bottom + 8]])
+      place(spot, bales, "hay", "hay");
+    World.sync(world);
   }
   // Waves mode: rounds of infected that come at the house, kills pay points, the stash opens between waves.
   function newWaves() { return {wave:0, phase:"intermission", timer:Data.waves.intermission, budget:0, spawnTimer:0, points:0, kills:0}; }
@@ -5479,6 +5509,7 @@ const Sim = (() => {
       try { built = create(data.seed, data.difficulty, data.role, data.generator, rules, region); } finally { legacyFieldLayout = false; }
     }
     const s = built, p = data.player;
+    if (Data.modes[data.difficulty]?.arena) arenaProps(s);
     s.regionStates = {...regionStates};
     s.ledger = Chronicle.restore(data.ledger,data.minutes);
     s.world.coverage = data.coverage === true;

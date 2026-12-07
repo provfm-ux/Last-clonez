@@ -2998,6 +2998,54 @@ const Sim = (() => {
     return spots.sort((a,b) => distance(a,center)-distance(b,center));
   }
 
+  // Waves mode: rounds of infected that come at the house, kills pay points, the stash opens between waves.
+  function newWaves() { return {wave:0, phase:"intermission", timer:Data.waves.intermission, budget:0, spawnTimer:0, points:0, kills:0}; }
+  function spawnWaveInfected(s) {
+    const routes = Atmosphere.arrivals[s.world.region] ?? [], spots = routes.flatMap(route => waveSpots(s, route));
+    if (!spots.length) return false;
+    const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)];
+    const z = newInfected(s, point, "wave", rng);
+    Object.assign(z, {alert:72, chaseX:s.player.x, chaseY:s.player.y, replan:0});
+    s.atmosphere.rng = rng.state();
+    return true;
+  }
+  function updateWaves(s, dt) {
+    if (!Data.modes[s.difficulty]?.waves || s.mode !== "play") return;
+    const w = s.waves ??= newWaves(), cfg = Data.waves;
+    if (w.phase === "intermission") {
+      w.timer -= dt;
+      if (w.timer > 0) return;
+      w.wave++; w.phase = "active"; w.budget = cfg.baseBudget + (w.wave - 1) * cfg.step; w.spawnTimer = 0;
+      notify(s, "Wave " + w.wave + ". They are coming.", true);
+      return;
+    }
+    const living = s.world.enemies.reduce((n, z) => n + Number(z.hp > 0 && z.origin === "wave"), 0);
+    if (w.budget > 0) {
+      w.spawnTimer -= dt;
+      if (w.spawnTimer <= 0 && living < cfg.cap && encounterSlots(s) > 0) {
+        w.spawnTimer = cfg.spawnEvery;
+        if (spawnWaveInfected(s)) w.budget--;
+      }
+    } else if (living === 0) {
+      w.phase = "intermission"; w.timer = cfg.intermission;
+      notify(s, "Wave " + w.wave + " cleared. Stash open.", true);
+    }
+  }
+  function startWave(s) {
+    if (!s.waves || s.waves.phase !== "intermission") return false;
+    s.waves.timer = 0;
+    return true;
+  }
+  function buyWave(s, id) {
+    const w = s.waves, item = Data.waves.stash.find(entry => entry.id === id);
+    if (!w || !item || w.phase !== "intermission") return false;
+    if (w.points < item.price) { notify(s, "Not enough points."); return false; }
+    w.points -= item.price;
+    add(s.player.bag, item.id, item.qty ?? 1);
+    notify(s, "Bought " + Data.items[item.id].name + ".");
+    return true;
+  }
+
   function updateHordes(s) {
     const a = s.atmosphere, mode = s.rules.hordes, pending = a.pending;
     if (firstNight(s)) return;
@@ -4106,6 +4154,7 @@ const Sim = (() => {
 
   function defeat(s, enemy) {
     s.kills++;
+    if (s.waves && enemy.origin === "wave") { s.waves.points += Data.waves.points[enemy.kind] ?? Data.waves.points.default; s.waves.kills++; }
     recordDaily(s,enemy.kind);
     fathillFear(s, enemy);
     if (enemy.kind === "david") fathillFinale(s, enemy);
@@ -4950,6 +4999,7 @@ const Sim = (() => {
     }
     const interval = Data.garden.dutyInterval;
     if (!raining && Math.floor(previousMinutes / interval) !== Math.floor(s.minutes / interval)) tendShelterGarden(s);
+    updateWaves(s, dt);
     for (const effect of s.effects) effect.life -= dt;
     s.effects = s.effects.filter(effect => effect.life > 0);
     s.exploredAt -= dt;
@@ -5269,6 +5319,7 @@ const Sim = (() => {
       guideStep:s.guideStep, opening:s.opening ? {...s.opening} : null, firstSleep:s.firstSleep, pinStory:s.pinStory, assist:s.assist, playtest:s.playtest,
       fungalAlert:s.fungalAlert ? {...s.fungalAlert} : null, nextFungalAlert:s.nextFungalAlert,
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
+      waves:s.waves ? {...s.waves} : undefined,
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
         ridge:{nights:s.campaign.ridge.nights, night:s.campaign.ridge.night && {...s.campaign.ridge.night}}, eva:s.campaign.eva, grotto:s.campaign.grotto, fields:{...s.campaign.fields}, fathill:{...s.campaign.fathill}, chat:{...s.campaign.chat, log:s.campaign.chat.log.map(l => ({...l}))}, opt:[...s.campaign.opt], tide:{...s.campaign.tide}, epilogue:s.campaign.epilogue} : undefined,
       difficultyOptions:s.difficultyOptions, difficultyChanges:s.difficultyChanges,
@@ -5594,6 +5645,12 @@ const Sim = (() => {
             longHaulFields.some(key => !run[key]))) throw new Error("Invalid 30-day challenge progress.");
       s.longHaul = {days:run.days,...Object.fromEntries(longHaulFields.map(key => [key,run[key]]))};
     }
+    if (data.waves !== undefined) {
+      const w = data.waves;
+      if (!w || !["intermission", "active"].includes(w.phase) || ![w.wave, w.budget, w.points, w.kills].every(v => Number.isInteger(v) && v >= 0) ||
+          !Number.isFinite(w.timer) || !Number.isFinite(w.spawnTimer)) throw new Error("Invalid waves state.");
+      s.waves = {wave:w.wave, phase:w.phase, timer:w.timer, budget:w.budget, spawnTimer:w.spawnTimer, points:w.points, kills:w.kills};
+    }
     if (s.campaign) s.campaign = restoreCampaign(data.campaign);
     if (data.guideStep !== undefined) {
       if (!Number.isInteger(data.guideStep) || data.guideStep < 0 || data.guideStep > 6) throw new Error("Invalid beginner guide step.");
@@ -5657,7 +5714,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {startWave, buyWave, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

@@ -3419,5 +3419,22 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     Sim.quantity(box?.loot ?? [], "vinyl") === 4 && thrown && cd && Sim.quantity(p.bag, "vinyl") === 1 && !Sim.quantity(p.bag, "cd") &&
     z.hp === hp && /thought that would work/.test(said), said);
 }
+// Waves: the house siege runs a wave after the intermission, kills pay points, the stash sells only between waves, and the wave survives a save.
+{
+  const s = fresh("waves");
+  run(s, 1000);
+  check("waves: first wave starts after the intermission", s.waves?.wave === 1 && s.waves.phase === "active", JSON.stringify(s.waves));
+  check("waves: wave infected spawn", s.world.enemies.some(z => z.origin === "wave" && z.hp > 0));
+  s.waves.points = 100;
+  check("waves: stash refuses during a wave", !Sim.buyWave(s, "ammo") && s.waves.points === 100);
+  s.waves.phase = "intermission"; s.waves.timer = 25;
+  check("waves: stash buys with points", Sim.buyWave(s, "ammo") && s.waves.points === 85 && Sim.quantity(s.player.bag, "ammo") >= 10);
+  check("waves: stash refuses without points", !Sim.buyWave(s, "leverrifle") && s.waves.points === 85);
+  const loaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("waves: state survives a save", loaded.waves?.wave === 1 && loaded.waves.points === 85 && loaded.waves.phase === "intermission", JSON.stringify(loaded.waves));
+  const older = JSON.parse(JSON.stringify(Sim.snapshot(fresh("survival"))));
+  delete older.waves;
+  check("waves: old saves without waves still load", Sim.restore(older).waves === undefined);
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

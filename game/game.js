@@ -1065,7 +1065,16 @@
   }
 
   // The objective line: Easy names the job in hand and the day count, Story and others their pinned goal, Survival nothing.
+  // Waves: the stash opens between waves (sim.js updateWaves). Buying spends points; "Next wave now" skips the countdown.
+  let waveShopOpen = false;
+  function waveShop() {
+    const w = state.waves;
+    const rows = Data.waves.stash.map(item => button(Data.items[item.id].name + " · " + item.price + " pts", "wave-buy-" + item.id, w.points < item.price)).join("");
+    waveShopOpen = true;
+    show("Stash", "<p>Wave " + w.wave + " cleared. " + w.points + " points. Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" + rows + button("Next wave now", "wave-start"), "waves");
+  }
   function hudGoal() {
+    if (state.waves) return "Wave " + state.waves.wave + " · " + state.waves.points + " points" + (state.waves.phase === "intermission" ? " · stash open" : "");
     const run = state.longHaul;
     if (!run) return Sim.pinnedGoal(state) ?? "";
     const next = run.complete ? null : Sim.longHaulGoals(state).find(g => !g.done && g.text !== "Survive 30 days");
@@ -1074,6 +1083,10 @@
 
   let hiddenHint = "";
   function updateHud() {
+    const phase = state.waves?.phase;
+    if (phase !== "intermission" && waveShopOpen) { waveShopOpen = false; if (phase === "active") close(); }
+    if (phase === "intermission" && !waveShopOpen) waveShop();
+    if ((state.waves?.wave ?? 0) >= Data.waves.surviveWave) { try { localStorage.setItem("clonez-waves-survived", "1"); } catch {} }
     const mapName = $("map-card-name"), regionName = Regions.definitions[state.world.region].name.toUpperCase();
     if (mapName && mapName.textContent !== regionName) mapName.textContent = regionName;
     state.hideNavigation = navigation === "discover";
@@ -2763,6 +2776,8 @@
     else if (action.startsWith("recipes-") && dialogView === "bag") crafting(action.slice(8));
     else if (action === "lookahead") { state.lookahead = state.lookahead === false; close(); settingsMenu(action); }
     else if (action === "exit-car") { if (Sim.exitVehicle(state)) close(); updateHud(); }
+    else if (action.startsWith("wave-buy-")) { Sim.buyWave(state, action.slice(9)); waveShop(); }
+    else if (action === "wave-start") { Sim.startWave(state); close(); }
     else if (action.startsWith("mark-")) { Sim.markDestination(state, action.slice(5)); close(); updateHud(); }
     else if (action.startsWith("drive-")) { if (Sim.enterVehicle(state, state.world.objects[Number(action.slice(6))])) close(); updateHud(); }
     else if (action.startsWith("refuel-")) { Sim.refuel(state, state.world.objects[Number(action.slice(7))]); objectPanel(state.world.objects[Number(action.slice(7))]); }

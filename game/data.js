@@ -195,7 +195,17 @@ const Data = (() => {
     blackout:{name:"Blackout", desc:"Power and water are already off. Rain and fuel become priorities.", count:55, weather:"showers", loot:90, powerDays:0, waterDays:0},
     nightshift:{name:"Night Shift", desc:"Start at 22:00 in steady rain with fast infected in town.", count:75, mix:"runners", startHour:22, weather:"rain", powerDays:0, waterDays:1},
     laststand:{name:"Last Stand", desc:"Dense crowds, frequent hordes, limited supplies and infection from bites or other wounds.", count:140, hordes:"frequent", mix:"runners", damage:145, needs:140, loot:50, startHour:18, powerDays:0, waterDays:0, infection:"wounds"},
-    chamas:{name:"Chamas", desc:"Just the fight. Hordes come often, weapons are plentiful, and hunger, thirst, infection and exposure barely matter.", noStarve:true, count:120, hordes:"frequent", mix:"walkers", damage:60, needs:25, loot:170, powerDays:-1, waterDays:-1, infection:"off", exposure:"off"}
+    chamas:{name:"Chamas", desc:"Just the fight. Hordes come often, weapons are plentiful, and hunger, thirst, infection and exposure barely matter.", noStarve:true, count:120, hordes:"frequent", mix:"walkers", damage:60, needs:25, loot:170, powerDays:-1, waterDays:-1, infection:"off", exposure:"off"},
+    waves:{name:"Waves", desc:"Hold the house. Clear each wave, spend points at the stash between waves, and survive as long as you can.", count:0, hordes:"off", loot:140, needs:50, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true, waves:true}
+  };
+  // Waves mode (sim.js updateWaves): budget grows each wave; kills pay points; the stash sells between waves, CoD Zombies style.
+  const waveRules = {
+    baseBudget:6, step:3, spawnEvery:1.4, cap:14, intermission:25, surviveWave:5,
+    points:{walker:10, runner:15, crawler:15, screamer:20, brute:30, armored:35, bloater:25, default:10},
+    stash:[
+      {id:"ammo", price:15, qty:10}, {id:"machete", price:40}, {id:"axe", price:60},
+      {id:"rifleammo", price:25, qty:10}, {id:"pistol", price:120}, {id:"leverrifle", price:250}
+    ]
   };
   const sandboxTuning = {
     speed:{label:"Infected movement speed (%)",min:50,max:150,step:5,default:100},
@@ -235,7 +245,8 @@ const Data = (() => {
     blackout:"For managing light, water and fuel from day one.",
     nightshift:"For players comfortable navigating in darkness and rain.",
     laststand:"For experienced players seeking sustained pressure.",
-    chamas:"For fighting for its own sake, with no survival grind."
+    chamas:"For fighting for its own sake, with no survival grind.",
+    waves:"For clearing waves and spending points at the stash."
   };
   const assistFields = {
     windup:"Longer warning before infected attacks",
@@ -945,5 +956,5 @@ const Data = (() => {
     }
   };
   return {pursuit,levelTuning,prologue,assist,setPieces,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
-    rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
+    rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,waves:waveRules,saveVersion:1};
 })();

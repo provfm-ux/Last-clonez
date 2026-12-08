@@ -3434,7 +3434,33 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("perseguição: saves antigos sem a lista carregam", Array.isArray(legacy?.world?.incoming) && legacy.world.incoming.length === 0, typeof legacy === "string" ? legacy : "");
   const share = Object.keys(Data.pursuit.lockShare).map(level => { const r = fresh("survival"); r.difficultyOptions = {pressure: level};
     return r.world.enemies.filter(z => z.hp > 0).map(z => Sim.locksOn(r, z)).filter(Boolean).length / Math.max(1, r.world.enemies.length); });
-  check("perseguição: mais pressão, mais infetados que agarram o rasto (cerca de 5-25 %)", share[0] < share[3] && share[3] < .4, share.map(n => n.toFixed(2)).join(" ")); }
+  check("perseguição: mais pressão, mais infetados que agarram o rasto (pelo menos um terço)", share[0] < share[3] && share.every(n => n >= .33) && share[3] < .65, share.map(n => n.toFixed(2)).join(" "));
+  { // o lock só pega a 2 tiles (com linha de vista) e depois nunca larga; no cerco arcade nunca pega
+    const r = fresh("training"), q = r.player;
+    for (const z of r.world.enemies) z.hp = 0;
+    let z = null;
+    for (let i = 0; i < 80 && !z; i++) { const c = World.infected(r.world, "lk" + i, q.x + 4, q.y, "walkers", () => .5); c.kind = "walker"; c.stats = Data.infected.walker; c.hp = c.stats.hp; if (Sim.locksOn(r, c)) z = c; }
+    Object.assign(z, {dormant:false, docile:false}); r.world.enemies.push(z);
+    for (let i = 0; i < 3; i++) { Object.assign(z, {x:q.x + 4, y:q.y}); q.hp = 100; Sim.tick(r, .05, idle); }
+    const far = z.locked === true;
+    Object.assign(z, {x:q.x + 1.6, y:q.y}); q.hp = 100; Sim.tick(r, .05, idle);
+    const near = z.locked === true;
+    Object.assign(q, {x:z.x + 20, y:z.y}); for (let i = 0; i < 300; i++) { q.hp = 100; Sim.tick(r, .1, idle); }
+    check("perseguição: o lock pega só a 2 tiles, não ao ver de longe", !far && near, far + " " + near);
+    check("perseguição: depois do lock nunca larga, mesmo 30 s longe e sem ver", z.locked && z.alert > 0 && Math.hypot(z.chaseX - q.x, z.chaseY - q.y) < 3);
+    const w = fresh("waves");
+    const wz = World.infected(w.world, "lkw", w.player.x + 1, w.player.y, "walkers", () => .5);
+    Object.assign(wz, {kind:"walker", stats:Data.infected.walker, hp:60, origin:"wave"}); w.world.enemies.push(wz);
+    let any = false; for (let i = 0; i < 20; i++) { w.player.hp = 100; Sim.tick(w, .05, idle); any ||= w.world.enemies.some(e => e.locked); }
+    check("perseguição: no cerco arcade ninguém faz lock", !any);
+  } }
+{ // runners no jogo principal: o mix normal ("mixed") tem alguns runners, raros (menos de 10 %); "walkers" continua sem nenhum
+  const make = mix => { const w = fresh("training").world; return Array.from({length:2000}, (_, i) => World.infected(w, "rm" + i, 5, 5, mix, context.Level.seeded(i + 1)).kind); };
+  const mixed = make("mixed"), calm = make("walkers"), share = mixed.filter(k => k === "runner").length / mixed.length;
+  check("runners no principal: aparecem no mix normal, abaixo de 10 %", share > .03 && share < .1, share.toFixed(3));
+  check("runners no principal: o mix só de walkers continua sem runners", !calm.includes("runner"));
+  check("runners no principal: a sobrevivência normal usa o mix com runners", Data.modes.survival.mix === "mixed" && Data.modes.campaign.mix === "mixed");
+}
 { // discos e CDs: atiram-se aos infetados e não fazem nada (a homenagem à cena de atirar discos)
   const s = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, "fields"), p = s.player;
   const box = s.world.objects.find(o => o.id === "piece-pub-records");

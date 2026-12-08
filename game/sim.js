@@ -5071,7 +5071,8 @@ const Sim = (() => {
       if (seen || npcSeen) {
         z.alert = 8; z.chaseX = victim.x; z.chaseY = victim.y;
       }
-      if (seen && !z.locked && locksOn(s, z)) {          // locked on: it follows your trail from now on (Data.pursuit)
+      const lockClose = d <= Data.pursuit.lockRange && lineOfSight(s, z, p);   // only up close (2 tiles); not in the arcade siege
+      if (lockClose && !z.locked && !s.waves && locksOn(s, z)) {   // locked on: it follows your trail from now on (Data.pursuit)
         z.locked = true;
         if (!s.flags.lockWarned) { s.flags.lockWarned = true; notify(s, Data.pursuit.locked, true); }
       }

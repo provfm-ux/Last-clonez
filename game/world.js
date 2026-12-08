@@ -56,10 +56,17 @@ const World = (() => {
     return "walker";
   }
 
+  // A second hash of the same phase (other constants), so the rare runner in the standard mix costs no rng() call either.
+  function runnerHash(phase) {
+    const h = Math.sin(phase * 39.3468 + 11.135) * 24634.6345;
+    return h - Math.floor(h);
+  }
+
   function infected(world, id, x, y, mix, rng, origin) {
     let kind = mix === "runners" && rng() < .20 ? "runner" : mix !== "walkers" && rng() < .18 ? "brute" : "walker";
     const replan = rng(), wander = rng() * 7, phase = rng() * 8;
     if (kind === "walker") kind = specialKind(phase, mix);
+    if (kind === "walker" && mix === "mixed" && runnerHash(phase) < Data.specialInfected.mixedRunner) kind = "runner";
     const stats = Data.infected[kind];
     const enemy = {id,x,y,homeX:x,homeY:y,hp:stats.hp,kind,stats,alert:0,chaseX:x,chaseY:y,cooldown:0,
       replan,wander,path:[],flash:0,stagger:0,face:1,phase};

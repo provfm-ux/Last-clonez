@@ -708,12 +708,14 @@ const Data = (() => {
   // Chasers near you when you cross arrive at the same crossing later, after the time their walk would take.
   // A share of ordinary infected, set by pressure, lock on once they see you: they follow your trail and never give up.
   const pursuit = {followRange:12, maxFollowers:6, minDelay:3, maxDelay:30, carDelay:25, staleAfter:90, chaseNear:5,
-    lockShare:{low:.05, standard:.12, high:.18, extreme:.25}, lockTrail:2.5,
+    // At least a third of the infected lock on, and only once they get within lockRange tiles (in sight); then never let go.
+    lockShare:{low:.38, standard:.4, high:.45, extreme:.52}, lockRange:2, lockTrail:2.5,
     followed:"Footsteps on the trail behind you. Something followed you across.",
     locked:"That one has your scent. It will not give up: kill it or keep moving.",
     unfollowed:["cinema-winner","cinema-sleeper","violin"]};
   const specialInfected = {
     share:{crawler:.05, screamer:.03, bloater:.04, armored:.04}, calm:["crawler"],
+    mixedRunner:.07,                                   // the standard mix ("mixed") turns a few walkers into runners: rare, under 10%
     hideRange:3,
     scream:{radius:14, every:12, keepAway:5},
     gas:{radius:1.5, seconds:9, hp:1.6, sick:7, stamina:8},

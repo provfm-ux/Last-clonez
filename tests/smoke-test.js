@@ -821,7 +821,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const feel = Afterlife.start(dead,.64,.42);
   const far = Afterlife.heat(feel);
   Object.assign(feel.player,feel.route.at(-3));
-  check("afterlife heat rises as the body nears its goal", Afterlife.heat(feel) > far && Afterlife.remaining(feel) === 120);
+  check("afterlife heat rises as the body nears its goal", Afterlife.heat(feel) > far && Afterlife.remaining(feel) === 90);
   const before = {...feel.player};
   Afterlife.action(feel,"bite");
   Afterlife.tick(feel,.1,idle);
@@ -831,12 +831,12 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("a successful bite sprays blood and names the game in the summary",
     feel.result === "success" && feel.bursts.some(b => b.kind === "blood") && Afterlife.summary(feel).startsWith("Braaaains!"));
   const fading = Afterlife.start(dead,.3,.42);
-  for (let i=0;i<1150;i++) Afterlife.tick(fading,.1,idle);
+  for (let i=0;i<850;i++) Afterlife.tick(fading,.1,idle);
   const warned = fading.warned;
   for (let i=0;i<120;i++) Afterlife.tick(fading,.1,idle);
   check("the last ten seconds are announced and a timeout closes the light",
     warned && fading.result === "failure" && Afterlife.range(fading) < 1 && Afterlife.remaining(fading) === 0 &&
-    /gave out after 120 s/.test(Afterlife.summary(fading)) && Afterlife.summary(null) === "");
+    /gave out after 90 s/.test(Afterlife.summary(fading)) && Afterlife.summary(null) === "");
   // v0.36: each death game plays a worn-out infected sprite, bleeds a trail and sheds body parts on a schedule.
   check("every death game names a corpse sprite and has pop-culture walk lines",
     Object.keys(Afterlife.games).every(id => Afterlife.bodies[id]) && Afterlife.start(dead,.3,.42).body === "limping");
@@ -862,6 +862,32 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     const g = Afterlife.start(dead,.64,.42); Afterlife.tick(g,.1,idle); return g.guidePath.length >= 2; })());
   check("the rotting body leaves blood and drops its finger, ear and jaw",
     leaking.trail.length > 3 && leaking.trail.length <= 48 && leaking.drops.map(d => d.part).join() === "finger,ear,jaw");
+  // v0.35 twists: shorter trail, 90 s, no repeats, the crow comes back, the person bolts, only Grab opens the latch
+  const T = Afterlife.tuning;
+  check("afterlife: every game lasts 90 s", Object.values(Afterlife.games).every(g => g.limit === 90));
+  check("afterlife: recently played games are skipped; Chardonnay stays a rare 4%", Afterlife.choose(.03, ["crow"]) === "chardonnay" &&
+    [.1, .3, .5, .7, .99].every(r => !["crow", "rot", "horde"].includes(Afterlife.choose(r, ["crow", "rot", "horde"]))) &&
+    Afterlife.choose(.5, ["crow", "rot", "horde", "brains", "trapped"]) !== undefined);
+  { const g = Afterlife.start(dead,.64,.42); Afterlife.tick(g,.1,idle); const early = g.guidePath.length;
+    g.clock = T.helpAt; g.nextGuide = 0; Afterlife.tick(g,.1,idle);
+    check("afterlife: the scent trail shows " + T.trail + " steps, the whole way once lost for " + T.helpAt + " s", early <= T.trail && g.guidePath.length > T.trail, early + " -> " + g.guidePath.length); }
+  { const still = Afterlife.start(dead,.1,.42,"crow"), moving = Afterlife.start(dead,.1,.42,"crow");
+    for (const g of [still, moving]) { g.clock = T.crowBack.at - .05; Afterlife.tick(g,.1,idle); }
+    const before = moving.clock;
+    for (let i = 0; i < 10; i++) { Afterlife.tick(still,.1,idle); Afterlife.tick(moving,.1,{x:1,y:0}); }
+    check("afterlife crow: it comes back at " + T.crowBack.at + " s and asks you to stand still", /Stand still/.test(Afterlife.objective(still)));
+    check("afterlife crow: moving while it is back costs " + T.crowBack.cost + " s, standing still costs nothing",
+      moving.crowReturn.pecked && moving.clock - before >= T.crowBack.cost + .9 && !still.crowReturn.pecked, (moving.clock - before).toFixed(1)); }
+  { const g = Afterlife.start(dead,.64,.42,"brains"), first = {...g.target};
+    Object.assign(g.player, g.route.find(p => Sim.distance(p, g.target) < T.flee.near - .5)); Afterlife.tick(g,.1,idle);
+    const fled = g.fled && Sim.distance(first, g.target) > 2 && Sim.distance(g.player, g.target) > T.flee.near;
+    const again = {...g.target}; Object.assign(g.player, {x:g.target.x, y:g.target.y}); Afterlife.tick(g,.1,idle);
+    Afterlife.action(g,"bite");
+    check("afterlife brains: the person bolts once when you get close, then can be caught", fled && g.result === "success"); }
+  { const g = Afterlife.start(dead,.86,.42,"trapped"); Object.assign(g.player, g.latch);
+    Afterlife.action(g,"bite"); Afterlife.action(g,"bite"); Afterlife.action(g,"bite"); const shut = g.locked;
+    Afterlife.action(g,"grab");
+    check("afterlife trapped: biting never opens the latch, Grab does", shut && !g.locked); }
 }
 {
   const {Chronicle,Afterlife} = context;

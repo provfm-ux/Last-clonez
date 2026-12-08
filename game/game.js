@@ -405,7 +405,12 @@
     close(false);
     deathOfferUntil = null;
     afterlifeResult = "";
-    afterlife = Afterlife.start(state);
+    // Recently played death games are skipped, so a run of deaths does not replay the same one (Chardonnay stays rare).
+    const recentKey = "clonez-afterlife-recent";
+    let recent = []; try { recent = JSON.parse(read(recentKey) ?? "[]"); } catch {}
+    if (!Array.isArray(recent)) recent = [];
+    afterlife = Afterlife.start(state, Math.random(), Math.random(), null, recent.filter(id => Object.hasOwn(Afterlife.games, id)));
+    write(recentKey, JSON.stringify([afterlife.id, ...recent.filter(id => id !== afterlife.id)].slice(0, 3)));
     updateHud();
   }
 

@@ -556,6 +556,14 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     "elipses " + d(pile, "ellipse") + ", blits " + d(pile, "drawImage"));
   View.setItemIcons(null);
 }
+{ // afterlife: o corvo volta a desenhar-se quando regressa (fica quieto)
+  const dead = Sim.createControl("survival", "carer", "shelter"); View.prepare(dead.world);
+  const crow = context.Afterlife.start(dead, .1, .42, "crow"); crow.crowGone = true;
+  const per = fn => { const before = {...counts}; fn(); return Object.fromEntries(Object.keys(counts).map(k => [k, counts[k] - (before[k] || 0)])); };
+  View.renderAfterlife(crow); const gone = per(() => View.renderAfterlife(crow));
+  crow.crowReturn = {until: crow.clock + 3, pecked: false}; const back = per(() => View.renderAfterlife(crow));
+  check("afterlife: o corvo volta a ver-se quando regressa", (back.fillRect || 0) > (gone.fillRect || 0), (gone.fillRect || 0) + " -> " + (back.fillRect || 0));
+}
 { // bosses: o rótulo diz sempre o nome e a fase; a mudança de fase desenha-se grande, com contorno
   const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; const pl = r.player;
   const z = r.world.enemies[0];

@@ -4104,7 +4104,8 @@ const View = (() => {
       const size = b.kind === "blood" ? 3 : 2;
       c.fillRect(bx,by-14-Math.max(-10,rise),size,size);
     }
-    if (id === "crow" && !session.crowGone) {
+    // the crow over the body at the start, and again while it is back (stand still); it hovers lower when you moved
+    if (id === "crow" && (!session.crowGone || session.crowReturn && session.clock < session.crowReturn.until)) {
       const flutter = Math.sin(session.clock*13)*5;
       const up = Math.sin(session.clock*13) > 0;
       afterlifePixels(c,up ? ["44.....44",".33...33.","..33333..","...3434..","...233..."] :

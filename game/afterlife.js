@@ -2,12 +2,12 @@
 
 const Afterlife = (() => {
   const games = {
-    crow:{title:"The Crow", objective:"Move away from the crow, then follow the scraping sound.", opening:"Flapping. Apparently you are on the breakfast menu.", limit:120, reach:48, end:"The crow leaves a poor review. Too much running."},
-    rot:{title:"Rotting Away", objective:"Find the heartbeat and Bite before your body gives out.", opening:"Something nearby is breathing. Show-off.", limit:120, reach:37, end:"You found a pulse. Yours is still on back order."},
-    horde:{title:"Find the Horde", objective:"Follow the moans and move with the horde when you reach it.", opening:"A moan carries through the dark. Finally, a networking event.", limit:120, reach:44, end:"You’ve found your people. Nobody remembered your name."},
-    brains:{title:"Braaaains!", objective:"Follow the footsteps to a person. Get close and Bite.", opening:"You miss taking a packed lunch.", limit:120, reach:48, end:"Brunch. The service was just as bad as you remembered."},
-    trapped:{title:"Trapped", objective:"Follow the rattle. Grab the handle, then follow the sound outside.", opening:"You remember doors. This one remembers you.", limit:120, reach:46, end:"Out at last. The building still says Push."},
-    chardonnay:{title:"Echoes of Life — Chardonnay", objective:"Follow the clink of glass. Get close and Grab the bottle.", opening:"Chardonnay. The only word that survived.", limit:120, reach:44, end:"The bottle slips. Glass scatters. You stare."}
+    crow:{title:"The Crow", objective:"Move away from the crow, then follow the scraping sound.", opening:"Flapping. Apparently you are on the breakfast menu.", limit:90, reach:48, end:"The crow leaves a poor review. Too much running."},
+    rot:{title:"Rotting Away", objective:"Find the heartbeat and Bite before your body gives out.", opening:"Something nearby is breathing. Show-off.", limit:90, reach:37, end:"You found a pulse. Yours is still on back order."},
+    horde:{title:"Find the Horde", objective:"Follow the moans and move with the horde when you reach it.", opening:"A moan carries through the dark. Finally, a networking event.", limit:90, reach:44, end:"You’ve found your people. Nobody remembered your name."},
+    brains:{title:"Braaaains!", objective:"Follow the footsteps to a person. Get close and Bite.", opening:"You miss taking a packed lunch.", limit:90, reach:48, end:"Brunch. The service was just as bad as you remembered."},
+    trapped:{title:"Trapped", objective:"Follow the rattle. Grab the handle, then follow the sound outside.", opening:"You remember doors. This one remembers you.", limit:90, reach:46, end:"Out at last. The building still says Push."},
+    chardonnay:{title:"Echoes of Life — Chardonnay", objective:"Follow the clink of glass. Get close and Grab the bottle.", opening:"Chardonnay. The only word that survived.", limit:90, reach:44, end:"The bottle slips. Glass scatters. You stare."}
   };
   const jokes = {
     crow:{walk:["Mind the bird. It has seniority.","Nevermore, it says. It means more. Of you.","You can still hear it judging your footwork.","Hitchcock warned everyone about birds. Nobody warned the birds about you.","Something wet hits the floor. It used to be part of your face."],
@@ -32,6 +32,10 @@ const Afterlife = (() => {
     horde:[[16,"hand","Your hand stays behind at a doorway. It waves to the horde for you."]],trapped:[[12,"nail","A fingernail stays in the latch. Proof you were here."]],
     chardonnay:[[15,"tooth","A tooth falls into a glass. Bouquet: iron."]]};
   const normal = ["crow","rot","horde","brains","trapped"];
+  // Each game has its own twist on top of "follow the sound" (see tick): the crow comes back and punishes moving, the
+  // person you hunt bolts once, the latch only gives to Grab, the rot dims the light fast. The scent trail shows a few
+  // steps only (the sound leads), and the whole way once you have been lost for a while.
+  const tuning = {trail:4, helpAt:45, crowBack:{at:35, span:4, cost:5, still:.25}, flee:{near:3, depth:9}, rotDim:.045};
   const steps = [[0,1],[1,0],[0,-1],[-1,0]];
   const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   // An infected death: carrying the virus, or killed by an infected (mauled, bitten, held down) even without a transmitted bite.
@@ -42,7 +46,12 @@ const Afterlife = (() => {
     (state.deathCause.startsWith("infected ") || names().some(n => state.deathCause === n || state.deathCause === n + "'s bite") ||
      state.deathCause === "blood loss" && (state.player.wounds ?? []).some(w => w.type === "bite" || w.type === "scratch"));
   const eligible = (state, roll) => byInfected(state) && roll < state.rules.afterlifeChance / 100;
-  const choose = roll => roll < .04 ? "chardonnay" : normal[Math.min(4,Math.floor((roll-.04)/.96*5))];
+  // A rare Chardonnay; otherwise one of the five, skipping the ones played most recently (game.js keeps that list).
+  const choose = (roll, recent = []) => {
+    if (roll < .04) return "chardonnay";
+    const fresh = normal.filter(id => !recent.includes(id)), pool = fresh.length ? fresh : normal;
+    return pool[Math.min(pool.length-1,Math.floor((roll-.04)/.96*pool.length))];
+  };
   const centre = p => ({x:Math.floor(p.x)+.5,y:Math.floor(p.y)+.5});
   const key = (world,p) => Math.floor(p.y)*world.width+Math.floor(p.x);
   const open = (world,p) => World.clear(world,p.x,p.y,.18);
@@ -67,8 +76,8 @@ const Afterlife = (() => {
     return path;
   }
 
-  function start(state, roll = Math.random(), variation = Math.random(), scenario = null) {
-    const {world} = state, id = Object.hasOwn(games,scenario) ? scenario : choose(roll);
+  function start(state, roll = Math.random(), variation = Math.random(), scenario = null, recent = []) {
+    const {world} = state, id = Object.hasOwn(games,scenario) ? scenario : choose(roll, recent);
     const death = centre(state.player);
     const {reach} = games[id];
     let cells = open(world,death) ? search(world,death,reach) : [];
@@ -132,7 +141,7 @@ const Afterlife = (() => {
   }
 
   function range(session) {
-    const base = session.blind ? 1.5 : session.id === "rot" ? Math.max(1.9,5.3-session.clock*.032) : 5;   // rot: the light shrinks over the 2 minutes
+    const base = session.blind ? 1.5 : session.id === "rot" ? Math.max(1.9,5.3-session.clock*tuning.rotDim) : 5;   // rot: the light shrinks fast
     // A failed run closes the dark in on the body instead of cutting straight to the summary.
     if (session.result === "failure") return Math.max(.7,base*(1-(session.clock-session.endedAt)/2.6));
     return base;
@@ -174,9 +183,11 @@ const Afterlife = (() => {
   }
 
   function objective(s) {
+    if (s.id === "crow" && s.crowReturn && !s.crowReturn.done) return "Stand still until the crow leaves.";
     if (s.id === "crow" && s.crowGone) return "Follow the scraping sound.";
     if (s.id === "trapped" && !s.locked) return "Follow the sound outside.";
     if (s.id === "horde" && s.joined) return "Follow the horde as it moves.";
+    if (s.id === "brains" && s.fled) return "They ran. Follow the footsteps and Bite.";
     return games[s.id].objective;
   }
 
@@ -207,14 +218,14 @@ const Afterlife = (() => {
     }
     if (s.locked && distance(player,s.latch) < 1.2 && kind !== "groan") {
       s.attempts++;
-      if (kind === "grab" || s.attempts >= 2) {
+      if (kind === "grab") {
         s.locked = false;
         s.message = s.loose ? "It was never locked. In your defence, you are dead." : "The latch gives. A devastating blow to the lock industry.";
         s.messageUntil = s.clock+3;
         burst(s,s.latch,"dust",8);
         jolt(s,4);
       } else {
-        s.message = "Teeth slide off the handle. The handbook did say Grab.";
+        s.message = s.attempts > 1 ? "Still teeth. Still a handle. Grab (F)." : "Teeth slide off the handle. The handbook did say Grab.";
         s.messageUntil = s.clock+3;
         jolt(s,2);
       }
@@ -289,6 +300,40 @@ const Afterlife = (() => {
         s.messageUntil = s.clock+4;
       }
     }
+    if (id === "crow") {                                   // the crow comes back once: stand still until it loses interest
+      const back = tuning.crowBack;
+      if (!s.crowReturn && s.clock >= back.at) {
+        s.crowReturn = {until:s.clock+back.span, pecked:false};
+        s.message = "Wings again. The crow is back. Stand still.";
+        s.messageUntil = s.clock+back.span;
+        s.cues.push({x:player.x+.8,y:player.y-.5,kind:"wings"});
+        jolt(s,2);
+      } else if (s.crowReturn && s.clock < s.crowReturn.until && !s.crowReturn.pecked && Math.hypot(s.vx,s.vy) > back.still) {
+        s.crowReturn.pecked = true;
+        s.clock += back.cost;                              // the peck costs seconds off the body
+        s.message = "Peck. You moved. That cost you " + back.cost + " seconds.";
+        s.messageUntil = s.clock+2.5;
+        burst(s,player,"blood",6);
+        jolt(s,4);
+      } else if (s.crowReturn && !s.crowReturn.done && s.clock >= s.crowReturn.until) {
+        s.crowReturn.done = true;
+        if (!s.crowReturn.pecked) { s.message = "It loses interest. Stillness: your one remaining talent."; s.messageUntil = s.clock+3; }
+      }
+    }
+    if (id === "brains" && !s.fled && distance(player,s.target) < tuning.flee.near) {   // they see you coming and run, once
+      const away = search(world,s.target,tuning.flee.depth+4).filter(p => p.depth >= tuning.flee.depth && distance(p,player) > tuning.flee.near+2);
+      const spot = away[Math.floor(s.variation*away.length)];
+      if (spot) {
+        s.fled = true;
+        s.target = {x:spot.x,y:spot.y};
+        s.span = Math.max(1,distance(player,s.target));
+        s.message = "They saw you. They ran. Rude.";
+        s.messageUntil = s.clock+3;
+        s.cues.push({...s.target,kind:"footsteps"});
+        s.nextGuide = s.nextCue = 0;
+        jolt(s,1.5);
+      }
+    }
     if ((id === "rot" || id === "brains") && s.pathHint && distance(player,s.target) > 1.5) {
       const phase = Math.sin(s.clock*1.6)*.28;
       const p = {x:s.target.x+phase*dt,y:s.target.y-phase*dt};
@@ -337,7 +382,8 @@ const Afterlife = (() => {
       const reachable = local.find(p => key(world,p) === key(world,destination));
       const path = reachable ? pathTo(reachable) : [];
       s.pathHint = path[1] ?? destination;
-      s.guidePath = path.slice(1,14).map(p => ({x:p.x,y:p.y}));  // the way ahead round the scenery, drawn as a scent trail of dots
+      // the way ahead round the scenery, drawn as a scent trail of dots: a few steps, the whole way once you've been lost a while
+      s.guidePath = path.slice(1,1+(s.clock >= tuning.helpAt ? 13 : tuning.trail)).map(p => ({x:p.x,y:p.y}));
       s.nextGuide = s.clock+.55;
     }
     if (s.clock >= s.nextCue || !s.soundLabel) {
@@ -365,5 +411,5 @@ const Afterlife = (() => {
     return false;
   }
 
-  return {games,bodies,byInfected,eligible,choose,start,range,remaining,heat,summary,objective,ready,screenInput,action,tick};
+  return {games,bodies,tuning,byInfected,eligible,choose,start,range,remaining,heat,summary,objective,ready,screenInput,action,tick};
 })();

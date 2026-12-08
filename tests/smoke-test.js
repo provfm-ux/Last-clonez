@@ -3435,17 +3435,25 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const share = Object.keys(Data.pursuit.lockShare).map(level => { const r = fresh("survival"); r.difficultyOptions = {pressure: level};
     return r.world.enemies.filter(z => z.hp > 0).map(z => Sim.locksOn(r, z)).filter(Boolean).length / Math.max(1, r.world.enemies.length); });
   check("perseguição: mais pressão, mais infetados que agarram o rasto (cerca de 5-25 %)", share[0] < share[3] && share[3] < .4, share.map(n => n.toFixed(2)).join(" ")); }
-{ // discos e CDs: atiram-se aos infetados e não fazem nada (a homenagem à cena de atirar discos)
+{ // discos e CDs: atiram-se aos infetados; o CD não faz nada, o vinil arranha um pouco e também se equipa como arma
   const s = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, "fields"), p = s.player;
   const box = s.world.objects.find(o => o.id === "piece-pub-records");
-  p.bag.push({id:"vinyl", qty:2}, {id:"cd", qty:1});
+  p.bag.push({id:"vinyl", qty:1, uid:"v1", condition:100}, {id:"vinyl", qty:1, uid:"v2", condition:100}, {id:"cd", qty:1});
   const z = World.infected(s.world, "test-record-target", p.x + 1.5, p.y, "walkers", context.Level.seeded(9));
-  s.world.enemies.push(z); s.target = z;
-  const hp = z.hp, thrown = Sim.use(s, p.bag.findIndex(i => i.id === "vinyl")), cd = Sim.use(s, p.bag.findIndex(i => i.id === "cd"));
-  const said = s.messages.slice(-2).map(m => m.text ?? m).join(" | ");
-  check("discos: há uma caixa de discos no pub; atirar um disco ou um CD gasta-o, não tira vida e diz que não ia funcionar",
-    Sim.quantity(box?.loot ?? [], "vinyl") === 4 && thrown && cd && Sim.quantity(p.bag, "vinyl") === 1 && !Sim.quantity(p.bag, "cd") &&
-    z.hp === hp && /thought that would work/.test(said), said);
+  s.world.enemies.push(z); s.target = z; z.hp = 60;
+  const hp = z.hp, cd = Sim.use(s, p.bag.findIndex(i => i.id === "cd"));
+  const said = s.messages.slice(-1).map(m => m.text ?? m).join(" | ");
+  check("discos: há uma caixa de discos no pub; o CD gasta-se, não tira vida e diz que não ia funcionar",
+    Sim.quantity(box?.loot ?? [], "vinyl") === 4 && cd && !Sim.quantity(p.bag, "cd") && z.hp === hp && /thought that would work/.test(said), said);
+  const equipped = Sim.use(s, p.bag.findIndex(i => i.uid === "v1"));
+  check("discos: o vinil equipa-se como arma", equipped && Sim.weapon(s).uid === "v1" && Sim.quantity(p.bag, "vinyl") === 2);
+  const thrown = Sim.throwItem(s, p.bag.findIndex(i => i.uid === "v1"));
+  check("discos: atirar o vinil tira um pouco de vida e gasta o disco de reserva, não o da mão",
+    thrown && z.hp < hp && z.hp > 0 && Sim.quantity(p.bag, "vinyl") === 1 && Sim.weapon(s).uid === "v1", z.hp + "");
+  Object.assign(z, {x: p.x + .8, y: p.y}); p.cooldown = 0; p.stamina = 100;
+  const before = z.hp, swung = Sim.attack(s, z);
+  check("discos: golpear com o vinil equipado faz dano", swung && z.hp < before, before + " -> " + z.hp);
+  check("discos: atirar o último vinil desequipa-o", Sim.throwItem(s, p.bag.findIndex(i => i.id === "vinyl")) && !Sim.quantity(p.bag, "vinyl") && Sim.weapon(s).id === "fists");
 }
 // Waves: the house siege runs a wave after the intermission, kills pay points, the stash sells only between waves, and the wave survives a save.
 {

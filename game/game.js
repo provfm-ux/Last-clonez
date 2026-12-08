@@ -1495,6 +1495,7 @@
       return '<div class="item-row bag-item ' + (equipped || worn ? "equipped-item" : "") + '"><div><div class="item-top">' +
         itemIcon(item.id) + "<b>" + esc(Sim.itemName(state,item.id)) + " ×" + item.qty + '</b></div><div class="item-meta">' + itemDescription(item) + '</div></div><div class="item-actions">' +
         (useLabel ? button(useLabel, (equipped ? "unequip-" : "use-") + index, (d.use === "food" && Sim.isSpoiled(state,item)) || (d.use === "book" && state.player.readBooks?.includes(item.id)), "primary") : "") +
+        (d.damage && d.use === "record" ? button("Throw", "throw-" + index) : "") +
         (store ? button(item.qty > 1 ? "Store stack" : "Store", "store-" + index) : "") + button("Drop", "drop-" + index) +
         (hasRecipes(item.id) ? button("Recipes", "recipes-" + item.id) : "") +
         '<button type="button" class="small-button pin-button" data-action="pin-' + index + '" aria-pressed="' + pinned + '">' +
@@ -2688,6 +2689,7 @@
     const previousNotice = state.notice, p = state.player, item = p.bag[index];
     let changed = false;
     if (kind === "use") changed = Sim.use(state, index);
+    else if (kind === "throw") changed = Sim.throwItem(state, index);
     else if (kind === "drop" || kind === "store") {
       const store = kind === "store" ? storageTarget() : null;
       if (kind === "store" && !store) return;
@@ -2944,7 +2946,7 @@
         } else bagChanged(true, state.notice);
         return;
       }
-      if (dialogView === "bag" && ["use", "drop", "store", "pin", "take", "takegear", "all"].includes(kind)) {
+      if (dialogView === "bag" && ["use", "throw", "drop", "store", "pin", "take", "takegear", "all"].includes(kind)) {
         changeInventory(kind, index, second, o);
         return;
       }

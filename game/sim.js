@@ -1200,7 +1200,7 @@ const Sim = (() => {
     if (item.id === "flashlight") return toggleLight(s, item);
     if (item.id === "violin") return playViolin(s);
     if (item.id === "molotov") return throwMolotov(s, index);
-    if (data.use === "record") return throwRecord(s, index);
+    if (data.use === "record" && !data.damage) return throwRecord(s, index);
     if (item.id === "sleepingbag") {
       if (!startSleep(s)) return false;
       s.sleepGear = "bag"; s.sleepPending = true; p.path = [];
@@ -2460,21 +2460,41 @@ const Sim = (() => {
     return true;
   }
 
-  // Records and CDs: thrown at the target (or where the player faces), they bounce off and do no damage at all. The record is gone.
+  // Records and CDs: thrown at the target (or where the player faces). A CD bounces off and does nothing; a vinyl record's edge
+  // stings a little and staggers. The record is gone either way; a spare one is thrown before the one in hand.
   function throwRecord(s, index) {
-    const p = s.player, item = p.bag[index], R = Data.setPieces.records;
+    const p = s.player, R = Data.setPieces.records;
+    let item = p.bag[index];
     if (s.mode !== "play" || p.vehicle || !item || Data.items[item.id]?.use !== "record") return false;
+    if (item === weapon(s)) {
+      const spare = p.bag.findIndex(other => other !== item && other.id === item.id);
+      if (spare >= 0) { index = spare; item = p.bag[spare]; }
+    }
     const z = s.target?.hp > 0 && distance(p, s.target) <= R.range ? s.target : closestInReach(s, R.range);
     const at = z ?? {x:p.x + (p.headingX || 0) * 2, y:p.y + (p.headingY || 1) * 2};
-    remove(p.bag, item.id, 1);
+    const wasEquipped = item === weapon(s);
+    item.qty--;
+    if (item.qty <= 0) p.bag.splice(index, 1);
+    if (wasEquipped && item.qty <= 0) unequipWeapon(s);
     if (z) faceTowards(p, z);
-    s.effects.push({x:at.x, y:at.y, text:z ? "BONK" : "CLATTER", color:"#c8c0a8", life:1});
+    const base = R.throwDamage?.[item.id] ?? 0, harm = z && !z.docile && base > 0 ? bossDamage(s, z, base) : 0;
+    s.effects.push({x:at.x, y:at.y, text:harm ? "BONK −" + harm : z ? "BONK" : "CLATTER", color:"#c8c0a8", life:1});
     hear(s, "hitBlunt", at, .6, .05);
     noise(s, at.x, at.y, R.noise);
-    const title = R.titles[Math.floor(s.elapsed * 7) % R.titles.length];
-    notify(s, (item.id === "cd" ? "The CD" : "‘" + title + "’") + (z ? " bounces off its head. It doesn't even notice. " : " skids across the ground. ") + R.quip, true);
+    const title = R.titles[Math.floor(s.elapsed * 7) % R.titles.length], name = item.id === "cd" ? "The CD" : "‘" + title + "’";
+    if (harm) {
+      z.hp = Math.max(0, z.hp - harm);
+      z.flash = .2; z.alert = Math.max(z.alert ?? 0, 6); z.chaseX = p.x; z.chaseY = p.y;
+      if (z.hp <= 0) { defeat(s, z); if (s.target === z) endPursuit(s); notify(s, name + " takes it down. Nobody will believe this."); return true; }
+      if (!z.stats?.boss) { z.stagger = Math.max(z.stagger ?? 0, .3); z.swing = 0; endWindup(z); }
+      hearZombie(s, "hit", z);
+      notify(s, name + " cracks against its skull. It staggers, then keeps coming.", true);
+      return true;
+    }
+    notify(s, name + (z ? " bounces off its head. It doesn't even notice. " : " skids across the ground. ") + R.quip, true);
     return true;
   }
+  const throwItem = (s, index) => throwRecord(s, index);
 
   // Each tick: drop spent flames, burn every infected in them or still alight from a torch. Bosses keep at least 1 hp: they fall to a blow.
   function updateFire(s, dt) {
@@ -5581,6 +5601,11 @@ const Sim = (() => {
         Object.entries(regionStates).some(([id, zone]) => id === region || !zoneShape(zone, id) ||
           zone.leftAt !== undefined && (!Number.isFinite(zone.leftAt) || zone.leftAt < 0 || zone.leftAt > data.minutes))) throw new Error("Incompatible save.");
     const areas = [data,...Object.values(regionStates)];
+    // Vinyl records became weapons (one per slot): split stacks from older saves before the bags are checked.
+    const unstack = bag => Array.isArray(bag) && bag.some(i => i?.id === "vinyl" && Number.isInteger(i.qty) && i.qty > 1 && i.qty <= 1000) &&
+      bag.splice(0, bag.length, ...bag.flatMap(i => i?.id === "vinyl" && Number.isInteger(i.qty) && i.qty > 1 && i.qty <= 1000 ? Array.from({length:i.qty}, () => ({...i, qty:1})) : [i]));
+    unstack(data.player?.bag);
+    for (const zone of areas) for (const o of Array.isArray(zone.objects) ? zone.objects : []) unstack(o?.loot);
     const carIds = areas.flatMap(zone => zone.objects.filter(o => o?.kind === "car" && o.active).map(o => o.id));
     if (areas.filter(zone => zone.npc.mode !== "away").length > 1 || new Set(carIds).size !== carIds.length) throw new Error("Duplicate traveller data.");
     const legacy = data.rules === undefined;
@@ -5937,7 +5962,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {startWave, buyWave, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {startWave, buyWave, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, throwItem, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

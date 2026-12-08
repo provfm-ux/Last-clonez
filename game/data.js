@@ -97,7 +97,8 @@ const Data = (() => {
     scrap: {name:"Scrap", group:"Materials", weight:.3, icon:"build"},
     tape: {name:"Duct tape", group:"Materials", weight:.1, icon:"build"},
     ammo: {name:"9 mm rounds", group:"Materials", weight:.02, icon:"aim"},
-    vinyl: {name:"Vinyl record", group:"Equipment", weight:.25, use:"record", icon:"radio", detail:"Throw it at an infected. It will do nothing at all"},
+    vinyl: {combat:"blunt", name:"Vinyl record", group:"Weapons", weight:.25, damage:9, range:1.15, delay:.45, effort:3, noise:2, wear:3, use:"record", icon:"radio",
+      detail:"Equip it and swing the edge, or throw it from the bag. It barely stings, and it cracks fast"},
     cd: {name:"Compact disc", group:"Equipment", weight:.05, use:"record", icon:"radio", detail:"Throw it at an infected. It will do even less than a record"},
     rifleammo: {name:"Rifle cartridges", group:"Materials", weight:.03, icon:"aim", detail:"For the lever-action rifle. Almost nobody kept these. Count every one"},
     fuel: {name:"Fuel", group:"Materials", weight:.8, icon:"bolt"},
@@ -587,7 +588,7 @@ const Data = (() => {
       kegs:{name:"Empty kegs"},
       records:{name:"Box of old records", story:"The landlord's record collection, sorted by how much he hated each one. A note on the lid: ‘Throwables’.", loot:[["vinyl", 4], ["cd", 3]]}},
     // Records and CDs: thrown at the infected, they bounce off and do nothing (a nod to the garden record-throwing scene).
-    records:{range:4, noise:2, quip:"I don't know why I thought that would work.",
+    records:{range:4, noise:2, throwDamage:{vinyl:12, cd:0}, quip:"I don't know why I thought that would work.",
       titles:["Smooth Accordion Classics", "Disco Hits of the Fortnight", "Synth Ballads Vol. 3", "Brass Band Christmas", "Now That's What I Call Elevator Music",
         "Greatest Hits of a Band Nobody Remembers", "Learn Spanish in Your Sleep", "Whale Song for Relaxation", "Dad's Air Guitar Anthems", "Panpipe Moods"]},
     lateRounds:{regions:{coldvale:7, fields:9, ironworks:11, coast:13, ridge:15, reservoir:18, lighthouse:21}, rounds:[1, 2],

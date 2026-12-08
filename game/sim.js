@@ -2918,7 +2918,7 @@ const Sim = (() => {
     if (distance(s.player,zombie) > 20) return;
     const kind = "zombie.common." + role;
     const cue = {kind,x:zombie.x,y:zombie.y,muffled:!lineOfSight(s,s.player,zombie),
-      entity:s.world.region+":"+zombie.id};
+      entity:s.world.region+":"+zombie.id, ...(role === "death" && zombie.kind === "screamer" ? {screamer:true} : {})};
     // Preserve the existing five-slot atmospheric queue for warnings and other cues.
     // Events share this queue, but idle and chase cannot evict an existing warning.
     if (s.sounds.length >= 5) {
@@ -3811,7 +3811,9 @@ const Sim = (() => {
     const p = s.player, inside = World.tileAt(s.world, p.x, p.y)?.building;
     const dark = isNight(s) && !(inside && hasPower(s, p));
     const fires = (s.world.underground || dark) ? s.world.objects.filter(o => o.active && o.kind === "campfire" && distance(p,o) <= 5) : null;
-    return {radius:(s.world.underground ? 1.25 : dark ? Data.nightSight.base + moonlight(s) * Data.nightSight.moon : 8.5) * trait(s,"sight"), lamp:activeLight(s),fires};
+    // Arcade arena by day: the whole farmhouse and its yard (sight 8.5 left Eva and infected across the room popping in and out).
+    const day = Data.modes[s.difficulty]?.arena ? Data.waves.arenaSight : 8.5;
+    return {radius:(s.world.underground ? 1.25 : dark ? Data.nightSight.base + moonlight(s) * Data.nightSight.moon : day) * trait(s,"sight"), lamp:activeLight(s),fires};
   }
 
   function canSee(s, x, y, optics = sight(s)) {
@@ -4506,7 +4508,7 @@ const Sim = (() => {
     if ((z.screamAt ?? 0) <= s.elapsed) {
       z.screamAt = s.elapsed + S.every;
       noise(s, z.x, z.y, S.radius);
-      hear(s, "alarm", z);
+      hear(s, "screamerAlarm", z);   // the W3 scream; soundscape falls back to the synth alarm while it is not ready
       s.effects.push({x: z.x, y: z.y - .3, text: "SCREAM", color: "#ffb08f", life: 1.1, impact: .25});
     }
     if (d < S.keepAway) {

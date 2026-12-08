@@ -58,6 +58,13 @@ async function main() {
       await frames(page);
       const far = await page.evaluate(() => { const s = window.__s, p = s.player, n = s.world.npc; return Math.hypot(p.x - n.x, p.y - n.y); });
       assert.ok(far >= 4, "the player starts away from the bed: " + far.toFixed(1));
+      // From the far corner of the farmhouse, Eva and an infected across the room stay in sight (no pop-in mid-room).
+      const corner = await page.evaluate(() => {
+        const s = window.__s, h = Sim.arenaHouse(s), n = s.world.npc;
+        Object.assign(s.player, {x: h.x + 1.5, y: h.y + 1.5});
+        return {d: Math.hypot(s.player.x - n.x, s.player.y - n.y), eva: Sim.canSee(s, n.x, n.y), across: Sim.canSee(s, h.x + h.w - 1.5, h.y + h.h - 1.5)};
+      });
+      assert.ok(corner.d > 8.5 && corner.eva && corner.across, "far corner: Eva " + corner.d.toFixed(1) + " tiles away and the far wall in sight: " + JSON.stringify(corner));
       assert.deepEqual(errors, []);
       await context.close();
     }

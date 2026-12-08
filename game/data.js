@@ -223,6 +223,7 @@ const Data = (() => {
     // Eva in her bed: a warning when an infected comes within `warn` tiles, then her health drains only while one is at the
     // bed (`reach`); `seconds` of attack in one wave kill her (by level). Her health comes back when the wave is cleared.
     eva:{reach:1.3, warn:4, seconds:{waveseasy:12, waves:10, waveshard:8, wavesdemo:12}},
+    arenaSight:16,   // tiles of daylight sight in the arena: the farmhouse (12 x 11) and the yard, so nothing pops in mid-room
     // The 20-wave demo (proposal to playtest, aim 8-12 minutes): about 3 infected on wave 1 up to 10 on wave 20, a short break,
     // health that barely grows, walkers first and brutes mixed in from wave 5, never runners. Clearing wave 20 ends it.
     demo:{last:20, count:{first:3, last:10}, hpStep:.03, mixFrom:5, intermission:6, firstWait:5, cap:8},

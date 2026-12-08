@@ -12,7 +12,7 @@ const mime = {wav:"audio/wav",mp3:"audio/mpeg",ogg:"audio/ogg"};
 const manifest = fs.readFileSync(path.join(game,"recordings.js"),"utf8");
 const recordings = vm.runInNewContext(manifest+"\nRecordings");
 const embedFile = (id,name) => {
-  const match = /^audio\/[a-z0-9-]+\.(wav|mp3|ogg)$/.exec(name);
+  const match = /^audio\/[a-z0-9_-]+\.(wav|mp3|ogg)$/.exec(name);
   if (!match) throw new Error("Invalid recorded cue path for " + id);
   return "data:"+mime[match[1]]+";base64,"+fs.readFileSync(path.join(game,name)).toString("base64");
 };

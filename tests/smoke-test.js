@@ -3150,6 +3150,14 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     z.screamAt > run.elapsed && far.alert > 0 && run.flags.seen_screamer && run.effects.some(e => e.text === "SCREAM"));
   for (let i = 0; i < 30; i++) Sim.tick(run, .1);
   check("gritador: afasta-se em vez de atacar", Sim.distance(z, p) >= d0 - .2, d0.toFixed(2) + " → " + Sim.distance(z, p).toFixed(2));
+  // áudio CC0 (dez. 2026): o grito é o cue "screamerAlarm" (W3, com o alarme sintético de reserva), e a morte de um gritador
+  // leva a marca screamer para o sorteio do Wilhelm no áudio. Um walker não leva marca.
+  check("gritador: o grito é o cue screamerAlarm, não o alarme antigo", run.sounds.some(q => q.kind === "screamerAlarm") && !run.sounds.some(q => q.kind === "alarm" && q.x === z.x && q.y === z.y));
+  Object.assign(z, {x: p.x + .7, y: p.y, stagger: 0}); run.sounds = []; z.hp = 1; for (let i = 0; i < 40 && z.hp > 0; i++) { p.cooldown = 0; p.stamina = 100; Sim.attack(run, z); }
+  const death = run.sounds.find(q => q.kind === "zombie.common.death");
+  check("gritador: a morte leva a marca screamer uma vez", death?.screamer === true && run.sounds.filter(q => q.screamer).length === 1, JSON.stringify(death));
+  Object.assign(far, {x: p.x + .7, y: p.y, stagger: 0}); run.sounds = []; far.hp = 1; for (let i = 0; i < 40 && far.hp > 0; i++) { p.cooldown = 0; p.stamina = 100; Sim.attack(run, far); }
+  check("gritador: um walker morto não leva a marca", !run.sounds.some(q => q.screamer));
 }
 
 { // abertura: a primeira dica usa o nome que o botão mostra ao lado do taco ("Take bat", game.js), não "Use"

@@ -4387,7 +4387,10 @@ const View = (() => {
     const npc=world.npc;
     // Asleep, she is drawn only with her bed: a bed in another building is hidden, and she must not float without it.
     const evaBed = npc.mode === "asleep" ? world.objects.find(o => o.name === "Farmhouse bed") : null;
-    if(!npc.ridingVehicle&&onScreen(npc.x,npc.y)&&(menu&&!cave||visible(state,npc.x,npc.y,optics))&&!(evaBed&&covered(evaBed)))stack.push({kind:"npc",obj:npc,depth:npc.x+npc.y});
+    // Asleep in the arena she is drawn whenever her bed is (the room is lit), never cut by the sight radius.
+    const evaSeen = menu && !cave || visible(state,npc.x,npc.y,optics);
+    const evaShown = evaBed ? !covered(evaBed) && (shown(evaBed.x, evaBed.y) || evaSeen) : evaSeen;
+    if(!npc.ridingVehicle&&onScreen(npc.x,npc.y)&&evaShown)stack.push({kind:"npc",obj:npc,depth:npc.x+npc.y});
     if(!player.vehicle)stack.push({kind:"player",obj:player,depth:player.x+player.y});
     if (!menu) for (const b of world.splats ?? []) {        // blood where blows landed: a few rects each, under everything
       if (!onScreen(b.x, b.y) || !shown(b.x, b.y)) continue;

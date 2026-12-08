@@ -273,7 +273,7 @@ function catalogue() {
   const recordings = vm.runInNewContext(manifest + "\nRecordings");
   const cues = vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../game/soundscape.js"), "utf8") + "\nSoundscape.cues()", {Recordings: recordings, Level: {}, performance});
   for (const [id, files] of Object.entries(recordings)) for (const file of [].concat(files)) {
-    assert.match(file, /^audio\/[a-z0-9-]+\.mp3$/, id);
+    assert.match(file, /^audio\/[a-z0-9_-]+\.(mp3|ogg)$/, id);
     assert.ok(fs.existsSync(path.join(__dirname, "../game", file)), file + " exists");
     assert.ok(cues.includes(id), id + " has a cue in soundscape.js");
   }
@@ -300,4 +300,88 @@ function catalogue() {
   console.log("Recorded cue catalogue OK");
 }
 
-run().then(generated).then(catalogue).catch(error => { console.error(error); process.exitCode = 1; });
+// CC0 takes of December 2026: hard and heavy pain alternate, W3 is the positional screamer alert (the synth alarm while it is
+// not ready), Wilhelm rolls 10% per screamer death with the audio-only RNG and never stacks on W3, one death vocal per death.
+async function screamerAudio() {
+  const sources = [], fetched = [];
+  const clock = {t: 0, now() { return this.t; }};
+  const size = {"ouch_01": 5, "ouch_02": 7, "witch_3": 9, "screamer_wilhelm": 11, "death_1": 13};
+  const node = () => ({connect(next) { this.next = next; return next; }, disconnect() {}, frequency: {value: 0}, gain: {value: 1}, pan: {value: 0}});
+  const ctx = {
+    state: "running", destination: {}, currentTime: 0,
+    async decodeAudioData(bytes) { return {recorded: bytes.byteLength, duration: bytes.byteLength / 100, length: 10, getChannelData: () => new Float32Array(10)}; },
+    createBuffer(channels, length, rate) { const data = new Float32Array(length); return {rate, duration: length / rate, getChannelData: () => data}; },
+    createBufferSource() { const source = {...node(), playbackRate: {value: 1}, start() { sources.push(this); }, stop() {}}; return source; },
+    createGain: node, createBiquadFilter: node, createStereoPanner: node
+  };
+  const Recordings = {painHard: ["audio/lcz_ouch_01.ogg", "audio/lcz_ouch_02.ogg"], painHeavy: ["audio/lcz_ouch_01.ogg", "audio/lcz_ouch_02.ogg"],
+    screamerAlarm: "audio/lcz_witch_3.ogg", screamerWilhelm: "audio/lcz_screamer_wilhelm.ogg"};
+  const events = {"zombie.common.death": {files_ogg: ["z/death_1.ogg"], files_mp3: ["z/death_1.mp3"]}};
+  const sandbox = vm.createContext({Recordings, Level: {seeded: seed => () => (seed = seed * 16807 % 2147483647) / 2147483647}, atob, performance: clock,
+    async fetch(url) {
+      fetched.push(url);
+      if (url.endsWith("eventos.json")) return {ok: true, async json() { return {events}; }};
+      const key = Object.keys(size).find(name => url.includes(name)) ?? "";
+      return {ok: true, async arrayBuffer() { return new ArrayBuffer(size[key] ?? 4); }};
+    }});
+  const audio = vm.runInContext(fs.readFileSync(path.join(__dirname, "../game/soundscape.js"), "utf8") + "\nSoundscape", sandbox);
+  const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+  const play = cue => audio.play(ctx, {x: 0, y: 0, ...cue}, {x: 0, y: 0});
+  const last = () => sources.at(-1);
+  const end = () => { last()?.onended?.(); };
+  const recorded = () => last()?.buffer?.recorded;
+
+  assert.equal(audio.wilhelmRoll(0.099), true, "0.099 selects Wilhelm");
+  assert.equal(audio.wilhelmRoll(0.1), false, "0.100 does not");
+
+  // Pain: hard and heavy alternate between the two takes and never repeat back to back.
+  await audio.preload(ctx); await settle();
+  const takes = [];
+  for (const kind of ["painHard", "painHeavy", "painHard", "painHeavy", "painHard", "painHeavy"]) { clock.t += 1000; const n = sources.length; play({kind}); assert.notEqual(sources.length, n, "each pain plays"); takes.push(recorded()); end(); }
+  assert.ok(takes.every(t => t === 5 || t === 7) && takes.every((t, i) => i === 0 || t !== takes[i - 1]), "ouch takes alternate: " + takes);
+
+  // W3 before it is decoded (a context that has not preloaded it): the old synth alarm, and W3 is asked for once.
+  const cold = {...ctx}, playCold = cue => audio.play(cold, {x: 0, y: 0, ...cue}, {x: 0, y: 0});
+  clock.t = 20000;
+  playCold({kind: "screamerAlarm"});
+  assert.equal(sources.at(-1).buffer.recorded, undefined, "not ready: the old alarm, never the W3 file");
+  assert.ok(fetched.includes("audio/lcz_witch_3.ogg"), "W3 is loaded for the next alert");
+  end(); await settle();
+  // Afterwards W3 plays, and a second screamer within 2.5 s does not stack it.
+  clock.t = 21000; play({kind: "screamerAlarm"});
+  assert.equal(recorded(), 9, "W3 plays once decoded");
+  const count = sources.length; end();
+  clock.t = 22000; play({kind: "screamerAlarm"});
+  assert.equal(sources.length, count, "a second screamer within 2.5 s does not stack W3");
+  end();
+
+  // Wilhelm: 10% per screamer death, audio-only roll. Selected: Wilhelm alone, never with the common death vocal.
+  const ctxMath = vm.runInContext("Math", sandbox), realRandom = ctxMath.random, setRandom = value => { ctxMath.random = value; };
+  setRandom(() => 0.05);
+  clock.t = 40000;
+  play({kind: "zombie.common.death", screamer: true, entity: "fields:1"}); await settle();
+  assert.ok(fetched.includes("audio/lcz_screamer_wilhelm.ogg") && !fetched.includes("z/death_1.ogg"), "selected: Wilhelm instead of the common death vocal");
+  assert.equal(recorded(), 11, "Wilhelm plays once decoded");
+  end();
+  setRandom(() => 0.5);
+  fetched.length = 0; clock.t = 60000;
+  play({kind: "zombie.common.death", screamer: true, entity: "fields:2"}); await settle();
+  assert.ok(!fetched.includes("audio/lcz_screamer_wilhelm.ogg"), "not selected: no Wilhelm");
+  setRandom(() => 0.05);
+  fetched.length = 0; clock.t = 61000;
+  play({kind: "zombie.common.death", entity: "fields:3"}); await settle();
+  assert.ok(!fetched.includes("audio/lcz_screamer_wilhelm.ogg"), "ordinary deaths never roll Wilhelm");
+  setRandom(realRandom);
+
+  // Wilhelm never stacks on W3: a W3 alert in the last 4.7 s holds it back.
+  clock.t = 80000; play({kind: "screamerAlarm"}); end();
+  const before = sources.length; clock.t = 81000;
+  setRandom(() => 0.05);
+  play({kind: "zombie.common.death", screamer: true, entity: "fields:4"}); await settle();
+  assert.notEqual(sources.at(-1).buffer?.recorded, 11, "no Wilhelm over a W3 alert");
+  assert.equal(sources.length, before + 1, "the common death vocal plays instead");
+  setRandom(realRandom);
+  console.log("screamer audio: ouch takes alternate; W3 positional with the synth fallback and no stacking; Wilhelm 10% roll (0.099 yes, 0.100 no), one death vocal");
+}
+
+run().then(generated).then(catalogue).then(screamerAudio).catch(error => { console.error(error); process.exitCode = 1; });

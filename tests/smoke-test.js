@@ -3471,6 +3471,31 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     Sim.quantity(box?.loot ?? [], "vinyl") === 4 && thrown && cd && Sim.quantity(p.bag, "vinyl") === 1 && !Sim.quantity(p.bag, "cd") &&
     z.hp === hp && /thought that would work/.test(said), said);
 }
+{ // móveis altos bloqueiam como parecem (estantes, lavatórios, bancadas de ferramentas, berço, gerador), mas continuam alcançáveis
+  const s = fresh("survival"), w = s.world;
+  const tall = w.objects.filter(o => o.decor || o.kind === "crib" || o.id === "shelter-generator");
+  const blocked = tall.filter(o => o.solid && World.tileAt(w, Math.floor(o.x), Math.floor(o.y)).solid);
+  const free = tall.filter(o => !o.solid);
+  const doorway = o => w.objects.some(d => d.action === "door" && Math.abs(d.x - o.x) + Math.abs(d.y - o.y) <= 1.01);
+  check("móveis: os altos bloqueiam (só fica livre o que tapava uma porta ou tinha um infetado em cima)", tall.length > 20 && blocked.length + free.length === tall.length &&
+    free.every(o => doorway(o) || w.enemies.some(z => Math.hypot(z.x - o.x, z.y - o.y) < .72)) && blocked.length > free.length &&
+    ["washstand", "toolrack", "sink", "generator"].every(k => blocked.some(o => o.kind === k)), blocked.length + "/" + tall.length);
+  // nenhum móvel novo corta uma divisão: o chão da casa que se alcançava da porta com os móveis passáveis continua alcançável
+  const cutOf = () => { const out = []; for (const b of w.buildings.filter(b => tall.some(o => o.building === b.id))) for (const t of w.tiles.filter(t => t.building === b.id && !t.solid))
+    if (!World.route(w, b.door.x, b.door.y, t.x + .5, t.y + .5, 1, true).length && Math.hypot(t.x + .5 - b.door.x, t.y + .5 - b.door.y) > .1) out.push(b.name + "@" + t.x + "," + t.y); return out; };
+  const now = cutOf(); for (const o of blocked) o.solid = false; World.sync(w);
+  const before = cutOf(); for (const o of blocked) o.solid = true; World.sync(w);
+  const cut = now.filter(t => !before.includes(t));
+  check("móveis: nenhum móvel novo corta uma divisão (o chão que se alcançava da porta continua alcançável)", !cut.length && now.length === before.length, cut.slice(0, 6).join(" "));
+  const reach = o => { const b = w.buildings.find(b => b.id === o.building), from = b?.door ?? s.player;
+    return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dy]) => { const x = o.x + dx, y = o.y + dy, t = World.tileAt(w, Math.floor(x), Math.floor(y));
+      return t && !t.solid && World.route(w, from.x, from.y, x, y, 1, true).length > 0; }); };
+  const stuck = blocked.filter(o => !reach(o));
+  check("móveis: cada móvel bloqueante tem um lado livre alcançável a partir da porta", !stuck.length, stuck.map(o => o.kind + "@" + o.x + "," + o.y).join(" "));
+  const gen = w.objects.find(o => o.id === "shelter-generator");
+  Object.assign(s.player, {x: gen.x + 1, y: gen.y, path: []});
+  check("móveis: o gerador sólido continua a usar-se ao lado", Boolean(Sim.reachableObject(s, gen)));
+}
 // Waves: the house siege runs a wave after the intermission, kills pay points, the stash sells only between waves, and the wave survives a save.
 {
   const s = fresh("waves");

@@ -62,6 +62,9 @@ const Atmosphere = (() => {
       const tile = World.tileAt(world,x,y);
       return tile && !tile.solid && !occupied.has(y*world.width+x);
     }
+    // Solid only where it cannot plug a doorway: never on a cell beside a door or window (inner doors included).
+    const keepsPassage = (x,y) => !world.objects.some(o => o.action === "door" && Math.abs(o.x-x-.5) + Math.abs(o.y-y-.5) <= 1.01) &&
+      !world.enemies.some(z => Math.hypot(z.x-x-.5,z.y-y-.5) < .72);
     function add(id,kind,name,x,y,extra = {}) {
       const tile = World.tileAt(world,x,y);
       const o = {id:"scene-"+id,kind,name,...marker(x,y),zone:tile.zone,building:tile.building,tint:tile.tint,active:true,solid:false,...extra};
@@ -79,8 +82,9 @@ const Atmosphere = (() => {
         const x = b.x+dx, y = b.y+dy;
         if (!clearCell(x,y) || Math.hypot(x+.5-b.door.x,y+.5-b.door.y) < 2) continue;
         const kind = list[(count + Number(b.id.slice(1))) % list.length];
-        const solid = ["wardrobe","armchair","sideboard"].includes(kind) &&
-          !world.enemies.some(z => Math.hypot(z.x-x-.5,z.y-y-.5) < .72);
+        // Furniture drawn tall blocks like it looks (bookcases, sinks, washstands and tool racks used to be walk-through),
+        // unless it would plug a doorway or an infected already stands on the spot.
+        const solid = keepsPassage(x,y);
         add("furniture-"+b.id+"-"+count,kind,furnitureNames[kind],x,y,{action:"dismantle",decor:true,solid});
         if (++count >= list.length) break;
       }
@@ -114,7 +118,7 @@ const Atmosphere = (() => {
       const spot = candidates.map(([dx,dy]) => [home.x+dx,home.y+dy])
         .find(([ix,iy]) => clearCell(ix,iy) && (!home.compact || !world.enemies.some(z=>z.x===ix+.5&&z.y===iy+.5)));
       if (!spot) throw new Error("Missing nursery floor.");
-      world.nursery = add("crib","crib","Nursery crib",...spot,{action:"crib"});
+      world.nursery = add("crib","crib","Nursery crib",...spot,{action:"crib",solid:keepsPassage(...spot)});   // blocks, unless in a doorway
     }
   }
 

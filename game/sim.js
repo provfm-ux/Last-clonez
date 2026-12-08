@@ -160,7 +160,7 @@ const Sim = (() => {
         active:true, solid:false, tint:.5, ...data});
     };
     addFixture("shelter-tap", 6.5, 43.5, "tap", "Kitchen tap", {reserve:Data.utilities.tapReserve});
-    addFixture("shelter-generator", 13.5, 45.5, "generator", "Shelter generator", {fuel:0, running:false, nextNoise:0});
+    addFixture("shelter-generator", 13.5, 45.5, "generator", "Shelter generator", {fuel:0, running:false, nextNoise:0, solid:true});   // a machine, not a floor mark
   }
 
   function stockFieldGear(world) {

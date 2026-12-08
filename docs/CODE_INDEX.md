@@ -28,8 +28,8 @@ available:230 | place:258 | fixture:260 | cache:273 | incidentProblem:292 | tide
 ## game/world.js (209 lines)
 tileAt:7 | sync:13 | infectedOutfit:35 | specialKind:49 | runnerHash:60 | infected:65 | build:78 | clear:137 | drivable:144 | sees:148 | route:158
 
-## game/atmosphere.js (151 lines)
-place:58 | clearCell:61 | add:65 | nextWave:121 | create:125 | restore:131
+## game/atmosphere.js (155 lines)
+place:58 | clearCell:61 | add:68 | nextWave:125 | create:129 | restore:135
 
 ## game/recordings.js (61 lines)
 (no named functions)

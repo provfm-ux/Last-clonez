@@ -3248,8 +3248,8 @@ const View = (() => {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(Math.atan2(uy, ux) + Math.PI / 2);   // her up-vector onto the head-to-foot axis
-    ctx.translate(0, 9 * scale);                    // the sprite stands on its feet: move its middle to the bed's middle
-    microActor(Object.assign(Object.create(a), {moving:false, swing:0, resting:false, mode:"wait"}), false, state, true, 0, 0, scale * 1.1, clock);
+    ctx.translate(0, 6 * scale);                    // the sprite stands on its feet: move its middle to the bed's middle
+    microActor(Object.assign(Object.create(a), {moving:false, swing:0, resting:false, mode:"wait"}), false, state, true, 0, 0, scale * .8, clock);
     ctx.restore();
     const danger = (state.waves?.evaThreat ?? 0) > 0;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(uy, ux));   // always a pale dashed ring round the bed: she is the one to guard
@@ -4385,7 +4385,9 @@ const View = (() => {
       if(!z.dormant&&onScreen(z.x,z.y)&&(menu&&!cave||visible(state,z.x,z.y,optics)))stack.push({kind:"enemy",obj:z,depth:z.x+z.y});
     }
     const npc=world.npc;
-    if(!npc.ridingVehicle&&onScreen(npc.x,npc.y)&&(menu&&!cave||visible(state,npc.x,npc.y,optics)))stack.push({kind:"npc",obj:npc,depth:npc.x+npc.y});
+    // Asleep, she is drawn only with her bed: a bed in another building is hidden, and she must not float without it.
+    const evaBed = npc.mode === "asleep" ? world.objects.find(o => o.name === "Farmhouse bed") : null;
+    if(!npc.ridingVehicle&&onScreen(npc.x,npc.y)&&(menu&&!cave||visible(state,npc.x,npc.y,optics))&&!(evaBed&&covered(evaBed)))stack.push({kind:"npc",obj:npc,depth:npc.x+npc.y});
     if(!player.vehicle)stack.push({kind:"player",obj:player,depth:player.x+player.y});
     if (!menu) for (const b of world.splats ?? []) {        // blood where blows landed: a few rects each, under everything
       if (!onScreen(b.x, b.y) || !shown(b.x, b.y)) continue;

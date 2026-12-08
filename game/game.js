@@ -484,10 +484,12 @@
       activate(Sim.restore(d));
       Sim.notify(state, arcadeLabel(d) + ". Back at the farm.");
       wakeSound();
-    } catch {
-      forget(arcadeSaveKey); arcadeTitle();
-      show("Arcade run unavailable", "<p>This arcade run was saved by an older version of the farm and cannot be loaded. Start a new one.</p>" +
-        button("Choose difficulty", "waves-menu", false, "primary"), "save");
+    } catch (error) {
+      // Never delete the slot on a failed load: the run stays saved until the survivor dies or a new arcade run starts.
+      arcadeTitle();
+      show("Arcade run not loaded", "<p>The saved arcade run could not be loaded" + (d ? " (" + esc(arcadeLabel(d)) + ")" : "") + ". It is still saved.</p>" +
+        "<p class=\"level-note\">Reason: " + esc(error?.message || "unknown") + "</p>" +
+        '<div class="item-actions">' + (d ? button("Try again", "waves-continue", false, "primary") : "") + button("Choose difficulty", "waves-menu") + "</div>", "save");
     }
   }
   function arcadeOver() {
@@ -592,7 +594,7 @@
     }
     const seed = enteredSeed ? Number(enteredSeed) : Math.floor(Math.random()*1000000000);
     const run = Sim.createControl(preset, role, startPoint, preset === "custom" ? customRules : undefined, {...profile,seed});
-    applyJournal(run);
+    if (!Data.modes[preset]?.parallel) applyJournal(run);   // arcade runs never read or spend the survival journal
     run.difficultyOptions = Sim.difficultyOptions(run, longHaul ? savedAssists() : levelSettings());
     runLevel = null;
     run.pinStory = preset !== "longhaul";

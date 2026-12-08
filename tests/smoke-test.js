@@ -3526,6 +3526,37 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     check("waves: a save with an unknown power-up is refused", refused);
   }
 }
+// Arcade Continue: a legitimate run always loads back. Wave infected keep their wave health (above the 88 HP Story cap) and the
+// 44x44 farm cut may keep a tree on its last row (seed 100, 2026); a tampered value is still refused.
+{
+  const roundTrip = s => { try { return Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s)))); } catch (e) { return e.message; } };
+  for (const [mode, seed] of [["waveseasy", 100], ["waveshard", 2026], ["waves", 17]]) {
+    const back = roundTrip(Sim.createControl(mode, "carer", "shelter", undefined, {seed}));
+    check("arcade continue: before the first wave, seed " + seed, typeof back === "object", typeof back === "string" ? back : "");
+  }
+  const atWave = (mode, seed, wave) => {
+    const s = Sim.createControl(mode, "carer", "shelter", undefined, {seed});
+    s.waves = {wave:wave - 1, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:140, kills:0};
+    for (let i = 0; i < 400 && s.world.enemies.filter(z => z.origin === "wave").length < 3; i++) { s.player.hp = 100; Sim.tick(s, .033, idle); }
+    return s;
+  };
+  for (const [mode, seed, wave] of [["waveshard", 17, 3], ["waves", 100, 3], ["waveseasy", 2026, 6], ["waves", 17, 50], ["waveshard", 100, 100]]) {
+    const s = atWave(mode, seed, wave), hp = s.world.enemies.filter(z => z.origin === "wave").map(z => z.hp), back = roundTrip(s);
+    check("arcade continue: mid-wave " + wave + " " + mode + " seed " + seed + " keeps wave, points, spawns and health",
+      typeof back === "object" && back.waves.wave === wave && back.waves.points === s.waves.points && back.waves.budget === s.waves.budget &&
+      back.world.enemies.filter(z => z.origin === "wave").map(z => z.hp).join() === hp.join() && Math.max(...hp) > 88, typeof back === "string" ? back : hp.join());
+  }
+  const s = atWave("waveshard", 17, 3), cheat = JSON.parse(JSON.stringify(Sim.snapshot(s)));
+  cheat.enemies.find(z => z.origin === "wave").hp = 100000;
+  check("arcade continue: an infected above its wave health is refused", (() => { try { Sim.restore(cheat); return false; } catch { return true; } })());
+  const moved = JSON.parse(JSON.stringify(Sim.snapshot(Sim.createControl("waveseasy", "carer", "shelter", undefined, {seed:100}))));
+  const tree = moved.objects.find(o => o.kind === "tree" && o.x > 43);
+  if (tree) tree.y += 1;
+  check("arcade continue: a tree moved off its map spot is refused", tree && (() => { try { Sim.restore(moved); return false; } catch { return true; } })());
+  const story = Sim.createControl("survival", "carer", "shelter"), strong = JSON.parse(JSON.stringify(Sim.snapshot(story)));
+  strong.enemies = [{...JSON.parse(JSON.stringify(atWave("waveshard", 17, 3).world.enemies.find(z => z.origin === "wave"))), x:story.player.x + 4, y:story.player.y, stats:undefined}];
+  check("arcade continue: Story/Survival keep the 88 HP cap", (() => { try { Sim.restore(strong); return false; } catch { return true; } })());
+}
 // Arcade arena: the farm, the bed as the loss line, infected head for the farmhouse, travel closed.
 {
   const s = fresh("waves");

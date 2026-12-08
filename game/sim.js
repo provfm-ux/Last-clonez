@@ -5655,6 +5655,7 @@ const Sim = (() => {
         new Set(pins.map(pin => pin.id)).size !== pins.length) throw new Error("Invalid map pins.");
     s.mapPins = pins.map(({id,x,y,name,kind}) => ({id,x,y,name,kind}));
     const originalObjects = new Map(s.world.objects.map(o => [o.id, o]));
+    const arenaMap = Boolean(Data.modes[data.difficulty]?.arena);
     const addedKinds = new Set(["crate", "barrel", "campfire", "garden", "drop", "fence", "gate", "tent"]);
     const missingLegacyFixture = o => {
       const entry = Chronicle.entries[o.record];
@@ -5737,10 +5738,16 @@ const Sim = (() => {
             (original.kind === "car" || previous.x === o.x && previous.y === o.y) : foreignCar(o) || /^built\d+$/.test(o.id) && addedKinds.has(o.kind);
           const validMaterial = o.material === undefined || !original && o.kind === "fence" &&
             o.material === "stone" && o.boards === 0 && o.hp <= 225 && (!o.open || o.broken);
-          return validPosition(o) && validKind && validMaterial && validStation(o, original) && validCar(o, original) && typeof o.active === "boolean" && typeof o.solid === "boolean" &&
+          // Arcade farm: the 44x44 cut keeps trees on its last row; one that sits exactly where the map puts it is fine there.
+          const arenaTree = arenaMap && original?.kind === "tree" && original.x === o.x && original.y === o.y;
+          return (validPosition(o) || arenaTree) && validKind && validMaterial && validStation(o, original) && validCar(o, original) && typeof o.active === "boolean" && typeof o.solid === "boolean" &&
             (o.action === "loot" ? validBag(o.loot) : !o.loot || validBag(o.loot)) && (o.action !== "door" || validOpening(o, original));
         }) || !s.world.objects.every(o => savedIds.has(o.id) || missingLegacyFixture(o))) throw new Error("Invalid world data.");
-    if (!data.enemies.every(z => validPosition(z) && Data.infected[z.kind] && Number.isFinite(z.hp) && z.hp >= 0 && z.hp <= Math.max(88, Data.infected[z.kind].hp))) throw new Error("Invalid infected data.");
+    // Wave infected spawn with the wave's health multiplier (spawnWaveInfected); the same rule caps them on a reload.
+    const savedWave = Number.isInteger(data.waves?.wave) && data.waves.wave > 0 ? data.waves.wave : 1;
+    const maxHp = z => Math.max(88, Data.infected[z.kind].hp,
+      Data.modes[data.difficulty]?.waves && z.origin === "wave" ? Math.round(Data.infected[z.kind].hp * waveHealth(savedWave) * (Data.modes[data.difficulty].waveScale ?? 1)) : 0);
+    if (!data.enemies.every(z => validPosition(z) && Data.infected[z.kind] && Number.isFinite(z.hp) && z.hp >= 0 && z.hp <= maxHp(z))) throw new Error("Invalid infected data.");
     for (const key of ["elapsed", "minutes", "kills", "serial", "nextEvent"]) if (!Number.isFinite(data[key]) || data[key] < 0) throw new Error("Invalid game time or progress.");
     const pending = data.fungalAlert;
     if (pending != null) {

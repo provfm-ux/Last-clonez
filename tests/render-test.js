@@ -660,7 +660,7 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
           for (const t of Object.values(c.tiers)) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
           for (const t of Object.values(c.walk ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
           for (const t of Object.values(c.reach ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
-          for (const anim of ["run", "sneak", "strike", "hurt", "climb", "death", "death_headless", "grab"]) for (const t of Object.values(c[anim] ?? {}))
+          for (const anim of ["run", "sneak", "strike", "hurt", "climb", "death", "death_headless", "grab", "knocked", "scream", "feed", "struggle", "shove", "search"]) for (const t of Object.values(c[anim] ?? {}))
             if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
         }
       }

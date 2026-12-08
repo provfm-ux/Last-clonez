@@ -2871,7 +2871,7 @@ const View = (() => {
   // figure, or to another pose, the first time an animation plays (seconds on a slow connection).
   function preloadCharacters() {
     for (const c of charEntries.values()) {
-      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "hurt", "reach", "climb", "death", "death_headless", "grab"]) if (c[anim]?.[charTier]) charImage(c[anim][charTier].file);
+      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "hurt", "reach", "climb", "death", "death_headless", "grab", "hurt", "knocked", "scream", "feed", "struggle", "shove", "search"]) if (c[anim]?.[charTier]) charImage(c[anim][charTier].file);
       for (const file of Object.values(c.recolor?.[charTier] ?? {})) if (typeof file === "string" && file.endsWith(".png")) charImage(file);
     }
   }
@@ -2935,7 +2935,7 @@ const View = (() => {
     dx += vec[0] * lunge * scale; dy += vec[1] * lunge * scale * .5;
     // The crawler has no walk cycle: pressed flat to the ground, it hauls itself forward in jerks (reach, pull, rest).
     let squash = 1;
-    if (!isPlayer && a.kind === "crawler" && a.hp > 0) {
+    if (!isPlayer && a.kind === "crawler" && a.hp > 0 && !entry.walk) {   // no drawn crawl: flattened, lurching forward
       squash = .8;
       if (a.moving) {
         const c = stride % 1, pull = c < .35 ? -c / .35 : c < .6 ? -1 + (c - .35) / .25 * 1.6 : .6 - (c - .6) / .4 * .6;
@@ -3012,7 +3012,10 @@ const View = (() => {
     const holding = !isPlayer && alive && state.grab?.id === a.id && drawnAnim(a, false, "grab");
     const anim = a.dying ? a.dying : a.climbing !== undefined ? ["climb", a.climbing] : !alive ? null :
       !isPlayer ? (clawing ? ["strike", a.windup > .16 ? 0 : a.windup > 0 ? 1 : a.swing > .08 ? 2 : 3] :
-        holding ? ["grab", Math.floor((state.grab.t ?? 0) * 10) % 8] : null) :
+        holding ? ["grab", Math.floor((state.grab.t ?? 0) * 10) % 8] : infectedAnim(a, state, clock, feeding, running)) :
+      a.grabbed > 0 && state.grab ? ["struggle", Math.floor(clock * 10) % 8] :
+      swing?.shove ? ["shove", Math.min(7, Math.floor((1 - a.swing / .18) * 8))] :
+      searchFrame(state) !== null ? ["search", searchFrame(state)] :
       swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
       pose === "ready" ? ["strike", guns.has(heldId) ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
       pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
@@ -3097,6 +3100,36 @@ const View = (() => {
     return Object.assign(Object.create(player), {x: fx + (tx - fx) * t, y: fy + (ty - fy) * t, moving: false, swing: 0,
       headingX: tx - fx, headingY: ty - fy, climbing: Math.min(7, Math.floor(t * 8))});
   }
+  // A hit (a.flash rising): the drawn recoil plays its 8 frames over .32 s from the last blow, even after the flash is gone.
+  const hurtSeen = new WeakMap();
+  function hurtFrame(a, clock) {
+    let h = hurtSeen.get(a);
+    if (a.flash > 0 && (!h || a.flash > h.flash + 1e-6)) { h = {at: clock}; hurtSeen.set(a, h); }
+    if (!h) return null;
+    h.flash = a.flash;
+    const f = Math.floor((clock - h.at) / .04);
+    return f >= 0 && f < 8 ? f : null;
+  }
+  // Drawn infected states, most urgent first: a recoil from a blow, shoved over (armored), a scream (screamer), kneeling to
+  // eat (frames 3-7 loop: down on its knees), running (the runner; the frame follows the stride).
+  function infectedAnim(a, state, clock, feeding, running) {
+    const hurt = a.flash > 0 || hurtSeen.has(a) ? hurtFrame(a, clock) : null;
+    if (hurt !== null && drawnAnim(a, false, "hurt")) return ["hurt", hurt];
+    if (a.kind === "armored" && (a.downUntil ?? 0) > state.elapsed && drawnAnim(a, false, "knocked"))
+      return ["knocked", Math.min(7, Math.max(0, Math.floor((1 - (a.downUntil - state.elapsed) / Data.specialInfected.armored.down) * 8)))];
+    if (a.kind === "screamer" && a.screamAt !== undefined) {
+      const t = state.elapsed - (a.screamAt - Data.specialInfected.scream.every);
+      if (t >= 0 && t < .8 && drawnAnim(a, false, "scream")) return ["scream", Math.floor(t / .1)];
+    }
+    if (feeding && drawnAnim(a, false, "feed")) return ["feed", 3 + Math.floor(clock * 8 + (a.phase ?? 0) * 8) % 5];
+    if (running && drawnAnim(a, false, "run")) return ["run"];
+    return null;
+  }
+  // Searching (Sim.collect leaves a `search` effect): the survivor crouches and rummages while it runs.
+  function searchFrame(state) {
+    const e = state.effects.find(f => f.search);
+    return e ? Math.min(7, Math.floor((1 - e.life / (e.span || .8)) * 8)) : null;
+  }
   // The drawn death to use: the headless one for a body that lost its head (the plain one would grow the head back).
   const deathAnim = a => a.headless ? drawnAnim(a, false, "death_headless") && "death_headless" : drawnAnim(a, false, "death") && "death";
 
@@ -3128,19 +3161,27 @@ const View = (() => {
     }
     if (darkLook) {
       // Animation polish (game-feel): infected fall over when they die and squash on a hit; drawing only, pivot at the feet.
-      if (alive && a.stats) { seenAlive.add(a); deathTimes.delete(a); }   // alive again (reused): the next death falls anew
+      if (alive && a.stats || isPlayer && a.hp > 0) { seenAlive.add(a); deathTimes.delete(a); }   // alive again (reused): the next death falls anew
+      // The survivor killed in the world (before the death screen): the drawn fall of their character, then lying still.
+      if (isPlayer && a.hp <= 0 && drawnAnim(a, true, "death")) {
+        microActor(Object.assign(Object.create(a), {hp: 1, flash: 0, moving: false, swing: 0, grabbed: 0, resting: false,
+          dying: ["death", Math.min(7, Math.floor(deathFall(a, clock) * 8))]}), true, state, true, x, y, scale, clock);
+        return;
+      }
       const fallen = !alive && a.stats ? deathFall(a, clock) : 1;
-      const hit = alive && a.stats && a.flash > 0 ? Math.min(1, a.flash / .25) : 0;
+      const drawnHurt = alive && a.stats && drawnAnim(a, false, "hurt") && hurtFrame(a, clock) !== null;   // the drawn recoil replaces the squash
+      const hit = alive && a.stats && a.flash > 0 && !drawnHurt ? Math.min(1, a.flash / .25) : 0;
       const down = !alive && a.stats; // infected corpses keep the same sprite they fell with, so there is no pop at the end
       const drawnDeath = down && deathAnim(a);   // Pixel Lab fall (8 frames over the fall), else the rotation below
       const knocked = alive && a.kind === "armored" && (a.downUntil ?? 0) > state.elapsed;   // shoved over, getting back up
+      const drawnKnock = knocked && drawnAnim(a, false, "knocked");   // drawn: falls on its back and gets up (no rotation)
       // Attack: the infected leans back on the wind-up and throws its weight towards the survivor on the strike.
       const lean = alive && a.stats && !knocked && hit === 0 ? (a.swing > 0 ? 1 : a.windup > 0 ? -.6 : 0) : 0;
-      if (down || knocked || hit > 0 || lean) {
+      if (down || knocked || hit > 0 || lean || alive && a.stats && a.flash > .22) {
         const side = (a.face ?? 1) < 0 ? -1 : 1;
         ctx.save();
         ctx.translate(x, y);
-        let sink = knocked ? 3 : 0;
+        let sink = knocked && !drawnKnock ? 3 : 0;
         if (drawnDeath) sink = 0;
         else if (down) {
           // Death in three beats: the blow staggers it back, the knees give (it sinks), then it topples and bounces once.
@@ -3151,9 +3192,9 @@ const View = (() => {
           ctx.globalAlpha *= 1 - .18 * ease;
           sink = ease * 3 + 2 * stagger;
         }
-        else if (knocked) ctx.rotate(side * 1.2);
+        else if (knocked) { if (!drawnKnock) ctx.rotate(side * 1.2); }
         else if (hit > 0) ctx.scale(1 + .14 * hit, 1 - .12 * hit);
-        else {
+        else if (lean) {
           const toward = state.player.x - a.x - (state.player.y - a.y) < 0 ? -1 : 1;   // survivor left or right on screen
           ctx.rotate(toward * lean * .16);
           if (lean > 0) ctx.scale(1.05, .97);
@@ -4385,7 +4426,7 @@ const View = (() => {
         ctx.fillText(Data.waves.drops.labels[d.kind],x,y);ctx.globalAlpha=1;
       }
       for(const effect of state.effects){
-        if (effect.climb) continue;                                         // drawn as the player (climbingPlayer)
+        if (effect.climb || effect.search) continue;                      // drawn as the player (climbingPlayer, searchFrame)                                         // drawn as the player (climbingPlayer)
         if (effect.shot) { if (fxReady()) drawShot(effect); continue; }
         if (effect.head) { if (fxReady()) drawFlyingHead(effect); continue; }
         if (effect.burst) { drawBurst(effect); if (fxReady()) drawSpray(effect); if (!effect.text) continue; }

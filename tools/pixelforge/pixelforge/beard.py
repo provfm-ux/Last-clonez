@@ -2,7 +2,7 @@
 so the game can paint them in the hair colour (beard) or in the skin colour (clean-shaven).
 
 Works on the finished masks (run it last: ... -> anim -> readable -> looks -> beard). For every atlas of the character (idle,
-walk, run, sneak, strike, hurt; game and mini) and every cell: the head is the hair + skin above the jacket; beard = hair below
+walk, run, sneak, strike, hurt, climb; game and mini) and every cell: the head is the hair + skin above the jacket; beard = hair below
 55 % of the head height, on the face side of the head (profile and diagonal views) or anywhere across it (front). Back views
 (N, NE, NW) have no beard. `refs.beard` (mean colour of the beard pixels in the idle atlas) goes next to the other recolour refs.
 
@@ -80,7 +80,7 @@ def build(out_dir, only=None):
             if len(px):
                 r.setdefault("refs", {})["beard"] = [int(v) for v in px.mean(0).round()]
             done.append(tier)
-            for anim in ("walk", "run", "sneak", "strike", "hurt"):
+            for anim in ("walk", "run", "sneak", "strike", "hurt", "climb"):
                 e, key = ch.get(anim, {}).get(tier), anim + "Mask"
                 if e and r.get(key):
                     apply(os.path.join(out_dir, r[key]), e.get("frames", 1), e["cell"])

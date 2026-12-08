@@ -660,7 +660,7 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
           for (const t of Object.values(c.tiers)) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
           for (const t of Object.values(c.walk ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
           for (const t of Object.values(c.reach ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
-          for (const anim of ["run", "sneak", "strike", "hurt"]) for (const t of Object.values(c[anim] ?? {}))
+          for (const anim of ["run", "sneak", "strike", "hurt", "climb", "death", "death_headless", "grab"]) for (const t of Object.values(c[anim] ?? {}))
             if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
         }
       }
@@ -718,12 +718,15 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     const nw = cellOf("protagonist_mini"), brute = cellOf("obese_");
     check("personagens 8 direções: o jogador usa a Protagonista e a direção escolhe a célula (SE=3, NW=7)", se === 3 && nw === 7, "SE " + se + ", NW " + nw);
     check("personagens 8 direções: o infetado grande ('brute') é um obeso (homem ou mulher), não o musculado", brute >= 0 && cellOf("brute_mini") < 0, "célula " + brute);
-    { // agarrar: o infetado que segura o jogador vira-se para ele e estica os braços, mesmo com o último passo virado para longe
+    { // agarrar: o infetado que segura o jogador vira-se para ele e agarra e morde (folha grab do Pixel Lab, em ciclo),
+      // mesmo com o último passo virado para longe
       Object.assign(z, {headingX: 1, headingY: 0, moving: false});
-      cs.grab = {id: z.id, t: 0}; cs.player.grabbed = 1; charDraws.length = 0; View.render(cs, .3, 1 / 60);
-      const held = charDraws.filter(a => a[0]._s.includes("_reach_mini")).at(-1), cell = held ? held[1] / held[3] : -1;
+      const grabAt = t => { cs.grab = {id: z.id, t}; cs.player.grabbed = 1; charDraws.length = 0; View.render(cs, .3 + t, 1 / 60);
+        const d = charDraws.filter(a => a[0]._s.includes("_grab_mini")).at(-1); return d ? [d[1] / d[3], d[2] / d[4]] : [-1, -1]; };
+      grabAt(0); const [cell, f0] = grabAt(0), [, f3] = grabAt(.35), [, f9] = grabAt(.9);
       cs.grab = null; cs.player.grabbed = 0;
-      check("agarrar: o infetado que agarra usa os braços esticados, virado para o jogador (NW=7), não de costas", cell === 7, "célula " + cell);
+      check("agarrar: o infetado que agarra usa a folha grab virado para o jogador (NW=7) e o ciclo avança e repete",
+        cell === 7 && f0 === 0 && f3 === 3 && f9 === 1, "célula " + cell + ", frames " + [f0, f3, f9]);
     }
     { // atacar: o infetado com ataque desenhado (Pixel Lab) usa a folha strike, virado para o jogador: braços no ar no aviso
       // (linha 1 na última fração), garra no golpe (linha 2); sem folha fica o reach
@@ -754,12 +757,46 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const drawn = () => { charDraws.length = 0; counts.clip = 0; View.render(cs, .6, 1 / 60); return counts.clip; };
       const whole = drawn(); z.headless = true; const cut = drawn(); delete z.headless;
       check("gore: o infetado sem cabeça desenha-se recortado acima do pescoço", cut > whole, whole + " -> " + cut);
-      // a headless kill falls with the usual death animation (stagger, knees, topple), still cut above the neck
+      { // a kill falls with the drawn death (Pixel Lab): 8 frames over the fall, then the last frame stays; no rotation
+        const keepHp = z.hp; drawn(); z.hp = 0;
+        const rowAt = t => { charDraws.length = 0; rotations.length = 0; View.render(cs, t, 1 / 60);
+          const d = charDraws.filter(x => x[0]._s.includes("_death_mini")).at(-1); return [d ? d[2] / d[4] : -1, rotations.some(r => Math.abs(r) > .3)]; };
+        const rows = [rowAt(5), rowAt(5.4), rowAt(5.79), rowAt(7)];
+        z.hp = keepHp;
+        check("morte: o infetado cai com a folha death (frames 0 -> 7 em 0,8 s, depois fica deitado), sem rodar o sprite",
+          rows[0][0] === 0 && rows[1][0] === 4 && rows[2][0] === 7 && rows[3][0] === 7 && rows.every(r => !r[1]), JSON.stringify(rows));
+      }
+      // a headless kill falls with the drawn headless death (already without a head: no clip, no rotation)
       const hpWas = z.hp; z.headless = true; drawn(); z.hp = 0;
-      rotations.length = 0; counts.clip = 0; View.render(cs, .7, 1 / 60); View.render(cs, 1.2, 1 / 60); View.render(cs, 1.8, 1 / 60);
-      const tipped = Math.max(0, ...rotations.map(Math.abs)), clips = counts.clip;
+      const seen = [];
+      for (const t of [.7, 1.1, 1.8]) { charDraws.length = 0; rotations.length = 0; counts.clip = 0; View.render(cs, t, 1 / 60);
+        const d = charDraws.filter(x => x[0]._s.includes("_death_headless_mini")).at(-1);
+        seen.push([d ? d[2] / d[4] : -1, counts.clip, rotations.some(r => Math.abs(r) > .3)]); }
       Object.assign(z, {hp: hpWas}); delete z.headless;
-      check("gore: o cadáver sem cabeça cai com a animação de morte e continua sem cabeça", tipped > 1 && clips >= 3, tipped.toFixed(2) + " rad, " + clips + " recortes");
+      check("gore: o cadáver sem cabeça cai com a folha death_headless (sem recorte nem rotação) e fica deitado",
+        seen[0][0] === 0 && seen[1][0] === 4 && seen[2][0] === 7 && seen.every(r => r[1] === 0 && !r[2]), JSON.stringify(seen));
+    }
+    { // dormir sem cama, saco nem assento: o sobrevivente deita-se no chão (pose 'lie' do Pixel Lab, rodada ao longo do chão)
+      const rests = cs.world.objects.filter(o => o.active && (o.action === "bed" || ["sofa", "armchair", "chair"].includes(o.kind)));
+      for (const o of rests) o.active = false;
+      const keepZ = cs.world.enemies; cs.world.enemies = [];
+      Object.assign(cs.player, {sleeping: true, resting: true, moving: false});
+      const lie = () => { charDraws.length = 0; rotations.length = 0; View.render(cs, 2.2, 1 / 60); View.render(cs, 2.3, 1 / 60);
+        return charDraws.some(d => /rest_[mf]\.png$|rest_[mf]_/.test(d[0]._s)) && rotations.length > 0; };
+      lie(); const asleep = lie();
+      Object.assign(cs.player, {sleeping: false, resting: false}); const awake = lie();
+      for (const o of rests) o.active = true; cs.world.enemies = keepZ;
+      check("dormir: sem cama o sobrevivente dorme deitado no chão; acordado volta a estar de pé", asleep && !awake, asleep + " / " + awake);
+    }
+    { // trepar: com o efeito `climb` do Sim, o sobrevivente desliza da janela para o outro lado com a folha climb (Pixel Lab)
+      const pl = cs.player, keepZ = cs.world.enemies; cs.world.enemies = [];
+      const at = (t) => { cs.effects.length = 0;
+        cs.effects.push({x: pl.x - 1, y: pl.y, text: "", life: .7 * (1 - t), span: .7, climb: {fx: pl.x - 1, fy: pl.y, tx: pl.x, ty: pl.y}});
+        charDraws.length = 0; View.render(cs, 3 + t, 1 / 60); return charDraws.find(d => d[0]._s.includes("_climb_")); };
+      at(.1); const early = at(.1), late = at(.8); cs.effects.length = 0; cs.world.enemies = keepZ;
+      check("trepar: o sobrevivente usa a folha climb, primeiro frame no início e o fim do salto mais à frente",
+        early && late && early[2] / early[4] === 0 && late[2] / late[4] === 6 && late[5] > early[5],
+        early && late ? [early[2] / early[4], late[2] / late[4], early[5], late[5]].join(" ") : "sem folha climb");
     }
     { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
       const walkerZ = cs.world.enemies[0], keep = {...walkerZ};
@@ -972,7 +1009,7 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const alive = lookDraws.at(-1)?.[0].look;
       solo.hp = 0; lookDraws.length = 0;
       for (let i = 0; i < 3; i++) View.render(ls, 8.1 + i * .3, 1 / 60);
-      check("zombies sem clones: morto, o infetado continua com a mesma roupa", Boolean(alive) && lookDraws.length > 0 && lookDraws.every(a => a[0].look === alive),
+      check("zombies sem clones: morto, o infetado continua com a mesma roupa", Boolean(alive) && lookDraws.length > 0 && lookDraws.every(a => a[0].look.split("|").slice(1).join("|") === alive.split("|").slice(1).join("|")),
         alive + " -> " + lookDraws.at(-1)?.[0].look);
       fakePixels = null;
     }

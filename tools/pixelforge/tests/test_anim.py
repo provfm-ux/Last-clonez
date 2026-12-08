@@ -76,3 +76,14 @@ for cid in ("walker", "runner"):
         check(walk_cols <= idle_cols, f"{cid} {tier}: walk colours all in the idle palette ({len(walk_cols - idle_cols)} extra)")
         check(w["frames"] == 8 and w.get("outline") and wa.shape[:2] == (w["cell"][1] * 8, w["cell"][0] * 8), f"{cid} {tier}: 8-frame outlined atlas")
 print("Tudo OK")
+
+# A drawn blood splash beside the body (bright red, not in the idle palette) is dropped; the body keeps its colours.
+body_col = np.array([[90, 80, 60], [40, 35, 30]], np.int32)
+f = np.zeros((40, 40, 4), np.uint8)
+f[5:35, 5:15] = (90, 80, 60, 255)
+f[10:20, 22:32] = (230, 20, 30, 255)                     # the splash, apart from the body
+f[12:14, 14:16] = (235, 15, 25, 255)                     # and a splash pixel touching it
+out = anim._despeckle(f.copy(), body_col)
+check((out[10:20, 22:32, 3] == 0).all() and (out[12:14, 14:16, 3] == 0).all(), "despeckle drops a drawn blood splash")
+check((out[5:35, 5:14, 3] == 255).all() and (out[5:35, 5:14, :3] == (90, 80, 60)).all(), "despeckle keeps the body")
+print("splash OK")

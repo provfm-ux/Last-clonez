@@ -2793,6 +2793,7 @@ const View = (() => {
     if (bed && (a.resting || gear)) return {pose: "lie", x: bed.x, y: bed.y + .04, lift: 13, fit: .9};   // beds run along world y, pillow at the far end
     const seat = a.resting && near(o => seatKinds.has(o.kind));
     if (seat) return {pose: "sit", x: seat.x, y: seat.y, lift: 9};
+    if (a.sleeping || wake) return {pose: "lie", x: a.x, y: a.y, lift: 0};   // no bed, bag or seat: asleep on the bare floor
     return null;
   }
 
@@ -2870,7 +2871,7 @@ const View = (() => {
   // figure, or to another pose, the first time an animation plays (seconds on a slow connection).
   function preloadCharacters() {
     for (const c of charEntries.values()) {
-      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "hurt", "reach"]) if (c[anim]?.[charTier]) charImage(c[anim][charTier].file);
+      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "hurt", "reach", "climb", "death", "death_headless", "grab"]) if (c[anim]?.[charTier]) charImage(c[anim][charTier].file);
       for (const file of Object.values(c.recolor?.[charTier] ?? {})) if (typeof file === "string" && file.endsWith(".png")) charImage(file);
     }
   }
@@ -2944,7 +2945,7 @@ const View = (() => {
     }
     const left = Math.round(x - src.anchor[0] * z + dx), top = Math.round(y - src.anchor[1] * z * squash + dy);
     // Head taken off (Data.gore): everything above the neck line of the look table (or 78 % up) is clipped, a stump drawn.
-    const neck = a.headless ? top + (src.anchor[1] - (entry.looks?.[charTier]?.lines?.[0] ?? src.cell[1] * .78)) * z * squash : null;
+    const neck = a.headless && !(posed && anim[0].startsWith("death")) ? top + (src.anchor[1] - (entry.looks?.[charTier]?.lines?.[0] ?? src.cell[1] * .78)) * z * squash : null;
     if (neck !== null) { ctx.save(); ctx.beginPath(); ctx.rect(left - 8, neck, src.cell[0] * z + 16, src.cell[1] * z * 2); ctx.clip(); }
     ctx.drawImage(sheet, index * src.cell[0], frame * src.cell[1], src.cell[0], src.cell[1],
       left, top, Math.round(src.cell[0] * z), Math.round(src.cell[1] * z * squash));
@@ -3007,7 +3008,11 @@ const View = (() => {
       chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (guns.has(heldId) ? 4 : 0) : 6;
     // An infected with a drawn strike (Pixel Lab): wind-up, raised, claw, follow-through; holding on keeps the reach pose.
     const clawing = lunging && state.grab?.id !== a.id && (a.windup > 0 || a.swing > 0);
-    const anim = !alive ? null : !isPlayer ? (clawing ? ["strike", a.windup > .16 ? 0 : a.windup > 0 ? 1 : a.swing > .08 ? 2 : 3] : null) :
+    // Holding on (the grab): the drawn grab-and-bite loop; a fall (Data.gore or not): the drawn death; climbing: the vault.
+    const holding = !isPlayer && alive && state.grab?.id === a.id && drawnAnim(a, false, "grab");
+    const anim = a.dying ? a.dying : a.climbing !== undefined ? ["climb", a.climbing] : !alive ? null :
+      !isPlayer ? (clawing ? ["strike", a.windup > .16 ? 0 : a.windup > 0 ? 1 : a.swing > .08 ? 2 : 3] :
+        holding ? ["grab", Math.floor((state.grab.t ?? 0) * 10) % 8] : null) :
       swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
       pose === "ready" ? ["strike", guns.has(heldId) ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
       pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
@@ -3077,6 +3082,24 @@ const View = (() => {
     return Math.min(1, Math.max(0, (clock - deathTimes.get(a)) / fallSeconds));
   }
 
+  // A Pixel Lab animation of this actor's character that is loaded and decoded (the rotation fallbacks stand in until then).
+  function drawnAnim(a, isPlayer, name) {
+    if (!charactersReady()) return false;
+    const n = charEntries.get(characterFor(a, isPlayer))?.[name]?.[charTier];
+    return Boolean(n && decoded(charImage(n.file), n.cell, n.frames));
+  }
+  // Climbing through a window (Sim.climbThrough leaves a `climb` effect): while it runs and the survivor has not moved on,
+  // the survivor is drawn sliding from the near side to the far side with the drawn vault.
+  function climbingPlayer(state, player) {
+    const e = state.effects.find(f => f.climb);
+    if (!e || Math.hypot(player.x - e.climb.tx, player.y - e.climb.ty) > .3 || !drawnAnim(player, true, "climb")) return player;
+    const {fx, fy, tx, ty} = e.climb, t = Math.min(1, Math.max(0, 1 - e.life / (e.span || .7)));
+    return Object.assign(Object.create(player), {x: fx + (tx - fx) * t, y: fy + (ty - fy) * t, moving: false, swing: 0,
+      headingX: tx - fx, headingY: ty - fy, climbing: Math.min(7, Math.floor(t * 8))});
+  }
+  // The drawn death to use: the headless one for a body that lost its head (the plain one would grow the head back).
+  const deathAnim = a => a.headless ? drawnAnim(a, false, "death_headless") && "death_headless" : drawnAnim(a, false, "death") && "death";
+
   // A crawler that has not noticed anyone lies low in the debris: drawn faint until the survivor is close.
   function actor(a, isPlayer, state, clock, inReach) {
     const lurking = !isPlayer && a.kind === "crawler" && a.hp > 0 && !(a.alert > 0) &&
@@ -3105,10 +3128,11 @@ const View = (() => {
     }
     if (darkLook) {
       // Animation polish (game-feel): infected fall over when they die and squash on a hit; drawing only, pivot at the feet.
-      if (alive && a.stats) seenAlive.add(a);
+      if (alive && a.stats) { seenAlive.add(a); deathTimes.delete(a); }   // alive again (reused): the next death falls anew
       const fallen = !alive && a.stats ? deathFall(a, clock) : 1;
       const hit = alive && a.stats && a.flash > 0 ? Math.min(1, a.flash / .25) : 0;
       const down = !alive && a.stats; // infected corpses keep the same sprite they fell with, so there is no pop at the end
+      const drawnDeath = down && deathAnim(a);   // Pixel Lab fall (8 frames over the fall), else the rotation below
       const knocked = alive && a.kind === "armored" && (a.downUntil ?? 0) > state.elapsed;   // shoved over, getting back up
       // Attack: the infected leans back on the wind-up and throws its weight towards the survivor on the strike.
       const lean = alive && a.stats && !knocked && hit === 0 ? (a.swing > 0 ? 1 : a.windup > 0 ? -.6 : 0) : 0;
@@ -3117,7 +3141,8 @@ const View = (() => {
         ctx.save();
         ctx.translate(x, y);
         let sink = knocked ? 3 : 0;
-        if (down) {
+        if (drawnDeath) sink = 0;
+        else if (down) {
           // Death in three beats: the blow staggers it back, the knees give (it sinks), then it topples and bounces once.
           const stagger = Math.min(1, fallen / .3), topple = Math.max(0, (fallen - .3) / .7), ease = topple * topple;
           const bounce = topple >= 1 ? 0 : topple > .8 ? Math.sin((topple - .8) / .2 * Math.PI) * .12 : 0;
@@ -3134,7 +3159,8 @@ const View = (() => {
           if (lean > 0) ctx.scale(1.05, .97);
         }
         ctx.translate(-x, -y + sink);
-        const body = down ? Object.assign(Object.create(a), {hp: 1, flash: .03, moving: false, swing: 0, windup: 0, alert: 0}) : a;
+        const body = down ? Object.assign(Object.create(a), {hp: 1, flash: .03, moving: false, swing: 0, windup: 0, alert: 0,
+          dying: drawnDeath ? [drawnDeath, Math.min(7, Math.floor(fallen * 8))] : null}) : a;
         microActor(body, isPlayer, state, true, x, y, scale, clock);
         if (a.flash > .22 && !down) {      // the first frames of a hard hit: the body flashes white (one extra additive blit)
           ctx.globalCompositeOperation = "lighter";
@@ -4233,8 +4259,8 @@ const View = (() => {
         } else roof(entry.obj);
       }
       else {
-        const entity = entry.obj;
-        actor(entity, entry.kind === "player", state, clock, entity === reachable);
+        const entity = entry.kind === "player" ? climbingPlayer(state, entry.obj) : entry.obj;
+        actor(entity, entry.kind === "player", state, clock, entry.obj === reachable);
         if (entry.kind === "enemy" && entity === combatFocus && entity.hp > 0) {
           const firearm = Sim.weaponData(state).firearm;
           const label = entity !== reachable ? "Closing in" : Sim.weaponProblem(state) ||
@@ -4359,6 +4385,7 @@ const View = (() => {
         ctx.fillText(Data.waves.drops.labels[d.kind],x,y);ctx.globalAlpha=1;
       }
       for(const effect of state.effects){
+        if (effect.climb) continue;                                         // drawn as the player (climbingPlayer)
         if (effect.shot) { if (fxReady()) drawShot(effect); continue; }
         if (effect.head) { if (fxReady()) drawFlyingHead(effect); continue; }
         if (effect.burst) { drawBurst(effect); if (fxReady()) drawSpray(effect); if (!effect.text) continue; }

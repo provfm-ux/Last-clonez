@@ -718,12 +718,15 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     const nw = cellOf("protagonist_mini"), brute = cellOf("obese_");
     check("personagens 8 direções: o jogador usa a Protagonista e a direção escolhe a célula (SE=3, NW=7)", se === 3 && nw === 7, "SE " + se + ", NW " + nw);
     check("personagens 8 direções: o infetado grande ('brute') é um obeso (homem ou mulher), não o musculado", brute >= 0 && cellOf("brute_mini") < 0, "célula " + brute);
-    { // agarrar: o infetado que segura o jogador vira-se para ele e estica os braços, mesmo com o último passo virado para longe
+    { // agarrar: o infetado que segura o jogador vira-se para ele e agarra e morde (folha grab do Pixel Lab, em ciclo),
+      // mesmo com o último passo virado para longe
       Object.assign(z, {headingX: 1, headingY: 0, moving: false});
-      cs.grab = {id: z.id, t: 0}; cs.player.grabbed = 1; charDraws.length = 0; View.render(cs, .3, 1 / 60);
-      const held = charDraws.filter(a => a[0]._s.includes("_reach_mini")).at(-1), cell = held ? held[1] / held[3] : -1;
+      const grabAt = t => { cs.grab = {id: z.id, t}; cs.player.grabbed = 1; charDraws.length = 0; View.render(cs, .3 + t, 1 / 60);
+        const d = charDraws.filter(a => a[0]._s.includes("_grab_mini")).at(-1); return d ? [d[1] / d[3], d[2] / d[4]] : [-1, -1]; };
+      grabAt(0); const [cell, f0] = grabAt(0), [, f3] = grabAt(.35), [, f9] = grabAt(.9);
       cs.grab = null; cs.player.grabbed = 0;
-      check("agarrar: o infetado que agarra usa os braços esticados, virado para o jogador (NW=7), não de costas", cell === 7, "célula " + cell);
+      check("agarrar: o infetado que agarra usa a folha grab virado para o jogador (NW=7) e o ciclo avança e repete",
+        cell === 7 && f0 === 0 && f3 === 3 && f9 === 1, "célula " + cell + ", frames " + [f0, f3, f9]);
     }
     { // atacar: o infetado com ataque desenhado (Pixel Lab) usa a folha strike, virado para o jogador: braços no ar no aviso
       // (linha 1 na última fração), garra no golpe (linha 2); sem folha fica o reach
@@ -754,6 +757,15 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const drawn = () => { charDraws.length = 0; counts.clip = 0; View.render(cs, .6, 1 / 60); return counts.clip; };
       const whole = drawn(); z.headless = true; const cut = drawn(); delete z.headless;
       check("gore: o infetado sem cabeça desenha-se recortado acima do pescoço", cut > whole, whole + " -> " + cut);
+      { // a kill falls with the drawn death (Pixel Lab): 8 frames over the fall, then the last frame stays; no rotation
+        const keepHp = z.hp; drawn(); z.hp = 0;
+        const rowAt = t => { charDraws.length = 0; rotations.length = 0; View.render(cs, t, 1 / 60);
+          const d = charDraws.filter(x => x[0]._s.includes("_death_mini")).at(-1); return [d ? d[2] / d[4] : -1, rotations.some(r => Math.abs(r) > .3)]; };
+        const rows = [rowAt(5), rowAt(5.4), rowAt(5.79), rowAt(7)];
+        z.hp = keepHp;
+        check("morte: o infetado cai com a folha death (frames 0 -> 7 em 0,8 s, depois fica deitado), sem rodar o sprite",
+          rows[0][0] === 0 && rows[1][0] === 4 && rows[2][0] === 7 && rows[3][0] === 7 && rows.every(r => !r[1]), JSON.stringify(rows));
+      }
       // a headless kill falls with the usual death animation (stagger, knees, topple), still cut above the neck
       const hpWas = z.hp; z.headless = true; drawn(); z.hp = 0;
       rotations.length = 0; counts.clip = 0; View.render(cs, .7, 1 / 60); View.render(cs, 1.2, 1 / 60); View.render(cs, 1.8, 1 / 60);
@@ -994,7 +1006,7 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const alive = lookDraws.at(-1)?.[0].look;
       solo.hp = 0; lookDraws.length = 0;
       for (let i = 0; i < 3; i++) View.render(ls, 8.1 + i * .3, 1 / 60);
-      check("zombies sem clones: morto, o infetado continua com a mesma roupa", Boolean(alive) && lookDraws.length > 0 && lookDraws.every(a => a[0].look === alive),
+      check("zombies sem clones: morto, o infetado continua com a mesma roupa", Boolean(alive) && lookDraws.length > 0 && lookDraws.every(a => a[0].look.split("|").slice(1).join("|") === alive.split("|").slice(1).join("|")),
         alive + " -> " + lookDraws.at(-1)?.[0].look);
       fakePixels = null;
     }

@@ -3047,7 +3047,7 @@ const View = (() => {
     }
     if (darkLook) {
       // Animation polish (game-feel): infected fall over when they die and squash on a hit; drawing only, pivot at the feet.
-      if (alive && a.stats) seenAlive.add(a);
+      if (alive && a.stats) { seenAlive.add(a); deathTimes.delete(a); }   // alive again (reused): the next death falls anew
       const fallen = !alive && a.stats ? deathFall(a, clock) : 1;
       const hit = alive && a.stats && a.flash > 0 ? Math.min(1, a.flash / .25) : 0;
       const down = !alive && a.stats; // infected corpses keep the same sprite they fell with, so there is no pop at the end

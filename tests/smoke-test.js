@@ -3507,7 +3507,21 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   run(s, 1);
   check("waves: clear bonus grows with the wave", s.waves.phase === "intermission" && s.waves.points === points + 50 + 10 * 5, s.waves.points - points);
   const loaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
-  check("waves: power-up timers are not saved", loaded.waves.doublepoints === undefined && loaded.waves.drops === undefined);
+  check("waves: the save keeps the wave, points, power-ups and their timers",
+    loaded.waves.wave === s.waves.wave && loaded.waves.points === s.waves.points && loaded.waves.doublepoints === (s.waves.doublepoints ?? 0) &&
+    loaded.waves.drops.length === (s.waves.drops ?? []).length);
+  {
+    const t = fresh("waves");
+    t.waves = {wave:4, phase:"active", timer:0, budget:3, spawnTimer:1, points:220, kills:30, doublepoints:12.5, instakill:4,
+      drops:[{x:t.player.x + 3, y:t.player.y, kind:"nuke", life:9}]};
+    const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(t))));
+    check("waves: a mid-wave save comes back whole", back.waves.wave === 4 && back.waves.phase === "active" && back.waves.points === 220 &&
+      back.waves.doublepoints === 12.5 && back.waves.instakill === 4 && back.waves.drops[0].kind === "nuke" && back.world.width === 44 &&
+      back.world.tiles.filter(x => x.prop === "hay").length === t.world.tiles.filter(x => x.prop === "hay").length);
+    const bad = JSON.parse(JSON.stringify(Sim.snapshot(t))); bad.waves.drops = [{x:1, y:1, kind:"rocket", life:3}];
+    let refused = false; try { Sim.restore(bad); } catch { refused = true; }
+    check("waves: a save with an unknown power-up is refused", refused);
+  }
 }
 // Arcade arena: the farm, the bed as the loss line, infected head for the farmhouse, travel closed.
 {

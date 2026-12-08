@@ -1659,6 +1659,11 @@
       $("belt-label-" + index).textContent = label;
       $("belt-info-" + index).textContent = info;
       $("belt-icon-" + index).setAttribute("href", "#" + (item && (!d.damage || on) ? d.icon : "pack"));
+      // The inventory's pixel-art atlas (assets/icons/items.png) when it has this item; the line icon stands in until it loads.
+      const n = item && (!d.damage || on) ? itemIcons?.icons?.[id] : undefined, art = $("belt-art-" + index);
+      art.hidden = !Number.isInteger(n);
+      $("belt-icon-" + index).parentNode.style.display = art.hidden ? "" : "none";
+      if (!art.hidden) { art.style.setProperty("--ix", n % itemIcons.cols); art.style.setProperty("--iy", Math.floor(n / itemIcons.cols)); }
       control.classList.toggle("belt-empty", Boolean(id && !item));
       control.classList.toggle("belt-on", on);
       control.disabled = Boolean(id && !item);
@@ -3319,8 +3324,8 @@
   document.addEventListener("fullscreenchange", displayChanged);
   document.addEventListener("webkitfullscreenchange", displayChanged);
   $("quick-belt").innerHTML = Data.beltDefaults.map((_, slot) => '<button class="belt-slot" type="button" id="belt-' + slot +
-    '" aria-keyshortcuts="' + (slot + 1) + '"><kbd>' + (slot + 1) + '</kbd><svg class="icon" aria-hidden="true"><use id="belt-icon-' + slot +
-    '" href="#pack"/></svg><span id="belt-label-' + slot + '"></span><small id="belt-info-' + slot + '"></small></button>').join("");
+    '" aria-keyshortcuts="' + (slot + 1) + '"><kbd>' + (slot + 1) + '</kbd><i class="belt-glyph" aria-hidden="true"><svg class="icon"><use id="belt-icon-' + slot +
+    '" href="#pack"/></svg><i class="belt-art" id="belt-art-' + slot + '" hidden></i></i><span id="belt-label-' + slot + '"></span><small id="belt-info-' + slot + '"></small></button>').join("");
   Data.beltDefaults.forEach((_, slot) => $("belt-" + slot).addEventListener("click", () => useBelt(slot)));
 
   // A button focused by mouse or touch (Gear, then the dialog closing) must not take Space from Attack; Tab gives it back.

@@ -460,15 +460,22 @@
   // Arcade save: one slot of its own. Written on the usual autosave, at each break between waves, on Return to main menu and
   // when the tab is hidden; deleted when the survivor dies (no reload past a death) and when a new arcade run starts.
   const arcadeSaveKey = "clonez-arcade-save-v1";
+  // The 20-wave demo (window.CLONEZ_DEMO in the demo file, or ?demo=1): its own slot and best, never the arcade's or the main save.
+  const demoMode = (() => { try { return window.CLONEZ_DEMO === true || new URLSearchParams(location.search).get("demo") === "1"; } catch { return false; } })();
+  const demoSaveKey = "clonez-demo-save-v1";
+  const slotKey = (mode = state.difficulty) => Data.modes[mode]?.demo ? demoSaveKey : arcadeSaveKey;
   function forget(key) { try { localStorage.removeItem(key); } catch {} }
-  function arcadeSaved() {
-    try { const d = JSON.parse(read(arcadeSaveKey) || "null"); return d && Data.modes[d.difficulty]?.parallel && d.waves ? d : null; } catch { return null; }
+  function arcadeSaved(key = arcadeSaveKey) {
+    try {
+      const d = JSON.parse(read(key) || "null");
+      return d && Data.modes[d.difficulty]?.parallel && d.waves && Boolean(Data.modes[d.difficulty].demo) === (key === demoSaveKey) ? d : null;
+    } catch { return null; }
   }
   const arcadeLabel = d => "Wave " + Math.max(1, d.waves.wave) + " · " + (arcadeLevels[d.difficulty]?.name ?? "") + " · " + d.waves.points + " pts";
   function saveArcade() {
     nextSave = state.elapsed + 12;
-    if (state.mode === "dead" || state.player.hp <= 0) { forget(arcadeSaveKey); arcadeTitle(); return true; }
-    const ok = write(arcadeSaveKey, JSON.stringify(Sim.snapshot(state)));
+    if (state.mode === "dead" || state.player.hp <= 0 || state.waves?.phase === "complete") { forget(slotKey()); arcadeTitle(); return true; }
+    const ok = write(slotKey(), JSON.stringify(Sim.snapshot(state)));
     $("save-status").textContent = ok ? "ARCADE · SAVED" : "ARCADE · NOT SAVED";
     return true;
   }
@@ -478,8 +485,8 @@
     if (detail) detail.textContent = d ? "Saved run: " + arcadeLabel(d) + " · continue or start again" :
       "Arcade waves at the farm · Easy, Moderate or Hard · No story, no journal";
   }
-  function resumeArcade() {
-    const d = arcadeSaved();
+  function resumeArcade(key = arcadeSaveKey) {
+    const d = arcadeSaved(key);
     try {
       if (!d) throw new Error("No arcade run.");
       activate(Sim.restore(d));
@@ -490,8 +497,28 @@
       arcadeTitle();
       show("Arcade run not loaded", "<p>The saved arcade run could not be loaded" + (d ? " (" + esc(arcadeLabel(d)) + ")" : "") + ". It is still saved.</p>" +
         "<p class=\"level-note\">Reason: " + esc(error?.message || "unknown") + "</p>" +
-        '<div class="item-actions">' + (d ? button("Try again", "waves-continue", false, "primary") : "") + button("Choose difficulty", "waves-menu") + "</div>", "save");
+        '<div class="item-actions">' + (d ? button("Try again", key === demoSaveKey ? "demo-continue" : "waves-continue", false, "primary") : "") +
+        button(key === demoSaveKey ? "Back" : "Choose difficulty", key === demoSaveKey ? "demo-title" : "waves-menu") + "</div>", "save");
     }
+  }
+  // Demo title: one tap to play. Continue only with a demo run saved in this browser.
+  function demoTitle() {
+    $("hero").hidden = true;
+    const d = arcadeSaved(demoSaveKey);
+    show("Last CloneZ • 20-Wave Demo", "<p>Keep Eva safe for 20 waves.</p>" +
+      '<div class="item-actions death-actions">' + button("Play demo", "waves-mode-wavesdemo", false, "primary") +
+      (d ? button("Continue demo · " + arcadeLabel(d).replace(/ · [^·]* · /, " · "), "demo-continue") : "") +
+      button(muted ? "Sound: off" : "Sound: on", "demo-sound") + "</div>" +
+      '<p class="level-note">Saves stay in this browser. Pause any time from the top bar.</p>', "demo-title");
+    body.querySelector('[data-action="waves-mode-wavesdemo"]')?.focus();
+  }
+  function demoComplete() {
+    const w = state.waves, secs = Math.round(state.elapsed), best = bestWave();
+    forget(demoSaveKey);
+    show("Demo complete", "<p>Eva slept through all " + Data.waves.demo.last + " waves.</p>" +
+      "<p>Waves cleared: " + w.wave + " · Points: " + w.points + " · Kills: " + w.kills + " · Time: " + Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0") +
+      " · Best: wave " + best + "</p>" +
+      '<div class="item-actions death-actions">' + button("Play again", "waves-mode-wavesdemo", false, "primary") + button("Back", "demo-title") + "</div>", "dead");
   }
   function arcadeOver() {
     const w = state.waves, best = bestWave(), level = arcadeLevels[state.difficulty];
@@ -499,23 +526,23 @@
     show("The farm has fallen", "<p>" + esc(evaLost ? "The infected killed Eva in her bed" : state.deathCause ? "Killed by " + state.deathCause : "Overrun") + ".</p>" +
       "<p>Reached wave " + w.wave + " with " + w.kills + " kills and " + w.points + " points. Best on " + (level?.name ?? "this level") + ": wave " + best + ".</p>" +
       '<div class="item-actions death-actions">' + button("Play again · " + (level?.name ?? ""), "waves-mode-" + state.difficulty, false, "primary") +
-      button("Back to main menu", "new") + button("Share your run", "share-run") + "</div>", "dead");
+      button(demoMode ? "Back" : "Back to main menu", demoMode ? "demo-title" : "new") + button("Share your run", "share-run") + "</div>", "dead");
     body.querySelector('[data-action="waves-mode-' + state.difficulty + '"]')?.focus();
   }
   function startWaves(mode) {
-    forget(arcadeSaveKey);
+    forget(slotKey(mode));
     write(arcadeKey, mode);
     const previous = $("difficulty").value;
     runLevel = null;
     $("difficulty").value = mode; $("start-point").value = "shelter";
     start(false, true);
-    if (state.world.npc?.mode === "asleep") Sim.notify(state, "Eva is asleep in the bed. Keep the infected away from her.", true);
+    if (state.world.npc?.mode === "asleep") Sim.notify(state, Data.modes[mode]?.demo ? "Keep Eva safe for 20 waves." : "Eva is asleep in the bed. Keep the infected away from her.", true);
     $("difficulty").value = previous;
     rememberSetup();
   }
   function deathSummary() {
     deathOfferUntil = null;
-    if (arcade() && state.waves) { forget(arcadeSaveKey); arcadeTitle(); return arcadeOver(); }
+    if (arcade() && state.waves) { forget(slotKey()); arcadeTitle(); return arcadeOver(); }
     const checkpoint = read(permadeathKey) !== "1" && dayCheckpoint();
     show("Your story ends here", "<p>" + esc(state.player.name) + " survived until day " + day() + " at " + time(state.minutes) +
       " and killed " + state.kills + " infected.</p>" +
@@ -961,6 +988,7 @@
     setSetupSurvivor(state.player);
     showStartDetail();
     updateHud();
+    if (demoMode) demoTitle();
   }
 
   function wakeSound() {
@@ -1185,7 +1213,7 @@
     const phase = state.waves?.phase;
     if (phase !== "intermission" && waveShopOpen) { waveShopOpen = false; if (phase === "active") close(); }
     if (phase === "intermission" && state.waves.wave > 0 && !waveShopOpen) waveShop();
-    if ((state.waves?.wave ?? 0) >= Data.waves.surviveWave) { try { localStorage.setItem("clonez-waves-survived", "1"); } catch {} }
+    if ((state.waves?.wave ?? 0) >= Data.waves.surviveWave && !Data.modes[state.difficulty]?.demo) { try { localStorage.setItem("clonez-waves-survived", "1"); } catch {} }
     const mapName = $("map-card-name"), regionName = Regions.definitions[state.world.region].name.toUpperCase();
     if (mapName && mapName.textContent !== regionName) mapName.textContent = regionName;
     state.hideNavigation = navigation === "discover";
@@ -2881,6 +2909,9 @@
     else if (action === "wave-start") { Sim.startWave(state); close(); }
     else if (action.startsWith("waves-mode-") && Data.modes[action.slice(11)]?.parallel) { close(); startWaves(action.slice(11)); }
     else if (action === "waves-continue") { close(); resumeArcade(); }
+    else if (action === "demo-continue") { close(false); resumeArcade(demoSaveKey); }
+    else if (action === "demo-title") { close(false); titleScreen(); }
+    else if (action === "demo-sound") { $("sound-btn")?.click(); demoTitle(); }
     else if (action === "waves-menu") { close(); wavesMenu(); }
     else if (action === "wave-box") { if (Sim.openBox(state)) save(); waveShop(); }
     else if (action === "wave-pap") { if (Sim.upgradeWeapon(state)) save(); waveShop(); }
@@ -3258,7 +3289,7 @@
     "shove-btn": shoveOrBrake, "pack-btn": bag, "gear-btn": gear, "craft-btn": crafting,
     "run-btn": () => { touchRun = !touchRun; if (touchRun) state.quiet = false; else state.dash = false; updateHud(); },
     "sneak-btn": () => { state.quiet = !state.quiet; state.dash = false; touchRun = false; updateHud(); },
-    "condition-bar": health, "close-dialog": close, "save-btn": () => save(true), "destination-btn": () => map(),
+    "condition-bar": health, "close-dialog": () => { close(); if (demoMode && state.mode === "menu") demoTitle(); }, "save-btn": () => save(true), "destination-btn": () => map(),
     "fullscreen-btn": toggleFullscreen,
     "roof-toggle": () => { state.roofsHidden = !state.roofsHidden; updateHud(); save(); },
     "zoom-in": () => { state.zoom = Math.min(1.75, (state.zoom || 1) + .15); updateHud(); },
@@ -3282,7 +3313,7 @@
   dialog.addEventListener("cancel", event => {
     event.preventDefault();
     if (dialogView === "afterlife-offer") skipAfterlife();
-    else close();
+    else { close(); if (demoMode && state.mode === "menu") demoTitle(); }   // the demo has no title page behind its dialog
   });
   const displayChanged = () => { resetInput(); updateDisplayMode(); };
   document.addEventListener("fullscreenchange", displayChanged);
@@ -3464,6 +3495,7 @@
         }
       }
     } else idleSince = now;                             // menus, dialogs and hidden tabs: the idle clock starts again on resume
+    if (state.mode === "play" && state.waves?.phase === "complete" && !deathShown) { deathShown = true; demoComplete(); }
     if (state.mode === "dead" && !deathShown && !afterlife) {
       deathShown = true;
       afterlifeResult = "";
@@ -3562,6 +3594,7 @@
       addEventListener("keydown",wake);
     }
   } catch { afterlife = null; afterlifeDemo = false; }
+  if (demoMode) demoTitle();
   updateHud();
   requestAnimationFrame(frame);
 })();

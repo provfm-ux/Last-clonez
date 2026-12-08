@@ -201,6 +201,9 @@ const Data = (() => {
       afterlifeChance:0, count:0, hordes:"off", damage:50, loot:140, needs:30, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
     waves:{arena:true, name:"Kill zombies · Moderate", desc:"Arcade waves at the farm. Clear each wave, spend points at the stash, survive.", parallel:true, waves:true, waveScale:1,
       afterlifeChance:0, count:0, hordes:"off", damage:80, loot:140, needs:50, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
+    // 20-wave demo (its own file, its own save): the same farm and engine on a short curve of its own (Data.waves.demo).
+    wavesdemo:{arena:true, demo:true, name:"20-Wave Demo", desc:"Keep Eva safe for 20 waves.", parallel:true, waves:true, waveScale:1,
+      afterlifeChance:0, count:0, hordes:"off", damage:55, loot:140, needs:30, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
     waveshard:{arena:true, name:"Kill zombies · Hard", desc:"Arcade waves at the farm. More infected, tougher, and they hit hard.", parallel:true, waves:true, waveScale:1.3,
       afterlifeChance:0, count:0, hordes:"off", damage:120, loot:140, needs:70, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true}
   };
@@ -215,6 +218,9 @@ const Data = (() => {
     // Eva sleeps in the farmhouse bed. The run is lost only after infected attack her for `grace` seconds without a break
     // (test value, to tune); driving them back past `reach` stops the danger and the next attack starts from zero.
     eva:{grace:6, reach:1.3},
+    // The 20-wave demo (proposal to playtest, aim 8-12 minutes): about 3 infected on wave 1 up to 10 on wave 20, a short break,
+    // health that barely grows, walkers first and brutes mixed in from wave 5, never runners. Clearing wave 20 ends it.
+    demo:{last:20, count:{first:3, last:10}, hpStep:.03, mixFrom:5, intermission:6, firstWait:5, cap:8},
     // Wave 100 cleared: once per run, a joke and a snore; wave 101 starts as normal. Placeholder line, not final text.
     hundred:{wave:100, line:"A hundred waves, Eva. You could at least pretend to wake up.", snore:"zzz..."},
     // Health like CoD: +10% a wave up to wave 9, then x1.1 a wave.

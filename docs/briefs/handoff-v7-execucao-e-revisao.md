@@ -1,0 +1,98 @@
+# Last CloneZ | Execução dos prompts 1–4 e revisão final (handoff v7)
+
+Branch `ccr-c688c32d-k6mpdy`, sobre `main` d7e5a5f (posterior a dcd69fd, a build de referência do handoff). Um commit por prompt. Nada foi fundido nem publicado. O prompt 5 é backlog e não foi implementado, como ele próprio pede.
+
+## O que foi feito
+
+| Prompt | Resultado | Commit |
+|---|---|---|
+| 1. Continue sem perder partidas | Os dois bugs reproduziram-se no d7e5a5f (`Invalid infected data` em Hard seed 17 vaga 3, walker 94 HP; `Invalid world data` em seeds 100 e 2026 antes da vaga 1). Corrigidos. | 39376e8 |
+| 2. Endless Siege | Eva a dormir, prazo de ataque, avisos, spawn a 5 tiles, runners a partir da 50, piada da 100, limpeza de corpos. | 7be2b1e |
+| 3. Loja, drops, casa, ajuda, preview | Loja, drops independentes, Insta-Kill, kit da casa, ajuda em Easy e preview C atrás de `?farm=c`. | 98d8a60 |
+| 4. Demo de 20 vagas | Modo `wavesdemo` e `npm run build:demo`, que gera `dist/Last_CloneZ_Demo_20_Waves.html`. | último commit |
+
+### 1. Retoma
+
+- **HP:** a validação de infetados da vaga usa a mesma fórmula do spawn (`waveHealth(vaga) × waveScale`). Story e Survival mantêm o teto de 88 HP. Um valor adulterado acima do da vaga continua recusado.
+- **Árvore na borda:** uma árvore no último tile do recorte 44×44 só é aceite se coincidir exatamente com o mapa Arcade. Uma árvore deslocada é recusada. Não alarguei as coordenadas de personagens nem de objetos do jogador.
+- **Slot preservado:** um erro ao retomar já não apaga o slot. O ecrã mostra o motivo real, com "Try again" e "Choose difficulty". O slot só se apaga com derrota ou com uma nova partida escolhida pelo jogador.
+- **Diário de XP:** entrar no Arcade já não consome o diário de XP do Survival.
+- **Testes:** seeds 17/100/2026, antes da vaga 1 e nas vagas 3, 6, 50 e 100. Comparam vaga, pontos, spawns pendentes e HP após retoma. Também testam a combinação árvore + HP (seed 100, vaga 3).
+- **Falta:** comparar explicitamente barreiras e inventário depois da retoma (só a validação geral os cobre). Testar o botão Continue num Android físico e depois de pôr a app em segundo plano.
+
+### 2. Endless Siege
+
+- **Eva:** dorme na cama desde a vaga 1, nunca acorda nem se mexe.
+- **Prazo de derrota:** a derrota só chega após **6 s** de ataque contínuo a menos de 1,3 tiles dela. É um valor de teste em `Data.waves.eva`.
+  - Atordoar ou afastar o infetado para o perigo. O ataque seguinte recomeça do zero.
+  - Na derrota, o sobrevivente não morre. O resumo diz "The infected killed Eva in her bed".
+- **Avisos no ecrã, legíveis sem som:**
+  - `DOOR` ou `WINDOW` quando começam a partir uma entrada e quando ela cede.
+  - `EVA ATTACKED 4.2s` no HUD.
+  - Anel vermelho à volta da cama e um "z" a flutuar.
+- **Spawn:** 4,5–5,5 tiles da parede exterior mais próxima e a mais de 3 tiles do jogador. Os testes confirmam rota até à porta e spawns em vários lados.
+- **Runners:** sem vagas de corrida. Os runners entram a partir da 50 como 30% da mistura (proporção de teste). Antes da 50, qualquer runner vira walker.
+- **Vaga 100:** ao limpá-la aparece a fala e um "zzz…", uma vez por tentativa. O estado fica gravado. Morrer na 100 não conta. A 101 começa normalmente.
+- **Corpos:** no arranque de cada vaga saem os atores mortos e os cadáveres. O loot não recolhido fica como "Dropped items", no mesmo sítio. Pontos, power-ups, barricadas e Eva ficam intactos.
+- **Saves antigos** sem Eva repõem-na na cama.
+
+### 3. Loja, drops e casa
+
+- **Loja:** diz que o contador está parado. Reabre-se em Pausa → Stash durante o intervalo. Cada compra grava logo.
+- **Primeira arma de fogo:** a primeira pistola traz 6 balas e a primeira carabina 5. Comprar a mesma arma outra vez não dá munição.
+- **Drops:** os sorteios agora são independentes. Em 3000 mortes saíram os quatro tipos (37 a 45 de cada), com uma taxa de cerca de 6%.
+- **Insta-Kill:** um acerto válido mata infetados da vaga. Na vaga 50, 4033/5377/6990 HP → 0 nas três dificuldades. Um falhanço não mata.
+- **Casa Arcade:**
+  - A despensa passa a "Maintenance box" com 2 tábuas e 4 pregos (vazia para o Builder, que já traz kit).
+  - O armário de sementes passa a "Hall cupboard" com tala, ligadura, sucata e fita.
+  - Story e Survival não mudam.
+- **Ajuda em Easy:** um kit de **+20 HP** por tentativa, se acabares a vaga com **25 HP ou menos**. Aparece na casa, só se apanha no intervalo e desaparece quando a vaga começa. Não volta depois de carregar o jogo e não existe em Moderate nem Hard. **Os números são de teste e falta confirmares.**
+- **Preview C** (`index.html?farm=c`): chão liso só na quinta, vedação clara com contorno escuro, sem peças sólidas com aspeto partido. Desligada por defeito.
+- **Só testado, não alterado:** os bónus recolhidos na última morte continuam a gastar-se no intervalo de 25 s. Congelá-los é uma proposta ainda por aprovar.
+- **Arsenal:** a lança e o molotov já existem (receita e caixa). Não criei armas novas.
+
+### 4. Demo de 20 vagas
+
+- **Curva própria:** 3→10 infetados (130 no total), limite de 8 em simultâneo, intervalo de 6 s, primeira vaga aos 5 s. O HP cresce 3% por vaga e não há runners. Walkers nas vagas 1–4; a partir da 5 entram brutes e especiais.
+- **Duração:** o mínimo por cálculo, só com espaçamento de spawns e intervalos, é ≈ **5 min**. Os 8–12 min dependem do combate e ainda não foram medidos com pessoas.
+- **Fim:** "Demo complete" só depois de limpar a 20, com o jogador e a Eva vivos. Não há vaga 21. Morrer na 20 é derrota.
+- **Saves isolados:** slot `clonez-demo-save-v1` e recorde próprios. Não toca no Arcade nem no save principal (confirmado no browser).
+- **Ficheiro único:** `npm run build:demo` gera o HTML com **18,0 MB** e 232 assets embutidos (sprites mini sem bosses, fx, chão, ícones e sons).
+  - Os pedidos a `assets/` são servidos do próprio ficheiro.
+  - Um asset que não esteja embutido é recusado localmente, sem ir à rede.
+  - Também se abre com `?demo=1` no jogo normal.
+- **Verificado no Chromium a partir de `file://`, com a rede desligada:**
+  - Ecrã inicial "Last CloneZ • 20-Wave Demo" e "Play demo".
+  - A vaga 1 arranca com 3 infetados, sem erros e **com zero pedidos de rede**.
+  - Pausa → menu → "Continue demo" aparece. Depois do reload, retoma a vaga.
+  - Mesmo comportamento em retrato 412×840 e em paisagem 740×393.
+
+## Não verificado (é preciso fazer)
+
+- **Android físico:** toque, interrupção, desempenho, gravação ao abrir o HTML pelo gestor de ficheiros, e as 20 vagas completas jogadas à mão.
+- **Capturas A/B/C** do chão em movimento: o classificador de permissões recusou o servidor local que eu usava para isso.
+- **Leitura visual da Eva deitada:** não há sprite próprio de dormir, por isso ela é o sprite em pé rodado. Vale a pena um frame próprio no PixelLab, depois de aprovares.
+- **Ronco:** só texto. Não há som.
+- **Barricadas intactas contornadas:** não fiz um teste dedicado. O percurso usa as regras existentes de portas e janelas.
+- **Tecla `J` no Arcade:** não verifiquei se abre o diário.
+
+## Revisão final (handoff v7 e prompts)
+
+1. **"Dentro do quarto" não existe no mapa.** O interior da casa é aberto. Implementei a derrota pela proximidade à Eva (1,3 tiles), não por uma zona de quarto. Se quiseres um quarto real, é preciso uma parede ou porta interior e uma decisão de design.
+2. **Números ainda abertos**, todos em `Data.waves`, num só sítio: prazo de 6 s, 30% de runners, kit 25/20 HP, munição inicial 6/5, curva da demo e intervalo de 6 s.
+3. **Insta-Kill:** o handoff dava duas opções (matar ou mudar o nome). Escolhi matar num acerto válido, porque o nome promete isso.
+4. **A curva até à 100 continua impraticável.** Na vaga 100 em Hard, um runner tem 464 974 HP. O handoff já o assinala (§6) e eu não mexi no balanceamento. A piada da 100 é testável mas fora do alcance real de quem joga.
+5. **Spoilers e tamanho da demo:** não leva as sprites dos bosses, mas o JS da campanha vai inteiro (o motor é partilhado). O handoff pedia "não incluir spoilers". Separar o motor da campanha seria um lote próprio. O mesmo vale para os 18 MB: só se reduzem com menos animações ou WebP.
+6. **"Share your run"** existe no ecrã de derrota da demo. Confirma que não promete loja nem app.
+7. **Ordem certa:** o P0 de retoma veio primeiro e é independente. Recomendo fundir o commit 1 sozinho, antes dos outros.
+8. **O handoff mistura factos medidos com propostas.** Os prompts separam melhor. Para o próximo handoff, sugiro uma tabela única "decidido / valor de teste / em aberto" no topo.
+9. **Prompt 5:** fica como backlog, por lotes, como pedes.
+
+## Como testar
+
+```
+npm test                      # smoke + render + áudio
+npm run build:demo            # dist/Last_CloneZ_Demo_20_Waves.html
+```
+
+Previews no jogo normal: `index.html?farm=c` (chão e vedação C) e `index.html?demo=1` (demo).

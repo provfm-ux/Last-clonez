@@ -3692,6 +3692,40 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const missed = aidRun("waveseasy"); missed.waves.timer = 0; run(missed, 2);
   check("arcade aid: an unclaimed kit is gone when the wave starts", missed.waves.phase === "active" && !missed.waves.drops.some(d => d.kind === "aid"));
 }
+// 20-wave demo: its own short curve (about 3 up to 10 infected, never runners), won only by clearing wave 20 with the survivor
+// and Eva alive; no wave 21; dying on 20 is a loss; the finished state is demo-only; the arcade curve is unchanged.
+{
+  const counts = Array.from({length:20}, (_, i) => Sim.waveCount(i + 1, true));
+  check("demo: about 3 infected on wave 1 up to 10 on wave 20", counts[0] === 3 && counts[19] === 10 && counts.every((n, i) => !i || n >= counts[i - 1]), counts.join(","));
+  check("demo: the arcade curve is untouched", Sim.waveCount(20) === Math.round(5 + 40 + .12 * 400) && Sim.waveHealth(20) > 3 && Sim.waveHealth(20, true) < 1.6);
+  const s = fresh("wavesdemo"), seen = new Set();
+  check("demo: Eva asleep, first wave after a short wait", s.world.npc.mode === "asleep" && Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s)))).world.npc.mode === "asleep");
+  let spawned = 0;
+  for (let wave = 1; wave <= 20; wave++) {
+    s.waves = {...(s.waves ?? {budget:0, spawnTimer:0, points:0, kills:0}), phase:"intermission", timer:0, wave:wave - 1};
+    for (let i = 0; i < 2000 && s.waves.budget + (s.waves.phase === "intermission" ? 1 : 0) > 0; i++) {
+      s.player.hp = 100; Sim.tick(s, .05, idle);
+      for (const z of s.world.enemies) if (z.origin === "wave" && z.hp > 0) { if (!seen.has(z)) { seen.add(z); spawned++; } z.hp = 0; Sim.defeat?.(s, z); }
+    }
+    s.world.enemies = s.world.enemies.filter(z => z.origin !== "wave"); s.player.hp = 100; Sim.tick(s, .05, idle);
+    if (wave < 20 && s.waves.phase !== "intermission") check("demo: wave " + wave + " clears to a break", false, s.waves.phase);
+  }
+  check("demo: never a runner in 20 waves", ![...seen].some(z => z.kind === "runner"), [...new Set([...seen].map(z => z.kind))].join());
+  check("demo: clearing wave 20 completes it, no wave 21", s.waves.wave === 20 && s.waves.phase === "complete" && s.mode === "play", s.waves.wave + " " + s.waves.phase);
+  run(s, 200);
+  check("demo: nothing after it ends", s.waves.wave === 20 && s.waves.phase === "complete" && !s.world.enemies.some(z => z.origin === "wave" && z.hp > 0));
+  const d = fresh("wavesdemo");
+  d.waves = {wave:20, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; d.player.hp = 0; run(d, 1);
+  check("demo: dying on wave 20 is not a win", d.waves.phase !== "complete");
+  const e = fresh("wavesdemo");
+  e.waves = {wave:20, phase:"active", timer:0, budget:2, spawnTimer:0, points:0, kills:0}; run(e, 3);
+  check("demo: reaching wave 20 is not enough, it must be cleared", e.waves.phase === "active");
+  const done = JSON.parse(JSON.stringify(Sim.snapshot(s)));
+  check("demo: a finished demo is valid only as a demo save", (() => { try { Sim.restore(done); } catch { return false; }
+    done.difficulty = "waves"; try { Sim.restore(done); return false; } catch { return true; } })());
+  const sum = counts.reduce((a, b) => a + b, 0), floor = sum * Data.waves.spawnEvery + 19 * Data.waves.demo.intermission + Data.waves.demo.firstWait;
+  check("demo: spawn spacing and breaks fit well inside 12 minutes", floor < 6 * 60, sum + " spawns, " + Math.round(floor) + " s minimum");
+}
 // Arena obstacles: broken fence round the house, a tractor, a car and hay bales, all solid; the infected still reach the bed;
 // the same farm comes back after a reload; the main game gets none of it.
 {

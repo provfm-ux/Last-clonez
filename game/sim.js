@@ -3103,14 +3103,17 @@ const Sim = (() => {
     World.sync(world);
   }
   // Waves mode: rounds of infected that come at the house, kills pay points, the stash opens between waves.
-  function newWaves() { return {wave:0, phase:"intermission", timer:Data.waves.intermission, budget:0, spawnTimer:0, points:0, kills:0}; }
+  const isDemo = s => Boolean(Data.modes[s?.difficulty]?.demo);
+  function newWaves(s) { return {wave:0, phase:"intermission", timer:isDemo(s) ? Data.waves.demo.firstWait : Data.waves.intermission, budget:0, spawnTimer:0, points:0, kills:0}; }
   const runnerWave = wave => wave >= Data.waves.runnersFrom;
-  function waveCount(wave) {
-    const c = Data.waves.count;
+  function waveCount(wave, demo = false) {
+    const c = Data.waves.count, d = Data.waves.demo;
+    if (demo) return Math.round(d.count.first + (d.count.last - d.count.first) * (Math.min(wave, d.last) - 1) / (d.last - 1));
     return Math.round(c.base + c.linear * wave + c.square * wave * wave);
   }
-  function waveHealth(wave) {
+  function waveHealth(wave, demo = false) {
     const h = Data.waves.hp;
+    if (demo) return 1 + Data.waves.demo.hpStep * (Math.max(1, wave) - 1);
     return (1 + h.step * (Math.min(wave, h.until) - 1)) * h.growth ** Math.max(0, wave - h.until);
   }
   // A position-free hash per kill, so drops and words never touch the world rng.
@@ -3126,10 +3129,11 @@ const Sim = (() => {
     const w = s.waves, spots = arenaHouse(s) && s.world.arenaProps ? arenaSpots(s) : (Atmosphere.arrivals[s.world.region] ?? []).flatMap(route => waveSpots(s, route));
     if (!spots.length) return false;
     const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)];
-    const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, w.wave < 3 ? "walkers" : "mixed", rng, "wave");
-    const runner = runnerWave(w.wave) && rng() < Data.waves.runnerShare;    // runners only from wave 50, as part of the mix
+    const demo = isDemo(s), walkersOnly = w.wave < (demo ? Data.waves.demo.mixFrom : 3);
+    const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, walkersOnly ? "walkers" : "mixed", rng, "wave");
+    const runner = !demo && runnerWave(w.wave) && rng() < Data.waves.runnerShare;    // runners only from wave 50, as part of the mix
     if (runner || z.kind === "runner") { z.kind = runner ? "runner" : "walker"; z.stats = Data.infected[z.kind]; }
-    z.hp = Math.round(z.stats.hp * waveHealth(w.wave) * waveScale(s));
+    z.hp = Math.round(z.stats.hp * waveHealth(w.wave, demo) * waveScale(s));
     const house = arenaHouse(s), target = house ? {x:house.x + house.w / 2, y:house.y + house.h / 2} : s.world.base?.door ?? s.player;   // straight into the farmhouse
     Object.assign(z, {alert:72, chaseX:target.x, chaseY:target.y, replan:0});
     s.world.enemies.push(z);
@@ -3193,7 +3197,8 @@ const Sim = (() => {
   }
   function updateWaves(s, dt) {
     if (!Data.modes[s.difficulty]?.waves || s.mode !== "play" || s.player.hp <= 0) return;
-    const w = s.waves ??= newWaves(), cfg = Data.waves;
+    const w = s.waves ??= newWaves(s), cfg = Data.waves, demo = isDemo(s);
+    if (w.phase === "complete") return;
     updateGore(s, dt);
     w.doublepoints = Math.max(0, (w.doublepoints ?? 0) - dt);
     w.instakill = Math.max(0, (w.instakill ?? 0) - dt);
@@ -3206,7 +3211,7 @@ const Sim = (() => {
     if (w.phase === "intermission") {
       w.timer -= dt;
       if (w.timer > 0) return;
-      w.wave++; w.phase = "active"; w.budget = Math.max(1, Math.round(waveCount(w.wave) * waveScale(s))); w.spawnTimer = 0;
+      w.wave++; w.phase = "active"; w.budget = Math.max(1, Math.round(waveCount(w.wave, demo) * waveScale(s))); w.spawnTimer = 0;
       w.alerts = {}; w.evaThreat = 0;
       clearWaveBodies(s);
       notify(s, w.wave === Data.waves.runnersFrom ? "Wave " + w.wave + ". Runners join them. Hold the doors." : "Wave " + w.wave + ". They are coming.", true);
@@ -3217,13 +3222,18 @@ const Sim = (() => {
     const living = waveLiving(s).length;
     if (w.budget > 0) {
       w.spawnTimer -= dt;
-      if (w.spawnTimer <= 0 && living < cfg.cap && encounterSlots(s) > 0) {
+      if (w.spawnTimer <= 0 && living < (demo ? cfg.demo.cap : cfg.cap) && encounterSlots(s) > 0) {
         w.spawnTimer = cfg.spawnEvery;
         if (spawnWaveInfected(s)) w.budget--;
       }
     } else if (living === 0) {
       const bonus = cfg.clearBonus.base + cfg.clearBonus.perWave * w.wave;
-      w.phase = "intermission"; w.timer = cfg.intermission; w.points += bonus; w.evaThreat = 0;
+      w.phase = "intermission"; w.timer = demo ? cfg.demo.intermission : cfg.intermission; w.points += bonus; w.evaThreat = 0;
+      if (demo && w.wave >= cfg.demo.last) {                        // the demo is won: wave 20 cleared, survivor and Eva alive
+        w.phase = "complete"; w.timer = 0;
+        notify(s, "Wave " + w.wave + " cleared. Eva is safe. Demo complete.", true);
+        return;
+      }
       notify(s, "Wave " + w.wave + " cleared. +" + bonus + " points. Stash open.", true);
       const aid = cfg.aid, house = arenaHouse(s);
       if (s.difficulty === aid.mode && !w.aided && house && s.player.hp > 0 && s.player.hp <= aid.hp) {   // Easy: one kit per run
@@ -5828,7 +5838,7 @@ const Sim = (() => {
     // Wave infected spawn with the wave's health multiplier (spawnWaveInfected); the same rule caps them on a reload.
     const savedWave = Number.isInteger(data.waves?.wave) && data.waves.wave > 0 ? data.waves.wave : 1;
     const maxHp = z => Math.max(88, Data.infected[z.kind].hp,
-      Data.modes[data.difficulty]?.waves && z.origin === "wave" ? Math.round(Data.infected[z.kind].hp * waveHealth(savedWave) * (Data.modes[data.difficulty].waveScale ?? 1)) : 0);
+      Data.modes[data.difficulty]?.waves && z.origin === "wave" ? Math.round(Data.infected[z.kind].hp * waveHealth(savedWave, Data.modes[data.difficulty].demo) * (Data.modes[data.difficulty].waveScale ?? 1)) : 0);
     if (!data.enemies.every(z => validPosition(z) && Data.infected[z.kind] && Number.isFinite(z.hp) && z.hp >= 0 && z.hp <= maxHp(z))) throw new Error("Invalid infected data.");
     for (const key of ["elapsed", "minutes", "kills", "serial", "nextEvent"]) if (!Number.isFinite(data[key]) || data[key] < 0) throw new Error("Invalid game time or progress.");
     const pending = data.fungalAlert;
@@ -5954,7 +5964,7 @@ const Sim = (() => {
     }
     if (data.waves !== undefined) {
       const w = data.waves;
-      if (!w || !["intermission", "active"].includes(w.phase) || ![w.wave, w.budget, w.points, w.kills].every(v => Number.isInteger(v) && v >= 0) ||
+      if (!w || !["intermission", "active", ...(Data.modes[data.difficulty]?.demo ? ["complete"] : [])].includes(w.phase) || ![w.wave, w.budget, w.points, w.kills].every(v => Number.isInteger(v) && v >= 0) ||
           !Number.isFinite(w.timer) || !Number.isFinite(w.spawnTimer)) throw new Error("Invalid waves state.");
       const timer = v => v === undefined ? 0 : Number.isFinite(v) && v >= 0 && v <= 600 ? v : NaN;
       const drops = w.drops ?? [];

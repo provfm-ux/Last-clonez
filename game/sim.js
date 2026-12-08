@@ -5533,7 +5533,8 @@ const Sim = (() => {
       fungalAlert:s.fungalAlert ? {...s.fungalAlert} : null, nextFungalAlert:s.nextFungalAlert,
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
       waves:s.waves ? {wave:s.waves.wave, phase:s.waves.phase, timer:s.waves.timer, budget:s.waves.budget, spawnTimer:s.waves.spawnTimer,
-        points:s.waves.points, kills:s.waves.kills} : undefined,   // power-ups and their timers are not saved
+        points:s.waves.points, kills:s.waves.kills, doublepoints:s.waves.doublepoints ?? 0, instakill:s.waves.instakill ?? 0,
+        drops:(s.waves.drops ?? []).map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life}))} : undefined,   // an arcade run picks up where it left off
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
         ridge:{nights:s.campaign.ridge.nights, night:s.campaign.ridge.night && {...s.campaign.ridge.night}}, eva:s.campaign.eva, grotto:s.campaign.grotto, fields:{...s.campaign.fields}, fathill:{...s.campaign.fathill}, chat:{...s.campaign.chat, log:s.campaign.chat.log.map(l => ({...l}))}, opt:[...s.campaign.opt], tide:{...s.campaign.tide}, epilogue:s.campaign.epilogue} : undefined,
       difficultyOptions:s.difficultyOptions, difficultyChanges:s.difficultyChanges,
@@ -5865,7 +5866,12 @@ const Sim = (() => {
       const w = data.waves;
       if (!w || !["intermission", "active"].includes(w.phase) || ![w.wave, w.budget, w.points, w.kills].every(v => Number.isInteger(v) && v >= 0) ||
           !Number.isFinite(w.timer) || !Number.isFinite(w.spawnTimer)) throw new Error("Invalid waves state.");
-      s.waves = {wave:w.wave, phase:w.phase, timer:w.timer, budget:w.budget, spawnTimer:w.spawnTimer, points:w.points, kills:w.kills};
+      const timer = v => v === undefined ? 0 : Number.isFinite(v) && v >= 0 && v <= 600 ? v : NaN;
+      const drops = w.drops ?? [];
+      if (!Array.isArray(drops) || drops.length > 50 || !drops.every(d => d && Number.isFinite(d.x) && Number.isFinite(d.y) && Number.isFinite(d.life) &&
+          Data.waves.drops.kinds.includes(d.kind)) || [timer(w.doublepoints), timer(w.instakill)].some(Number.isNaN)) throw new Error("Invalid waves state.");
+      s.waves = {wave:w.wave, phase:w.phase, timer:w.timer, budget:w.budget, spawnTimer:w.spawnTimer, points:w.points, kills:w.kills,
+        doublepoints:timer(w.doublepoints), instakill:timer(w.instakill), drops:drops.map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life}))};
     }
     if (s.campaign) s.campaign = restoreCampaign(data.campaign);
     if (data.guideStep !== undefined) {

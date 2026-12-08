@@ -185,6 +185,7 @@ const View = (() => {
 
   function prepare(world) {
     camera.ready = false;
+    plainGround = farmPreview && Boolean(world.arenaProps);
     const buildings = new Map(world.buildings.map(b => [b.id, b]));
     windowLights.set(world, world.objects.filter(o => o.kind === "window" && buildings.has(o.building)).map(window => {
       const building = buildings.get(window.building);
@@ -342,7 +343,12 @@ const View = (() => {
   // 4 right, 8 top corner in tall grass. Rows 1-3 = full colour: asphalt (4 + 4 puddles), path (4 slabs + 4 gravel),
   // dirt (4 + 4 mud). Drawn into the cached ground chunks only; until the atlas loads the plain diamonds stand in.
   let groundAtlas = null;
+  // Preview C (game.js `?farm=c`, off by default): on the arcade farm, plain ground instead of the textures and a lighter fence
+  // with a dark outline; solid fence pieces never look broken. Not shipped as the default until approved.
+  let farmPreview = false, plainGround = false;
+  function setFarmPreview(on) { farmPreview = Boolean(on); }
   function groundReady() {
+    if (plainGround) return false;
     if (!groundAtlas && typeof Image !== "undefined") { groundAtlas = new Image(); groundAtlas.src = "assets/ground/ground.png?v=1"; }
     return Boolean(groundAtlas?.complete && groundAtlas.naturalWidth > 0);
   }
@@ -1186,6 +1192,13 @@ const View = (() => {
     if (broken) { line(at(-.45, 0, 13), at(.05, 0, 13), wood, 3); line(at(.12, 0, 12), at(.45, .12, 1), dark, 3); }
     else line(at(-.45, 0, 13), at(.45, 0, 13), wood, 3);
   }
+  // Preview C: pale wood, a dark outline and wider posts, so the fence reads against grass by day and night. Always whole:
+  // a solid piece never looks like a gap (real gaps are empty tiles).
+  function fencePieceC(alongX) {
+    const at = (u, v, z) => alongX ? p(u, v, z) : p(v, u, z), wood = "#d8b98a", dark = "#1d140c";
+    for (const u of [-.45, .45]) { line(at(u, 0, 0), at(u, 0, 18), dark, 6); line(at(u, 0, 0), at(u, 0, 18), wood, 3); }
+    for (const z of [6, 13]) { line(at(-.45, 0, z), at(.45, 0, z), dark, 5); line(at(-.45, 0, z), at(.45, 0, z), wood, 3); }
+  }
   function tractor() {
     const red = ["#b0402a", "#8a301e", "#6a2416"], tyreDark = "#1a1918", wheel = (u, v, r) => {
       const [x, y] = p(u, v, r); ctx.fillStyle = tyreDark; ctx.beginPath(); ctx.ellipse(x, y, r * .9, r, 0, 0, 6.3); ctx.fill();
@@ -1224,6 +1237,8 @@ const View = (() => {
     "a-fence-y":[72, 56, 36, 40, () => fencePiece(false, false)],
     "a-fence-x-broken":[72, 56, 36, 40, () => fencePiece(true, true)],
     "a-fence-y-broken":[72, 56, 36, 40, () => fencePiece(false, true)],
+    "a-fence-x-c":[72, 56, 36, 40, () => fencePieceC(true)],
+    "a-fence-y-c":[72, 56, 36, 40, () => fencePieceC(false)],
     "a-tractor":[176, 140, 88, 92, tractor],
     "a-car":[160, 96, 80, 62, parkedCar],
     "w-bags":small(() => { shadow(0, 0, 12, 4, "#0d120f70");
@@ -1339,7 +1354,7 @@ const View = (() => {
       if (!t.prop) continue;
       const id = "arena-" + x + "-" + y;
       if (t.prop === "hay") list.push({id, kind:"a-hay", x:x + .5, y:y + .5, building:null, active:true, decor:true});
-      else if (t.prop === "fence") list.push({id, kind:(t.propAnchor === "fence-y" ? "a-fence-y" : "a-fence-x") + ((x * 5 + y * 3) % 4 ? "" : "-broken"),
+      else if (t.prop === "fence") list.push({id, kind:(t.propAnchor === "fence-y" ? "a-fence-y" : "a-fence-x") + (farmPreview ? "-c" : (x * 5 + y * 3) % 4 ? "" : "-broken"),
         x:x + .5, y:y + .5, building:null, active:true, decor:true});
       else if (t.propAnchor === "tractor") list.push({id, kind:"a-tractor", x:x + 1, y:y + 1, building:null, active:true, decor:true});
       else if (t.propAnchor === "car") list.push({id, kind:"a-car", x:x + 1, y:y + .5, building:null, active:true, decor:true});
@@ -4663,5 +4678,5 @@ const View = (() => {
     c.font="700 10px monospace";c.fillStyle="#d6d7ba";c.textAlign="center";
     if(world.base)c.fillText("SHELTER",ox+10*unit,oy+40*unit+15);
   }
-  return {prepare,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing,autumn,groundCell};
+  return {prepare,setFarmPreview,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing,autumn,groundCell};
 })();

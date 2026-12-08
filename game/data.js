@@ -224,14 +224,20 @@ const Data = (() => {
     points:{walker:10, runner:15, crawler:15, screamer:20, brute:30, armored:35, bloater:25, default:10},
     // Power-ups (CoD): a kill sometimes drops one; walk over it before it fades. Timers in seconds.
     drops:{chance:.06, life:20, reach:.9, kinds:["maxammo", "doublepoints", "instakill", "nuke"], doublepoints:20, instakill:15, nukePoints:400,
-      ammo:{ammo:20, rifleammo:10}, labels:{maxammo:"MAX AMMO", doublepoints:"DOUBLE POINTS", instakill:"INSTA-KILL", nuke:"KABOOM"}},
+      ammo:{ammo:20, rifleammo:10}, labels:{maxammo:"MAX AMMO", doublepoints:"DOUBLE POINTS", instakill:"INSTA-KILL", nuke:"KABOOM", aid:"+20 HP"}},
+    // Easy only, a test value to confirm (not final balance): clear a wave alive on `hp` or less and one emergency kit worth
+    // `heal` HP waits inside the farmhouse for the break. Once per run, never again after a reload; never revives Eva.
+    aid:{mode:"waveseasy", hp:25, heal:20},
+    // The farmhouse in the arcade: a defence, not a Survival pantry. One reinforcement kit for every role (not for the Builder,
+    // who already starts with one) and a small reserve; the food and seeds go. Story and Survival keep their farmhouse.
+    house:{kit:{name:"Maintenance box", loot:{wood:2, nails:4}, builder:{}}, reserve:{name:"Hall cupboard", loot:{splint:1, bandage:1, scrap:1, tape:1}}},
     // Onomatopoeia on a quarter of wave kills, by weapon family.
     // Critical kills, now and then: the body bursts into ribs, guts and chunks that fly out, land and fade (view only, never saved).
     gore:{chance:.12, label:"CRITICAL", pieces:["ribs", "guts", "guts", "chunk", "chunk", "chunk"], life:20, fade:5, cap:36},
     wordChance:.25, words:{firearm:["BAM", "BLAM"], heavy:["THUNK", "CHOP"], blunt:["KRAK", "BONK"], quick:["SHLK"], reach:["SHNK"], unarmed:["POW"]},
     stash:[
       {id:"ammo", price:15, qty:10}, {id:"machete", price:40}, {id:"axe", price:60},
-      {id:"rifleammo", price:25, qty:10}, {id:"pistol", price:120}, {id:"leverrifle", price:250},
+      {id:"rifleammo", price:25, qty:10}, {id:"pistol", price:120, starter:{ammo:6}}, {id:"leverrifle", price:250, starter:{rifleammo:5}},
       {id:"wood", price:20, qty:2}, {id:"nails", price:10, qty:4},
       {id:"bandage", price:15, qty:2}, {id:"painkiller", price:20, qty:2}, {id:"disinfectant", price:25}, {id:"splint", price:30}
     ],

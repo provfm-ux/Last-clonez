@@ -106,6 +106,7 @@
   let crossing = null, deathOfferUntil = null;
   const afterlifeOfferMs = 12000;
   let audio, muted = read(soundKey) === "1";
+  try { View.setFarmPreview(new URLSearchParams(location.search).get("farm") === "c"); } catch {}   // preview C, see view.js
   state.mode = "menu";
   View.prepare(state.world);
 
@@ -1160,7 +1161,9 @@
     const held = state.player.bag.find(item => Data.items[item.id].damage && (state.player.weaponUid === undefined ? item.id === state.player.weapon : item.uid === state.player.weaponUid));
     const pap = button(held && !held.pap ? "Pack-a-Punch " + Data.items[held.id].name + " · " + Data.waves.pap.price + " pts" : "Pack-a-Punch (unavailable)", "wave-pap", !held || held.pap || w.points < Data.waves.pap.price);
     waveShopOpen = true;
-    show("Stash", "<p>Wave " + w.wave + " cleared. " + w.points + " points. Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" + rows + box + pap + button("Next wave now", "wave-start"), "waves");
+    show("Stash", "<p>Wave " + w.wave + " cleared. " + w.points + " points. Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" +
+      '<p class="level-note">The countdown is paused while the stash is open. Close it to prepare the house; reopen it from Pause until the wave starts. Every purchase is saved at once.</p>' +
+      rows + box + pap + button("Next wave now", "wave-start"), "waves");
   }
   function hudGoal() {
     if (state.waves) {
@@ -2532,7 +2535,8 @@
     const intro = auto ? '<p class="auto-pause-note">Parent mode paused the game: ' + autoPause + " seconds with no touch or key, so we froze the apocalypse. " +
       "Kids? Doorbell? Something boiling over? Go. The infected will wait (they are very patient, being dead).</p>" +
       "<p>Nothing moves until you press Resume. Playing without interruptions? Turn parent mode off here, or change its delay in Pause or Options.</p>" : "<p>The game is paused.</p>";
-    const resume = button("Resume", "resume", false, "primary");
+    const resume = button("Resume", "resume", false, "primary") +
+      (arcade() && state.waves?.phase === "intermission" && state.waves.wave > 0 ? button("Stash", "wave-shop") : "");   // reopen it during the break
     // Short like most pause menus: Resume, Save and exit, then one door each for settings and the save file. Rarely used
     // switches live on the Settings screen, so the pause menu fits a phone without scrolling.
     show(auto ? "Paused (auto)" : "Paused", intro + '<div class="item-actions pause-resume">' + resume + (auto ? button("Turn off parent mode", "auto-pause-off") : "") + "</div>" +
@@ -2872,13 +2876,14 @@
     else if (action.startsWith("recipes-") && dialogView === "bag") crafting(action.slice(8));
     else if (action === "lookahead") { state.lookahead = state.lookahead === false; close(); settingsMenu(action); }
     else if (action === "exit-car") { if (Sim.exitVehicle(state)) close(); updateHud(); }
-    else if (action.startsWith("wave-buy-")) { Sim.buyWave(state, action.slice(9)); waveShop(); }
+    else if (action.startsWith("wave-buy-")) { if (Sim.buyWave(state, action.slice(9))) save(); waveShop(); }
+    else if (action === "wave-shop") waveShop();
     else if (action === "wave-start") { Sim.startWave(state); close(); }
     else if (action.startsWith("waves-mode-") && Data.modes[action.slice(11)]?.parallel) { close(); startWaves(action.slice(11)); }
     else if (action === "waves-continue") { close(); resumeArcade(); }
     else if (action === "waves-menu") { close(); wavesMenu(); }
-    else if (action === "wave-box") { Sim.openBox(state); waveShop(); }
-    else if (action === "wave-pap") { Sim.upgradeWeapon(state); waveShop(); }
+    else if (action === "wave-box") { if (Sim.openBox(state)) save(); waveShop(); }
+    else if (action === "wave-pap") { if (Sim.upgradeWeapon(state)) save(); waveShop(); }
     else if (action.startsWith("mark-")) { Sim.markDestination(state, action.slice(5)); close(); updateHud(); }
     else if (action.startsWith("drive-")) { if (Sim.enterVehicle(state, state.world.objects[Number(action.slice(6))])) close(); updateHud(); }
     else if (action.startsWith("refuel-")) { Sim.refuel(state, state.world.objects[Number(action.slice(7))]); objectPanel(state.world.objects[Number(action.slice(7))]); }

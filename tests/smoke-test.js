@@ -3646,6 +3646,52 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("siege bodies: points, power-ups and barricades untouched", b.waves.points === 77 && b.waves.doublepoints > 11 &&
     b.world.objects.filter(o => o.action === "door").map(o => o.id + o.hp + o.boards).join() === doors);
 }
+// Arcade stash, drops and help: the four power-ups all drop (about 6% of kills), Insta-Kill kills on a landed hit even late,
+// a first firearm brings a few rounds once, the farmhouse holds one kit (not twice for the Builder), and Easy gives one
+// emergency kit per run after a near-death wave.
+{
+  const s = fresh("waves");
+  s.waves = {wave:5, phase:"active", timer:0, budget:9, spawnTimer:9, points:0, kills:0};
+  const z = World.infected(s.world, "drop-test", s.player.x + 6, s.player.y, "walkers", () => .5, "wave");
+  for (let i = 0; i < 3000; i++) { s.world.enemies = []; Sim.waveKill(s, z); }
+  const kinds = {}; for (const d of s.waves.drops) kinds[d.kind] = (kinds[d.kind] ?? 0) + 1;
+  check("arcade drops: all four power-ups drop, about 6% of kills", Data.waves.drops.kinds.every(k => kinds[k] >= 10) &&
+    s.waves.drops.length > 3000 * .04 && s.waves.drops.length < 3000 * .08, JSON.stringify(kinds));
+  for (const mode of ["waveseasy", "waves", "waveshard"]) {
+    const t = fresh(mode);
+    t.waves = {wave:49, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
+    for (let i = 0; i < 600 && !t.world.enemies.some(e => e.origin === "wave" && e.hp > 0); i++) { t.player.hp = 100; Sim.tick(t, .033, idle); }
+    const e = t.world.enemies.find(x => x.origin === "wave");
+    Object.assign(e, {x:t.player.x + .7, y:t.player.y, cooldown:9, windup:0, alert:0, dormant:false});
+    t.waves.instakill = 10; t.player.cooldown = 0; t.player.stamina = 100;
+    const before = e.hp; Sim.attack(t, e);
+    check("arcade insta-kill: a landed hit kills at wave 50 (" + mode + ")", before > 1000 && (e.hp <= 0 || t.effects.some(f => /miss/i.test(f.text ?? ""))), before + " -> " + e.hp);
+  }
+  const b = fresh("waves");
+  b.waves = {wave:2, phase:"intermission", timer:20, budget:0, spawnTimer:0, points:1000, kills:0};
+  const ammo = () => Sim.quantity(b.player.bag, "ammo");
+  const a0 = ammo(); Sim.buyWave(b, "pistol"); const a1 = ammo(); Sim.buyWave(b, "pistol"); const a2 = ammo();
+  check("arcade stash: the first pistol brings 6 rounds, a second none", a1 - a0 === 6 && a2 === a1, [a0, a1, a2].join());
+  const loot = (run, name) => run.world.objects.find(o => o.name === name)?.loot.map(i => i.id + i.qty).join() ?? "missing";
+  const carer = fresh("waves"), builder = Sim.createControl("waves", "builder", "shelter");
+  check("arcade house: maintenance box with 2 planks + 4 nails, none extra for the Builder", loot(carer, "Maintenance box") === "wood2,nails4" &&
+    loot(builder, "Maintenance box") === "" && loot(carer, "Hall cupboard") === "splint1,bandage1,scrap1,tape1" && !carer.world.objects.some(o => o.name === "Farm pantry"),
+    loot(carer, "Maintenance box") + " | " + loot(builder, "Maintenance box"));
+  const aidRun = mode => {
+    const r = fresh(mode); r.waves = {wave:3, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; r.player.hp = 20; run(r, 1); return r;
+  };
+  const e = aidRun("waveseasy"), kit = e.waves.drops.find(d => d.kind === "aid");
+  check("arcade aid: Easy at 20 HP after a wave gets one emergency kit", e.waves.aided === true && kit);
+  e.player.x = kit.x; e.player.y = kit.y; run(e, 2);
+  check("arcade aid: taking it in the break gives +20 HP", e.player.hp >= 39 && e.player.hp <= 41 && !e.waves.drops.some(d => d.kind === "aid"), e.player.hp);
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(e))));
+  back.waves.phase = "active"; back.waves.budget = 0; back.player.hp = 20; back.world.enemies = []; run(back, 1);
+  check("arcade aid: never a second kit in the same run, even after a reload", back.waves.aided === true && !back.waves.drops.some(d => d.kind === "aid"));
+  check("arcade aid: not on Moderate/Hard, not above 25 HP", !aidRun("waves").waves.aided && !aidRun("waveshard").waves.aided &&
+    (() => { const r = fresh("waveseasy"); r.waves = {wave:3, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; r.player.hp = 26; run(r, 1); return !r.waves.aided; })());
+  const missed = aidRun("waveseasy"); missed.waves.timer = 0; run(missed, 2);
+  check("arcade aid: an unclaimed kit is gone when the wave starts", missed.waves.phase === "active" && !missed.waves.drops.some(d => d.kind === "aid"));
+}
 // Arena obstacles: broken fence round the house, a tractor, a car and hay bales, all solid; the infected still reach the bed;
 // the same farm comes back after a reload; the main game gets none of it.
 {

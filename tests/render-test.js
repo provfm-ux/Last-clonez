@@ -1203,5 +1203,13 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   }
   check("arcade: Eva asleep in the bed draws without errors, laid down", e === null && a.world.npc.mode === "asleep" && rotations.length > before, e ?? "");
 }
+// Preview C (?farm=c): plain farm ground and the pale outlined fence draw without errors; off again, the default art is back.
+{ let e = null; View.setFarmPreview(true);
+  const c = Sim.createControl("waves", "carer", "shelter"); View.prepare(c.world); c.look = "dark";
+  try { for (let i = 0; i < 3; i++) View.render(c, i / 60, 1 / 60); } catch (x) { e = x.stack.split("\n").slice(0, 2).join(" | "); }
+  View.setFarmPreview(false); View.prepare(c.world);
+  try { View.render(c, 0, 1 / 60); } catch (x) { e = e ?? x.stack.split("\n").slice(0, 2).join(" | "); }
+  check("farm preview C: draws without errors, and switches back off", e === null, e ?? "");
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

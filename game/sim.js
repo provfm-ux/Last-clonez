@@ -3039,8 +3039,13 @@ const Sim = (() => {
     Object.assign(world, {width:size, height:size, tiles, objects, buildings:[house], homes:[], nest:null, routing:undefined, enemies:[],
       hotspots:world.hotspots.filter(inside).map(h => ({x:h.x - x0, y:h.y - y0})), start:{x:house.x + 5.5, y:house.y + 4.5},
       explored:new Uint8Array(size * size), initialPopulation:0, basePopulation:0});
-    const bed = arenaBed(s);
+    const bed = arenaBed(s), cfg = Data.waves.house;
     world.npc = bed ? sleepingEva(bed) : Object.assign(world.npc, {x:world.start.x, y:world.start.y});
+    // The farmhouse prepares a defence: the pantry becomes a maintenance box, the seed cabinet a small reserve.
+    const box = (name, loot) => Object.entries(loot).map(([id, qty]) => ({id, qty, condition:100}));
+    const pantry = objects.find(o => o.name === "Farm pantry"), cabinet = objects.find(o => o.name === "Seed cabinet");
+    if (pantry) Object.assign(pantry, {name:cfg.kit.name, loot:box(cfg.kit.name, s.role === "builder" ? cfg.kit.builder : cfg.kit.loot)});
+    if (cabinet) Object.assign(cabinet, {name:cfg.reserve.name, loot:box(cfg.reserve.name, cfg.reserve.loot)});
     s.waypoint = "";
     World.sync(world);
     arenaProps(s);
@@ -3109,7 +3114,12 @@ const Sim = (() => {
     return (1 + h.step * (Math.min(wave, h.until) - 1)) * h.growth ** Math.max(0, wave - h.until);
   }
   // A position-free hash per kill, so drops and words never touch the world rng.
-  const waveRoll = (s, salt) => (Math.imul(s.waves.kills * 31 + salt, 2654435761) >>> 0) / 4294967296;
+  // Each salt gets its own mixed hash, so the drop roll and the kind roll are independent (one shared multiplier made every drop Insta-Kill).
+  const waveRoll = (s, salt) => {
+    let h = Math.imul(s.waves.kills ^ Math.imul(salt + 1, 0x9e3779b1), 0x85ebca6b);
+    h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  };
   const waveScale = s => Data.modes[s.difficulty]?.waveScale ?? 1;   // Easy / Moderate / Hard
   const waveLiving = s => s.world.enemies.filter(z => z.hp > 0 && z.origin === "wave");
   function spawnWaveInfected(s) {
@@ -3168,8 +3178,9 @@ const Sim = (() => {
   }
   function collectDrop(s, kind) {
     const w = s.waves, cfg = Data.waves.drops;
-    if (!w || !cfg.kinds.includes(kind)) return false;
-    if (kind === "maxammo") for (const [id, qty] of Object.entries(cfg.ammo)) add(s.player.bag, id, qty);
+    if (!w || !cfg.kinds.includes(kind) && kind !== "aid") return false;
+    if (kind === "aid") s.player.hp = Math.min(100, s.player.hp + Data.waves.aid.heal);
+    else if (kind === "maxammo") for (const [id, qty] of Object.entries(cfg.ammo)) add(s.player.bag, id, qty);
     else if (kind === "doublepoints") w.doublepoints = cfg.doublepoints;
     else if (kind === "instakill") w.instakill = cfg.instakill;
     else if (kind === "nuke") {
@@ -3188,7 +3199,8 @@ const Sim = (() => {
     w.instakill = Math.max(0, (w.instakill ?? 0) - dt);
     if (w.drops?.length) {
       for (const d of w.drops) d.life -= dt;
-      for (const d of w.drops) if (d.life > 0 && distance(d, s.player) <= cfg.drops.reach) { d.life = 0; collectDrop(s, d.kind); }
+      for (const d of w.drops) if (d.life > 0 && distance(d, s.player) <= cfg.drops.reach && (d.kind !== "aid" || w.phase === "intermission")) { d.life = 0; collectDrop(s, d.kind); }
+      if (w.phase === "active") for (const d of w.drops) if (d.kind === "aid") d.life = 0;   // the kit is for the break only
       w.drops = w.drops.filter(d => d.life > 0);
     }
     if (w.phase === "intermission") {
@@ -3213,6 +3225,12 @@ const Sim = (() => {
       const bonus = cfg.clearBonus.base + cfg.clearBonus.perWave * w.wave;
       w.phase = "intermission"; w.timer = cfg.intermission; w.points += bonus; w.evaThreat = 0;
       notify(s, "Wave " + w.wave + " cleared. +" + bonus + " points. Stash open.", true);
+      const aid = cfg.aid, house = arenaHouse(s);
+      if (s.difficulty === aid.mode && !w.aided && house && s.player.hp > 0 && s.player.hp <= aid.hp) {   // Easy: one kit per run
+        w.aided = true;
+        (w.drops ??= []).push({x:house.x + 5.5, y:house.y + 4.5, kind:"aid", life:cfg.intermission});
+        notify(s, "An emergency kit waits in the farmhouse. Take it before the next wave.", true);
+      }
       if (w.wave === cfg.hundred.wave && !w.snored) {                // once per run, saved: a reload never plays it again
         w.snored = true;
         notify(s, cfg.hundred.line, true);
@@ -3277,9 +3295,12 @@ const Sim = (() => {
     const w = s.waves, item = Data.waves.stash.find(entry => entry.id === id);
     if (!w || !item || w.phase !== "intermission") return false;
     if (w.points < item.price) { notify(s, "Not enough points."); return false; }
+    // A first firearm comes with a few rounds; buying the same gun again gives none, so ammo is still bought on its own.
+    const starter = item.starter && !s.player.bag.some(i => i.id === item.id) ? item.starter : null;
     w.points -= item.price;
     add(s.player.bag, item.id, item.qty ?? 1);
-    notify(s, "Bought " + Data.items[item.id].name + ".");
+    for (const [id, qty] of Object.entries(starter ?? {})) add(s.player.bag, id, qty);
+    notify(s, "Bought " + Data.items[item.id].name + (starter ? " with " + Object.entries(starter).map(([id, qty]) => qty + " " + Data.items[id].name).join(", ") : "") + ".");
     return true;
   }
   function openBox(s) {
@@ -4495,7 +4516,8 @@ const Sim = (() => {
     if (w.firearm) s.effects.push({x: p.x, y: p.y, text: "", life: .9, span: .9, shot: {dx: z.x - p.x, dy: z.y - p.y}});   // flash + smoke
     const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
     const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
-    const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1) * ((s.waves?.instakill ?? 0) > 0 && z.origin === "wave" ? 100 : 1)) : 0;
+    let amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1)) : 0;
+    if (hit && (s.waves?.instakill ?? 0) > 0 && z.origin === "wave") amount = Math.max(amount, Math.ceil(z.hp));   // Insta-Kill: a landed hit kills
     const counter = hit && (z.exposed ?? 0) > s.elapsed;  // a freshly shaken-off infected takes a counter hit
     if (hit && !w.firearm) hear(s, cutting.has(item.id) ? "hitBlade" : "hitBlunt", z, z.hp - amount <= 0 ? 1.15 : 1, .03);
     const dealt = bossDamage(s, z, counter ? Math.round(amount * Data.grab.counterMult) : amount);
@@ -5595,7 +5617,7 @@ const Sim = (() => {
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
       waves:s.waves ? {wave:s.waves.wave, phase:s.waves.phase, timer:s.waves.timer, budget:s.waves.budget, spawnTimer:s.waves.spawnTimer,
         points:s.waves.points, kills:s.waves.kills, doublepoints:s.waves.doublepoints ?? 0, instakill:s.waves.instakill ?? 0,
-        drops:(s.waves.drops ?? []).map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})), ...(s.waves.snored ? {snored:true} : {})} : undefined,   // an arcade run picks up where it left off
+        drops:(s.waves.drops ?? []).map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})), ...(s.waves.snored ? {snored:true} : {}), ...(s.waves.aided ? {aided:true} : {})} : undefined,   // an arcade run picks up where it left off
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
         ridge:{nights:s.campaign.ridge.nights, night:s.campaign.ridge.night && {...s.campaign.ridge.night}}, eva:s.campaign.eva, grotto:s.campaign.grotto, fields:{...s.campaign.fields}, fathill:{...s.campaign.fathill}, chat:{...s.campaign.chat, log:s.campaign.chat.log.map(l => ({...l}))}, opt:[...s.campaign.opt], tide:{...s.campaign.tide}, epilogue:s.campaign.epilogue} : undefined,
       difficultyOptions:s.difficultyOptions, difficultyChanges:s.difficultyChanges,
@@ -5937,11 +5959,11 @@ const Sim = (() => {
       const timer = v => v === undefined ? 0 : Number.isFinite(v) && v >= 0 && v <= 600 ? v : NaN;
       const drops = w.drops ?? [];
       if (!Array.isArray(drops) || drops.length > 50 || !drops.every(d => d && Number.isFinite(d.x) && Number.isFinite(d.y) && Number.isFinite(d.life) &&
-          Data.waves.drops.kinds.includes(d.kind)) || [timer(w.doublepoints), timer(w.instakill)].some(Number.isNaN) ||
-          w.snored !== undefined && typeof w.snored !== "boolean") throw new Error("Invalid waves state.");
+          (Data.waves.drops.kinds.includes(d.kind) || d.kind === "aid" && w.aided === true)) || [timer(w.doublepoints), timer(w.instakill)].some(Number.isNaN) ||
+          [w.snored, w.aided].some(v => v !== undefined && typeof v !== "boolean")) throw new Error("Invalid waves state.");
       s.waves = {wave:w.wave, phase:w.phase, timer:w.timer, budget:w.budget, spawnTimer:w.spawnTimer, points:w.points, kills:w.kills,
         doublepoints:timer(w.doublepoints), instakill:timer(w.instakill), drops:drops.map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})),
-        ...(w.snored ? {snored:true} : {})};
+        ...(w.snored ? {snored:true} : {}), ...(w.aided ? {aided:true} : {})};
     }
     if (s.campaign) s.campaign = restoreCampaign(data.campaign);
     if (data.guideStep !== undefined) {
@@ -6006,7 +6028,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {startWave, buyWave, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {startWave, buyWave, waveKill, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

@@ -151,7 +151,41 @@ Pedido: implementar tudo e rever a eficiência. Um commit por lote, cada um com 
 - Android físico.
 - Arte nova no PixelLab.
 - Minijogos pós-morte, extras de mapa e marketing: ficam como lotes futuros, como o prompt pede.
-- `tests/browser-playtest.js` está desatualizado desde antes desta ronda. Espera "Take bat" ao arrancar, mas o Recomendado agora é Survival sem dicas. Não entra em `npm test` nem na CI.
+- `tests/browser-playtest.js` estava desatualizado (esperava "Take bat" no Recomendado, que agora é Survival sem dicas).
+  Corrigido na ronda seguinte: arranca pela Story sem prólogo e passa em computador, telemóvel e telemóvel deitado.
+
+## Ronda seguinte: Eva no modo wave, telemóvel, visão e áudio CC0
+
+Defesa da Eva só existe no modo wave (Easy, Moderate, Hard, demo). A campanha e as variantes não têm cama nem intro.
+- **Defesa:** aviso a 4 tiles ("Infected heading for Eva's bed!"), seta para a Eva, HUD `INFECTED NEAR EVA` e
+  `EVA ATTACKED xx%`. A vida só desce enquanto um infetado está na cama: 12 / 10 / 8 s por vaga (Easy / Moderate / Hard,
+  demo 12). Afastá-lo para o dreno; o dano fica até limpar a vaga, que a repõe a 100%.
+- **Intro:** cartão "Eva's bed" antes da primeira contagem num arranque novo, com os segundos do nível. O jogo fica parado
+  até Start. Continue não o repete.
+- **Cama:** a Eva fica deitada ao longo da cama, cabeça na almofada, do tamanho do colchão. Anel tracejado à volta da cama
+  (verde, âmbar abaixo de 50%, vermelho quando atacada). Marcador "Eva · asleep / xx%" sempre visível na arena. Só é
+  desenhada quando a cama é (nunca a flutuar com o jogador noutro edifício).
+- **Visão:** de dia, na arena, o raio é 16 tiles (`Data.waves.arenaSight`; era 8,5, e a sala tem 12 × 11). A Eva e os
+  infetados do outro lado da sala já não aparecem e desaparecem. Sem lanterna, em todos os modos, os infetados aparecem
+  esbatidos no último 1,5 tile do raio, em vez de surgirem de repente.
+- **Telemóvel:** com os botões de toque visíveis, o prólogo e as dicas de abertura usam os nomes dos botões
+  ("Attack, or Shove and go.", "Take bat (tap Use)", "Close the shelter door: tap Use."). No computador ficam as teclas.
+- **Áudio CC0 (LCZ-020 a 023):** dor forte e pesada com ouch 01/02 alternados; C3 no esgotamento depois de correr; W3
+  como alerta posicional do gritador (o alarme sintético só enquanto o W3 não está descodificado, nunca os dois, sem
+  sobrepor vários gritadores); Wilhelm a 10% por morte de gritador, sorteio só de áudio, nunca sobre o W3 nem com outra
+  voz de morte. Fontes e checksums em `docs/licencas_audio_cc0.json`, créditos em `docs/ORIGEM_LICENCA.md`.
+- **Memória:** sem leak no browser em 12 ciclos menu/Arcade, 5 min de Arcade até à vaga 13, os 6 minijogos e 2 min de
+  carro. Na simulação, 30 min em Survival, Story e Arcade: gravação estável, rastos e sangue com limite.
+- **Testes novos:** `tests/browser-arena.js` (intro, Continue, campanha sem cama, visão do canto da sala), Eva na cama e
+  borda da visão em `render-test.js`, gritador e áudio em `smoke-test.js` e `audio-test.js`.
+
+**Ainda por fazer (precisa de pessoas, de aprovação ou de hardware):**
+- Juntar ao `main` a correção da retoma do Arcade. No `main`, 97 de 200 mapas falham ao carregar e a gravação é apagada;
+  no branch, 0 de 200. É a primeira correção a juntar.
+- Android físico: áudio com altifalante e auscultadores (pedido do pacote CC0), desempenho e aquecimento.
+- O Wilhelm só é sorteado se o gritador morrer a menos de 20 tiles, porque mais longe não há som de morte.
+- O `.ogg` pode não tocar em Safari antigo: o grito cai no alarme antigo e as outras gravações ficam sem som.
+- `pain-heavy.mp3` e `breathless.mp3` ficaram no repositório sem uso.
 
 ## Como testar
 

@@ -660,7 +660,7 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
           for (const t of Object.values(c.tiers)) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
           for (const t of Object.values(c.walk ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
           for (const t of Object.values(c.reach ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
-          for (const anim of ["run", "sneak", "strike", "hurt"]) for (const t of Object.values(c[anim] ?? {}))
+          for (const anim of ["run", "sneak", "strike", "hurt", "climb", "death", "death_headless", "grab"]) for (const t of Object.values(c[anim] ?? {}))
             if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
         }
       }
@@ -760,6 +760,28 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const tipped = Math.max(0, ...rotations.map(Math.abs)), clips = counts.clip;
       Object.assign(z, {hp: hpWas}); delete z.headless;
       check("gore: o cadáver sem cabeça cai com a animação de morte e continua sem cabeça", tipped > 1 && clips >= 3, tipped.toFixed(2) + " rad, " + clips + " recortes");
+    }
+    { // dormir sem cama, saco nem assento: o sobrevivente deita-se no chão (pose 'lie' do Pixel Lab, rodada ao longo do chão)
+      const rests = cs.world.objects.filter(o => o.active && (o.action === "bed" || ["sofa", "armchair", "chair"].includes(o.kind)));
+      for (const o of rests) o.active = false;
+      const keepZ = cs.world.enemies; cs.world.enemies = [];
+      Object.assign(cs.player, {sleeping: true, resting: true, moving: false});
+      const lie = () => { charDraws.length = 0; rotations.length = 0; View.render(cs, 2.2, 1 / 60); View.render(cs, 2.3, 1 / 60);
+        return charDraws.some(d => /rest_[mf]\.png$|rest_[mf]_/.test(d[0]._s)) && rotations.length > 0; };
+      lie(); const asleep = lie();
+      Object.assign(cs.player, {sleeping: false, resting: false}); const awake = lie();
+      for (const o of rests) o.active = true; cs.world.enemies = keepZ;
+      check("dormir: sem cama o sobrevivente dorme deitado no chão; acordado volta a estar de pé", asleep && !awake, asleep + " / " + awake);
+    }
+    { // trepar: com o efeito `climb` do Sim, o sobrevivente desliza da janela para o outro lado com a folha climb (Pixel Lab)
+      const pl = cs.player, keepZ = cs.world.enemies; cs.world.enemies = [];
+      const at = (t) => { cs.effects.length = 0;
+        cs.effects.push({x: pl.x - 1, y: pl.y, text: "", life: .7 * (1 - t), span: .7, climb: {fx: pl.x - 1, fy: pl.y, tx: pl.x, ty: pl.y}});
+        charDraws.length = 0; View.render(cs, 3 + t, 1 / 60); return charDraws.find(d => d[0]._s.includes("_climb_")); };
+      at(.1); const early = at(.1), late = at(.8); cs.effects.length = 0; cs.world.enemies = keepZ;
+      check("trepar: o sobrevivente usa a folha climb, primeiro frame no início e o fim do salto mais à frente",
+        early && late && early[2] / early[4] === 0 && late[2] / late[4] === 6 && late[5] > early[5],
+        early && late ? [early[2] / early[4], late[2] / late[4], early[5], late[5]].join(" ") : "sem folha climb");
     }
     { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
       const walkerZ = cs.world.enemies[0], keep = {...walkerZ};

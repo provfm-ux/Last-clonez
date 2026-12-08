@@ -323,7 +323,10 @@ MIRROR = {"W": "E", "SW": "SE", "NW": "NE"}
 # often carries a drawn swoosh, so it is skipped. Infected (a claw): arms rising, raised high, lunge, claw down.
 STRIKE_PICK = (0, 1, 3, 5)
 ZOMBIE_STRIKE_PICK = (1, 3, 4, 5)
-DRAWN = ("walk", "run", "sneak", "strike")
+DRAWN = ("walk", "run", "sneak", "strike", "climb")
+# Infected Pixel Lab animations (all 8 frames): death falls flat (death_headless: the same, head already off, first frame cut
+# at the neck line of the look table), grab holds on and bites (loops back to the first frame).
+INFECTED_DRAWN = ("walk", "strike", "death", "death_headless", "grab")
 
 
 def ai_available(cid, name):
@@ -340,6 +343,8 @@ def _despeckle(a, colours, far=70):
     uniq, inv = np.unique(a[..., :3].reshape(-1, 3).astype(np.int32), axis=0, return_inverse=True)
     near = np.array([((colours - u) ** 2).sum(-1).min() for u in uniq])   # per distinct colour, not per pixel
     bad = op & (near[inv.reshape(-1)].reshape(op.shape) > far * far)
+    r, g, b = (a[..., i].astype(int) for i in range(3))
+    splash = bad & (r > 150) & (g < 80) & (b < 90) & (r > 2 * g + 40)
     good = op & ~bad
     h, w = op.shape
     for y, x in zip(*np.nonzero(bad)):
@@ -352,6 +357,9 @@ def _despeckle(a, colours, far=70):
                 break
     from .hands import _label
     labels, sizes = _label(op)
+    if splash.any():                                    # a drawn blood splash or spray (bright red, not in the idle palette)
+        a[splash] = 0
+        labels, sizes = _label(a[..., 3] > 0)
     if len(sizes) > 2:
         keep = np.isin(labels, [i for i in range(1, len(sizes)) if sizes[i] >= 6])
         a[~keep] = 0
@@ -425,12 +433,12 @@ def build_character(out_dir, ch, rig):
         side_arms[d] = (piece, pc) if piece is not None else None
     built = {}
     hd_colours = np.unique(np.concatenate([c[..., :3][c[..., 3] > 0] for c in hd]), axis=0).astype(np.int32)
-    for name in ("walk", "strike", "run", "sneak", "hurt"):
+    for name in ("walk", "strike", "run", "sneak", "hurt", "climb"):
         if name in DRAWN and ai_available(cid, name):
             built[name] = ai_cycle(cid, name, hd_colours)   # drawn motion beats puppetry
             continue
-        if name == "walk":
-            continue                                        # no drawn walk: keep the rig walk from `sheets`
+        if name in ("walk", "climb"):
+            continue                                        # no drawn walk: keep the rig walk from `sheets`; climb only drawn
         per_dir = []
         for d, dname in enumerate(DIRS):
             if name == "strike":

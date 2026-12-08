@@ -26,7 +26,7 @@ CONTRAST = 1.25
 FLOOR = .6                                  # darkest a pixel may get, as a share of its own brightness
 SKIN = 1.12                                 # faces: brightest part of the figure
 REGIONS = {"skin": 1, "hair": 2, "jacket": 3}   # mask value / 85
-ANIMS = ("walk", "run", "sneak", "strike", "hurt")   # multi-frame atlases (rows = frames); masks: recolor[tier][anim + "Mask"]
+ANIMS = ("walk", "run", "sneak", "strike", "hurt", "climb")   # multi-frame atlases (rows = frames); masks: recolor[tier][anim + "Mask"]
 
 
 def lum(rgb):

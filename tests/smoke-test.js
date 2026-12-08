@@ -79,6 +79,28 @@ const fresh = mode => Sim.createControl(mode, "carer", "shelter");
   const beforeShot = p.skills.marksmanship;
   check("disparar contra um infetado atribui experiência de pontaria",
     Sim.attack(s,enemy) && p.skills.marksmanship > beforeShot && Sim.quantity(p.bag,"ammo") === 0);
+  check("disparar deixa um efeito de tiro (clarão e fumo) virado para o alvo",
+    s.effects.some(e => e.shot && Math.sign(e.shot.dx) === Math.sign(enemy.x - p.x) && e.x === p.x && e.y === p.y));
+  // gore (Data.gore): a kill can take the head off; the same serial and spot give the same answer (no world rng);
+  // a firearm takes more heads than a quick blade, a boss keeps its head, the head lands as a splat after the flight
+  const heads = (combat, n = 200) => { let got = 0, first = null;
+    for (let i = 0; i < n; i++) {
+      const t = {x: p.x + i * .37, y: p.y + (i % 7) * .51, stats: {}};
+      s.world.splats = []; Sim.gore(s, t, 1, 0, {combat});
+      if (t.headless) { got++; first ??= {t, splats: s.world.splats.slice()}; }
+    }
+    return {got, first}; };
+  const rngBefore = s.world.rng.state ?? null, fire = heads("firearm"), quick = heads("quick"), again = heads("firearm");
+  const bosses = Array.from({length: 50}, (_, i) => ({x: p.x + i * .37, y: p.y, stats: {boss: true}}));
+  for (const b of bosses) Sim.gore(s, b, 1, 0, {combat: "firearm"});
+  const fly = s.effects.filter(e => e.head).at(-1), land = fire.first?.splats.at(-1);
+  check("gore: armas de fogo arrancam mais cabeças do que lâminas rápidas, sempre igual, e a cabeça voa e cai numa poça",
+    fire.got > quick.got && quick.got > 0 && fire.got === again.got && fire.first.splats.length === Data.gore.trail + 1 &&
+    land.head >= 0 && land.head <= 2 && land.at > s.elapsed && fly && fly.head.tx > fly.x && (s.world.rng.state ?? null) === rngBefore,
+    fire.got + " vs " + quick.got);
+  const capped = {x: p.x, y: p.y, stats: {}, headless: true}, count = (s.world.splats ?? []).length;
+  Sim.gore(s, capped, 1, 0, {combat: "firearm"});
+  check("gore: sem cabeça duas vezes não; o chefe nunca perde a cabeça", (s.world.splats ?? []).length === count && bosses.every(b => !b.headless));
 }
 
 {
@@ -3425,7 +3447,8 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   run(s, 1000);
   check("waves: first wave starts after the intermission", s.waves?.wave === 1 && s.waves.phase === "active", JSON.stringify(s.waves));
   check("waves: wave infected spawn", s.world.enemies.some(z => z.origin === "wave" && z.hp > 0));
-  check("waves: infected head for the shelter door", s.world.enemies.filter(z => z.origin === "wave").every(z => z.chaseX === s.world.base.door.x && z.chaseY === s.world.base.door.y));
+  { const house = Sim.arenaHouse(s), cx = house.x + house.w / 2, cy = house.y + house.h / 2;
+    check("waves: infected head for the farmhouse", s.world.enemies.filter(z => z.origin === "wave").every(z => z.chaseX === cx && z.chaseY === cy)); }
   s.waves.points = 100;
   check("waves: medical items are for sale", ["bandage", "painkiller", "disinfectant", "splint"].every(id => Data.waves.stash.some(e => e.id === id)));
   check("waves: stash refuses during a wave", !Sim.buyWave(s, "ammo") && s.waves.points === 100);
@@ -3482,6 +3505,59 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("waves: clear bonus grows with the wave", s.waves.phase === "intermission" && s.waves.points === points + 50 + 10 * 5, s.waves.points - points);
   const loaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
   check("waves: power-up timers are not saved", loaded.waves.doublepoints === undefined && loaded.waves.drops === undefined);
+}
+// Arcade arena: the farm, the bed as the loss line, infected head for the farmhouse, travel closed.
+{
+  const s = fresh("waves");
+  const bed = Sim.arenaBed(s), house = Sim.arenaHouse(s);
+  check("arena: starts inside the farmhouse on Westfields", s.world.region === "fields" && bed && house && s.player.x > house.x && s.player.x < house.x + house.w);
+  s.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
+  const z = World.infected(s.world, "arena-bed-test", bed.x + .8, bed.y, "walkers", () => .5, "wave");
+  s.world.enemies.push(z);
+  run(s, 1);
+  check("arena: an infected at the bed ends the run", s.player.hp <= 0 && s.deathCause === "an infected that reached the bed", s.player.hp + " " + s.deathCause);
+}
+// Arena obstacles: broken fence round the house, a tractor, a car and hay bales, all solid; the infected still reach the bed;
+// the same farm comes back after a reload; the main game gets none of it.
+{
+  const s = fresh("waves"), tiles = s.world.tiles, props = k => tiles.filter(t => t.prop === k);
+  check("arena props: fence, tractor, car and hay bales are placed", props("fence").length > 20 && props("tractor").length === 4 && props("car").length === 2 && props("hay").length >= 24,
+    ["fence", "tractor", "car", "hay"].map(k => k + " " + props(k).length).join(", "));
+  check("arena props: every obstacle tile is solid", tiles.filter(t => t.prop).every(t => t.solid));
+  const bed = Sim.arenaBed(s), w = s.world;
+  check("arena props: the infected can still reach the bed from every corner", [[3, 3], [w.width - 4, 3], [3, w.height - 4], [w.width - 4, w.height - 4]]
+    .every(([x, y]) => World.route(w, x, y, bed.x, bed.y, 1, true).length > 0));
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("arena props: a reload keeps the same obstacles", back.world.tiles.every((t, i) => t.prop === tiles[i].prop && t.solid === tiles[i].solid));
+  check("arena props: none in the main game", !fresh("normal").world.tiles.some(t => t.prop));
+}
+// Arena map: a small square round the farmhouse, the only building; no exits, no other houses; infected spawn close by.
+{
+  const s = fresh("waves"), w = s.world, house = Sim.arenaHouse(s);
+  check("arena map: small, one house, no exits", w.width === 44 && w.height === 44 && w.buildings.length === 1 && !w.homes.length &&
+    !w.objects.some(o => o.action === "travel" || o.kind === "car" || String(o.action).startsWith("ledger")) && w.tiles.every(t => !t.building || t.building === house.id), w.width + " " + w.buildings.length);
+  check("arena map: fenced at the edge", w.tiles.filter(t => t.x === 0 || t.y === 0 || t.x === w.width - 1 || t.y === w.height - 1).every(t => t.solid));
+  s.waves = {wave:1, phase:"active", timer:0, budget:6, spawnTimer:0, points:0, kills:0};
+  run(s, 300);
+  const c = {x:house.x + house.w / 2, y:house.y + house.h / 2}, spawned = w.enemies.filter(z => z.origin === "wave");
+  check("arena map: infected spawn close to the house", spawned.length > 0 && spawned.every(z => Math.hypot(z.x - c.x, z.y - c.y) < 18), spawned.length + "");
+}
+// Critical kills: now and then a wave kill throws ribs, guts and chunks that land, then fade away; never in the main game.
+{
+  const s = fresh("waves"), house = Sim.arenaHouse(s), at = {x:house.x - 6, y:house.y + 2};
+  s.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:99, points:0, kills:0};
+  Sim.critical(s, at);
+  const parts = s.world.gore ?? [];
+  check("critical: the body bursts into ribs and guts", parts.length === Data.waves.gore.pieces.length && parts.some(b => b.kind === "ribs") && parts.some(b => b.kind === "guts"));
+  check("critical: the label shows in red", s.effects.some(e => e.text === Data.waves.gore.label));
+  run(s, 60);
+  check("critical: the parts land and stay near the body", parts.every(b => b.z === 0 && Math.hypot(b.x - at.x, b.y - at.y) < 6));
+  run(s, Math.ceil(Data.waves.gore.life / .033) + 5);
+  check("critical: the parts fade away", !(s.world.gore ?? []).length);
+  let crits = 0; for (let k = 0; k < 400; k++) { s.waves.kills = k; if ((Math.imul(k * 31 + 5, 2654435761) >>> 0) / 4294967296 < Data.waves.gore.chance) crits++; }
+  check("critical: only some kills", crits > 20 && crits < 90, crits + "/400");
+  const n = fresh("normal"); run(n, 30);
+  check("critical: none in the main game", !n.world.gore);
 }
 // Arcade levels: Easy, Moderate and Hard scale the infected per wave; all three are parallel modes with waves on.
 {

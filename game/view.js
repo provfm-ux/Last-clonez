@@ -25,6 +25,48 @@ const View = (() => {
     ctx.globalAlpha = 1;
   }
 
+  // Combat effects (Pixel Lab, tools/pixelforge `fx`): 64 x 48 cells, anchor at the cell centre. Rows: 0 muzzle flash (4,
+  // pointing right), 1 gun smoke (8), 2 blood spray (8, thrown right), 3 severed heads (3), 4 blood pools (4).
+  let fxAtlas = null;
+  function fxReady() {
+    if (!fxAtlas && typeof Image !== "undefined") { fxAtlas = new Image(); fxAtlas.src = "assets/fx/fx.png?v=1"; }
+    return Boolean(fxAtlas?.complete && fxAtlas.naturalWidth > 0);
+  }
+  function fxCell(row, col, x, y, k = 1, angle = 0, flip = false) {
+    ctx.save(); ctx.translate(Math.round(x), Math.round(y));
+    if (angle) ctx.rotate(angle);
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(fxAtlas, col * 64, row * 48, 64, 48, -32 * k, -24 * k, 64 * k, 48 * k);
+    ctx.restore();
+  }
+  const screenDir = (dx, dy) => [(dx - dy) * halfW, (dx + dy) * halfH];
+  // A shot: a flash at the muzzle with a warm glow on the ground for the first tenth of a second, then a smoke puff rising.
+  function drawShot(effect) {
+    const e = (effect.span || .9) - effect.life, {dx, dy} = effect.shot, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+    const wx = effect.x + ux * .45, wy = effect.y + uy * .45, [mx, my] = p(wx, wy, 20), [sx, sy] = screenDir(ux, uy);
+    if (e < .12) {
+      glow(wx, wy, "#ffcf7a", 70, (1 - e / .12) * .55);
+      fxCell(0, Math.min(3, Math.floor(e / .03)), mx, my, .9, Math.atan2(sy, sx));
+    }
+    if (e > .05 && e < .85) {
+      ctx.globalAlpha = Math.min(1, (.85 - e) * 3);
+      fxCell(1, Math.min(7, Math.floor((e - .05) / .1)), mx + sx / Math.hypot(sx, sy) * 6 + e * 4, my - e * 16, 1);
+      ctx.globalAlpha = 1;
+    }
+  }
+  // Blood thrown away from the blow (the sprite throws right: mirrored when the blow goes left on screen).
+  function drawSpray(effect) {
+    const t = 1 - effect.life / (effect.span || .45), [sx] = screenDir(effect.dx ?? 1, effect.dy ?? 0), [x, y] = p(effect.x, effect.y, 18);
+    fxCell(2, Math.min(7, Math.floor(t * 8)), x + (sx < 0 ? -8 : 8), y, .8, 0, sx < 0);
+  }
+  // A head taken off: it spins along an arc to where it lands (the splat with the same head shows it from then on).
+  function drawFlyingHead(effect) {
+    const t = 1 - effect.life / (effect.span || .7), {n, tx, ty, spin} = effect.head;
+    const wx = effect.x + (tx - effect.x) * t, wy = effect.y + (ty - effect.y) * t, [x, y] = p(wx, wy, 26 * (1 - t) + 34 * Math.sin(t * Math.PI));
+    fxCell(3, n, x, y, .42, spin * t * Math.PI * 3);
+    if (t < .6) { ctx.fillStyle = BLOOD[2]; ctx.fillRect(Math.round(x - spin * 6 * t), Math.round(y + 4 + 10 * t), 2, 2); }
+  }
+
   // Screen shake (game-feel): effects with an `impact` add trauma; the shake is trauma^2 on the final draw offset only,
   // decays in real time and never touches the simulation or the cached ground. Off with Reduce flicker.
   const feltImpacts = new WeakSet(), shakeDecay = 1.2;
@@ -197,19 +239,49 @@ const View = (() => {
       }
       const floors = {home: t.room ? "#80735f" : "#787d69", clinic: "#708078", market: "#7d8071", workshop: "#6b6354", police: "#6d7669", fuel: "#747566"};
       if (building?.compact) floors.home = t.room === "Bedroom" ? "#6c665b" : building.color;
-      const color = autumn(surfaces[t.surface] || floors[building?.type] || world.zones[t.zone].color);
+      const base = surfaces[t.surface] || floors[building?.type] || world.zones[t.zone].color;
+      const color = t.surface === "grass" ? livingGrass(base) : autumn(base);
       const variance = t.surface === "water" ? Math.floor(t.tint * 6 - 3) : Math.floor(t.tint * 14 - 7) + ((t.x + t.y) % 2 ? -3 : 4);
       t.color = tint(color, variance);
+      if (t.surface === "grass") t.grassColor = tint(color, Math.floor(t.tint * 4 - 2));   // textured grass: barely varies
     }
   }
 
   const BLOOD = ["#4a0c0f", "#6a1216", "#8c1a1c", "#2c070a"];
   const GROUND_BLOOD = "#53333765";
   const dot = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+  // Critical-kill gore (Sim critical): ribs, guts and chunks in flight, then lying in the grass and fading out.
+  const BONE = ["#e8dcc4", "#b8a890"], GUTS = ["#c86a72", "#9a4850", "#e08a8c"];
+  function gore(list) {
+    const fade = Data.waves.gore.fade, life = Data.waves.gore.life;
+    for (const b of list) {
+      const [gx, gy] = p(b.x, b.y, b.z * 32), turn = b.spin % 2, x = 0, y = 0;
+      ctx.globalAlpha = Math.min(1, (life - b.age) / fade);
+      if (b.z > 0) dot(...p(b.x, b.y), 10, 3, "#0d120f50");                         // shadow while it flies
+      ctx.save(); ctx.translate(Math.round(gx), Math.round(gy)); ctx.scale(1.8, 1.8);
+      if (b.kind === "ribs") {
+        dot(x - 1, y - 8, 2, 12, BONE[1]);                                           // spine
+        for (let r = 0; r < 4; r++) { const w = 9 - r; dot(x - w + 1, y - 7 + r * 3, w - 1, 2, BONE[0]); dot(x + 1, y - 7 + r * 3, w - 1, 2, BONE[0]);
+          dot(x - w + 1, y - 6 + r * 3 + turn, 2, 1, BLOOD[2]); }
+        dot(x - 3, y + 4, 6, 2, BLOOD[1]);
+      } else if (b.kind === "guts") {
+        for (let i = 0; i < 7; i++) { const u = i * 2 - 7, v = Math.round(Math.sin(i * 1.3 + b.spin) * 3);
+          dot(x + (turn ? v : u), y + (turn ? u / 2 : v), 4, 3, GUTS[i % 2]); }
+        dot(x - 1, y - 1, 2, 1, GUTS[2]);
+      } else { dot(x - 3, y - 2, 6, 4, BLOOD[1]); dot(x - 2, y - 2, 3, 2, GUTS[1]); dot(x + 1 - turn, y, 2, 1, BONE[0]); }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
   function bloodPool(wx, wy, rx, ry, seed) {
     const ring = (k, color) => poly(Array.from({length: 10}, (_, i) => p(wx + Math.cos(i / 10 * 6.283) * rx * k * (1 + .18 * Math.sin(seed + i * 2.3)), wy + Math.sin(i / 10 * 6.283) * ry * k)), color);
     ring(1, BLOOD[3]); ring(.72, BLOOD[0]); ring(.34, BLOOD[1]);
     const [hx, hy] = p(wx - rx * .2, wy - ry * .1); dot(hx, hy, 3, 2, BLOOD[2]);
+  }
+  // Grass stays mostly green (only a quarter of the way to the autumn ochre): the dry look read as dead ground.
+  function livingGrass(hex) {
+    const a = Number.parseInt(hex.slice(1, 7), 16), b = Number.parseInt(autumn(hex).slice(1, 7), 16);
+    return "#" + [16, 8, 0].map(k => Math.round((a >> k & 255) * .75 + (b >> k & 255) * .25).toString(16).padStart(2, "0")).join("");
   }
   const TUFTS = ["#2a3a22", "#4b5f38", "#364a2a", "#5d6e42"].map(autumn);
   const WALL_OUT = ["#667369", "#454e44", "#343f35"].map(autumn), WALL_IN = ["#727b6c", "#475248", "#39463e"].map(autumn);
@@ -217,7 +289,7 @@ const View = (() => {
   function microDetail(t) {
     const {x, y} = t, h = ((x * 73856093) ^ (y * 19349663)) >>> 0, at = (u, v) => p(x + u, y + v);
     if (t.surface === "grass" || t.surface === "field") {
-      for (let k = 0; k < 6; k++) { const q = ((h + k * 977) * 2246822519) >>> 0, [px, py] = at(.12 + (q % 76) / 100, .12 + ((q >> 7) % 76) / 100);
+      if (!(t.surface === "grass" && groundReady())) for (let k = 0; k < 6; k++) { const q = ((h + k * 977) * 2246822519) >>> 0, [px, py] = at(.12 + (q % 76) / 100, .12 + ((q >> 7) % 76) / 100);
         dot(px, py - 3, 2, 4, TUFTS[k % 3]); if (k === 2) dot(px + 2, py - 2, 2, 3, TUFTS[3]); }
       if (t.nearHome && h % 17 === 0) {
         const [px, py] = at(.64, .62);
@@ -265,11 +337,40 @@ const View = (() => {
     }
   }
 
+  // Ground textures (Pixel Lab tiles, built by tools/pixelforge `ground`): one atlas of 64 x 32 cells. Row 0 = grass DETAIL
+  // (black / white at low alpha over the tile's own colour, so grass keeps one even colour) by corner mask: 1 bottom, 2 left,
+  // 4 right, 8 top corner in tall grass. Rows 1-3 = full colour: asphalt (4 + 4 puddles), path (4 slabs + 4 gravel),
+  // dirt (4 + 4 mud). Drawn into the cached ground chunks only; until the atlas loads the plain diamonds stand in.
+  let groundAtlas = null;
+  function groundReady() {
+    if (!groundAtlas && typeof Image !== "undefined") { groundAtlas = new Image(); groundAtlas.src = "assets/ground/ground.png?v=1"; }
+    return Boolean(groundAtlas?.complete && groundAtlas.naturalWidth > 0);
+  }
+  const gHash = (x, y) => ((((x * 73856093) ^ (y * 19349663)) >>> 0) * 2654435761 >>> 0) / 4294967296;
+  // Tall grass grows in patches: smooth value noise over the tile corners (a fixed function of position, never rng()).
+  function tallCorner(x, y) {
+    const S = 6, gx = Math.floor(x / S), gy = Math.floor(y / S), fx = x / S - gx, fy = y / S - gy;
+    const ease = v => v * v * (3 - 2 * v), u = ease(fx), v = ease(fy);
+    const top = gHash(gx, gy) * (1 - u) + gHash(gx + 1, gy) * u, bottom = gHash(gx, gy + 1) * (1 - u) + gHash(gx + 1, gy + 1) * u;
+    return top * (1 - v) + bottom * v > .7;
+  }
+  const GROUND_ROW = {grass: 0, asphalt: 1, path: 2, concrete: 2, trail: 2, field: 3};
+  function groundCell(t) {
+    const row = GROUND_ROW[t.surface];
+    if (row === undefined || t.building || t.room) return null;
+    const {x, y} = t, h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+    if (row === 0) return [0, (tallCorner(x, y + 1) ? 1 : 0) | (tallCorner(x, y) ? 2 : 0) | (tallCorner(x + 1, y + 1) ? 4 : 0) | (tallCorner(x + 1, y) ? 8 : 0)];
+    const rare = row === 1 ? h % 13 === 0 : row === 3 ? h % 9 === 0 : t.surface === "trail";   // puddle, mud, gravel
+    return [row, h % 4 + (rare ? 4 : 0)];
+  }
+
   function tileArt(t) {
     const {x, y} = t;
     const a = p(x, y), b = p(x + 1, y), c = p(x + 1, y + 1), d = p(x, y + 1);
     const points = [a, b, c, d];
-    poly(points, t.color, t.surface === "water" ? null : (t.surface === "grass" || t.surface === "field" || t.surface === "sand") ? "#101b1318" : "#101b1349");
+    const cell = groundReady() && groundCell(t), even = cell && cell[0] === 0;   // textured grass: no tile edge, one even colour
+    poly(points, even ? t.grassColor : t.color, t.surface === "water" || even ? null : (t.surface === "grass" || t.surface === "field" || t.surface === "sand") ? "#101b1318" : "#101b1349");
+    if (cell) ctx.drawImage(groundAtlas, cell[1] * 64, cell[0] * 32, 64, 32, a[0] - 32, a[1], 64, 32);
     if (t.surface === "asphalt") {
       const town = t.roadLine === undefined;
       if ((town ? x === 29 : t.roadLine === "y") && y % 4 < 2) line(p(x+.5,y+.08),p(x+.5,y+.88),"#c4ae737d",2);
@@ -1078,9 +1179,53 @@ const View = (() => {
     for (const [u, v, z] of [[-.6, .44, 7], [.2, .44, 5], [.7, .44, 9], [-.2, .44, 9]]) dot(...at(u, v, z), 3, 2, rust[1]);
     for (const [u, v] of [[-.2, .58], [.3, .64], [.05, -.6], [.72, .56], [-.7, -.55]]) dot(...at(u, v, 0), 2, 1, "#a8c4cc");  // glass on the road
   }
+  function fencePiece(alongX, broken) {
+    const at = (u, v, z) => alongX ? p(u, v, z) : p(v, u, z), wood = "#7a5a3a", dark = "#4e3824";
+    for (const u of [-.45, .45]) { line(at(u, 0, 0), at(u, 0, 17), dark, 4); line(at(u, 0, 0), at(u, 0, 17), wood, 2); }
+    line(at(-.45, 0, 6), at(.45, 0, 6), wood, 3);
+    if (broken) { line(at(-.45, 0, 13), at(.05, 0, 13), wood, 3); line(at(.12, 0, 12), at(.45, .12, 1), dark, 3); }
+    else line(at(-.45, 0, 13), at(.45, 0, 13), wood, 3);
+  }
+  function tractor() {
+    const red = ["#b0402a", "#8a301e", "#6a2416"], tyreDark = "#1a1918", wheel = (u, v, r) => {
+      const [x, y] = p(u, v, r); ctx.fillStyle = tyreDark; ctx.beginPath(); ctx.ellipse(x, y, r * .9, r, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = "#c8a040"; ctx.beginPath(); ctx.ellipse(x, y, r * .35, r * .4, 0, 0, 6.3); ctx.fill(); };
+    shadow(0, 0, 60, 26, "#0d120f70");
+    wheel(-.5, -.72, 17); wheel(.62, -.55, 10);                                         // far wheels
+    box(-.15, -.32, 8, 1.05, .64, 12, red);                                            // engine
+    box(-.15, -.32, 20, .55, .64, 2, ["#5a5a56", "#3e3e3a", "#2e2e2a"]);              // grille top
+    box(-.85, -.45, 10, .72, .9, 8, red);                                              // rear body
+    box(-.7, -.2, 18, .3, .4, 8, ["#2e2e2a", "#1e1e1c", "#141412"]);                   // seat
+    for (const [u, v] of [[-.82, -.4], [-.82, .4], [-.25, -.4], [-.25, .4]]) line(p(u, v, 18), p(u, v, 44), "#3a3a36", 2);   // roll frame
+    box(-.84, -.42, 44, .62, .84, 2, ["#8a301e", "#6a2416", "#4a1a10"]);              // canopy
+    line(p(.6, -.2, 20), p(.6, -.2, 36), "#2a2826", 3);                               // exhaust
+    wheel(-.5, .72, 17); wheel(.62, .55, 10);                                          // near wheels
+    dot(...p(.2, .33, 12), 6, 3, rust[0]); dot(...p(-.4, .46, 14), 4, 2, rust[1]);     // rust patches
+    poly([p(.95, .1, 0), p(1.2, .3, 0), p(1.0, .45, 0)], "#1a120ca0");                // oil stain
+  }
+  function parkedCar() {
+    const paint = ["#4a6a8a", "#36506a", "#283c50"];
+    poly([p(-1, -.55, 0), p(1, -.55, 0), p(1, .55, 0), p(-1, .55, 0)], "#0b090860");
+    for (const u of [-.55, .5]) for (const v of [-.46, .46]) dot(...p(u, v, 2), 5, 4, "#151315");
+    box(-.9, -.44, 3, 1.8, .88, 10, paint);
+    box(-.45, -.38, 13, .9, .76, 8, ["#a8c4cc", "#6a8a98", "#58707c"]);              // glass
+    box(-.43, -.36, 21, .86, .72, 1, paint);                                          // roof
+    dot(...p(.9, -.3, 8), 3, 2, "#f0e8c8"); dot(...p(.9, .3, 8), 3, 2, "#f0e8c8");    // headlights
+    dot(...p(-.2, .44, 6), 4, 1, "#1e2a36");                                           // door line
+  }
   Object.assign(pieceArt, {
     "w-wreck-x":[160, 96, 80, 62, () => burntCar(true)],
     "w-wreck-y":[160, 96, 80, 62, () => burntCar(false)],
+    // Arcade farm obstacles (see `arenaProps`).
+    "a-hay":[72, 64, 36, 42, () => { shadow(0, .1, 26, 11, "#0d120f70"); box(-.45, -.45, 0, .9, .9, 20, ["#ecd05a", "#c9a834", "#a68826"]);
+      for (const v of [-.18, .18]) { line(p(-.45, v, 20), p(.45, v, 20), "#7a5a22", 2); line(p(.45, v, 20), p(.45, v, 0), "#6a4c1c", 2); }
+      for (const u of [-.3, .1, .3]) dot(...p(u, .45, 12), 2, 1, "#f6e48a"); }],
+    "a-fence-x":[72, 56, 36, 40, () => fencePiece(true, false)],
+    "a-fence-y":[72, 56, 36, 40, () => fencePiece(false, false)],
+    "a-fence-x-broken":[72, 56, 36, 40, () => fencePiece(true, true)],
+    "a-fence-y-broken":[72, 56, 36, 40, () => fencePiece(false, true)],
+    "a-tractor":[176, 140, 88, 92, tractor],
+    "a-car":[160, 96, 80, 62, parkedCar],
     "w-bags":small(() => { shadow(0, 0, 12, 4, "#0d120f70");
       for (const [x, y, r, c] of [[-.12, .04, 6, "#1d1f22"], [.1, -.06, 7, "#24262a"], [.02, .14, 5, "#2f4a32"], [-.02, -.12, 5, "#1d1f22"]]) {
         const [sx, sy] = p(x, y, 4); ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(sx, sy, r, r * .8, 0, 0, 6.3); ctx.fill();
@@ -1184,7 +1329,21 @@ const View = (() => {
       }
     }
     wreckage(world, list, taken, clearOf, hash);
+    if (world.arenaProps) arenaProps(world, list);
     return list;
+  }
+  // Arcade farm obstacles (Sim.arenaProps marks the solid tiles): a bale or fence piece on every tile, one tractor or car per anchor.
+  function arenaProps(world, list) {
+    for (let y = 0; y < world.height; y++) for (let x = 0; x < world.width; x++) {
+      const t = world.tiles[y * world.width + x];
+      if (!t.prop) continue;
+      const id = "arena-" + x + "-" + y;
+      if (t.prop === "hay") list.push({id, kind:"a-hay", x:x + .5, y:y + .5, building:null, active:true, decor:true});
+      else if (t.prop === "fence") list.push({id, kind:(t.propAnchor === "fence-y" ? "a-fence-y" : "a-fence-x") + ((x * 5 + y * 3) % 4 ? "" : "-broken"),
+        x:x + .5, y:y + .5, building:null, active:true, decor:true});
+      else if (t.propAnchor === "tractor") list.push({id, kind:"a-tractor", x:x + 1, y:y + 1, building:null, active:true, decor:true});
+      else if (t.propAnchor === "car") list.push({id, kind:"a-car", x:x + 1, y:y + .5, building:null, active:true, decor:true});
+    }
   }
 
   // Wreckage: burnt-out cars on the roads, rubbish, papers and glass on roads and pavements. View only, like the dressing:
@@ -2724,15 +2883,16 @@ const View = (() => {
     if (!charactersReady()) return false;
     const entry = charEntries.get(characterFor(a, isPlayer)), t = entry?.tiers[charTier];
     if (!t) return false;
-    // Reaching (infected winding up, swinging or holding the player): arms out. Straight on (S, N) the diagonal towards the victim.
-    const reachSrc = reachSide && entry.reach?.[charTier], reachImg = reachSrc && charImage(reachSrc.file);
-    const reaching = Boolean(reachImg && decoded(reachImg, reachSrc.cell));
     // The player's sheets are recoloured with a mask: an animation counts as ready only once its mask is decoded too,
     // until then the walk or idle sheet stands in (never the procedural figure).
     const rcs = isPlayer && entry.recolor?.[charTier];
     const maskReady = (key, img) => !rcs?.[key] || decoded(charImage(rcs[key]), [img.naturalWidth / 8, 1], img.naturalHeight);
-    const named = !reaching && anim && entry[anim[0]]?.[charTier], namedImg = named && charImage(named.file);
+    const named = anim && entry[anim[0]]?.[charTier], namedImg = named && charImage(named.file);
     const posed = Boolean(namedImg && decoded(namedImg, named.cell, named.frames) && maskReady(anim[0] + "Mask", namedImg));
+    // Reaching (infected holding on, or winding up / swinging without a drawn strike): arms out. Straight on (S, N) the
+    // diagonal towards the victim.
+    const reachSrc = !posed && reachSide && entry.reach?.[charTier], reachImg = reachSrc && charImage(reachSrc.file);
+    const reaching = Boolean(reachImg && decoded(reachImg, reachSrc.cell));
     const walk = a.moving && !reaching && !posed ? entry.walk?.[charTier] : null;   // baked walk cycle: rows = 8 frames, columns = 8 directions
     const walkImg = walk && charImage(walk.file);
     const baked = Boolean(walkImg && decoded(walkImg, walk.cell, walk.frames) && maskReady("walkMask", walkImg));
@@ -2783,8 +2943,17 @@ const View = (() => {
       }
     }
     const left = Math.round(x - src.anchor[0] * z + dx), top = Math.round(y - src.anchor[1] * z * squash + dy);
+    // Head taken off (Data.gore): everything above the neck line of the look table (or 78 % up) is clipped, a stump drawn.
+    const neck = a.headless ? top + (src.anchor[1] - (entry.looks?.[charTier]?.lines?.[0] ?? src.cell[1] * .78)) * z * squash : null;
+    if (neck !== null) { ctx.save(); ctx.beginPath(); ctx.rect(left - 8, neck, src.cell[0] * z + 16, src.cell[1] * z * 2); ctx.clip(); }
     ctx.drawImage(sheet, index * src.cell[0], frame * src.cell[1], src.cell[0], src.cell[1],
       left, top, Math.round(src.cell[0] * z), Math.round(src.cell[1] * z * squash));
+    if (neck !== null) {
+      ctx.restore();
+      const w = Math.max(3, Math.round(src.cell[0] * z * .28)), h = Math.max(2, Math.round(w * .45));   // the stump: dark rim, wet top
+      dot(x + dx - w / 2, neck - h / 2, w, h, BLOOD[3]);
+      dot(x + dx - w / 2 + 1, neck - h / 2, Math.max(1, w - 2), Math.max(1, h - 1), BLOOD[1]);
+    }
     const hand = posed ? named.hands?.[frame]?.[index] : baked ? walk.hands?.[frame]?.[index] : t.hands?.[index];   // the weapon hand on this pose
     if (hand) charHand = [left + hand[0] * z, top + hand[1] * z];
     if (posed) charAnim = anim[0];
@@ -2836,7 +3005,10 @@ const View = (() => {
     // Held weapon angle, and the baked player animation that goes with it (raised, swing, follow-through; guard or aim when ready).
     const weaponPhase = swing ? (guns.has(heldId) ? (a.swing > .145 ? 5 : a.swing > .09 ? 1 : 4) :
       chopWeapons.has(heldId) ? chopPhase(a.swing) : a.swing > .125 ? 0 : a.swing > .06 ? 4 : 3) : pose === "ready" ? (guns.has(heldId) ? 4 : 0) : 6;
-    const anim = !isPlayer || !alive ? null : swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
+    // An infected with a drawn strike (Pixel Lab): wind-up, raised, claw, follow-through; holding on keeps the reach pose.
+    const clawing = lunging && state.grab?.id !== a.id && (a.windup > 0 || a.swing > 0);
+    const anim = !alive ? null : !isPlayer ? (clawing ? ["strike", a.windup > .16 ? 0 : a.windup > 0 ? 1 : a.swing > .08 ? 2 : 3] : null) :
+      swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
       pose === "ready" ? ["strike", guns.has(heldId) ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
       pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
     const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide, anim);
@@ -3290,11 +3462,12 @@ const View = (() => {
   let chunkWorld = null, chunkFrame = 0, fastGround = true;
 
   function chunkSignature(world, cx, cy, menu) {
-    if (menu) return darkLook ? "dm2" : -1;
+    const g = groundReady() ? "g" : "";                     // the ground atlas arriving redraws the cached chunks once
+    if (menu) return g + (darkLook ? "dm2" : -1);
     let n = 0;
     const x1 = Math.min(world.width, cx * CH + CH), y1 = Math.min(world.height, cy * CH + CH);
     for (let y = cy * CH; y < y1; y++) for (let x = cx * CH; x < x1; x++) if (world.explored[y * world.width + x]) n++;
-    return darkLook ? "d2:" + n : n;
+    return g + (darkLook ? "d2:" + n : n);
   }
 
   function buildChunk(world, key, cx, cy, menu, scale, signature, entry) {
@@ -4027,12 +4200,19 @@ const View = (() => {
     if (!menu) for (const b of world.splats ?? []) {        // blood where blows landed: a few rects each, under everything
       if (!onScreen(b.x, b.y) || !shown(b.x, b.y)) continue;
       const [bx, by] = p(b.x, b.y), k = b.size * 1.7, q = b.seed;
+      if (b.head !== undefined && state.elapsed < b.at) continue;           // still in the air (drawFlyingHead)
+      if (fxReady()) {                                                     // a blood pool sprite; a severed head lies on it
+        fxCell(4, q % 4, bx, by, b.size * .55);
+        if (b.head !== undefined) fxCell(3, b.head, bx, by - 3, .42, (q % 7 - 3) * .3, q % 2 === 1);
+        continue;
+      }
       dot(bx - 5 * k, by - 1 * k, Math.ceil(10 * k), Math.ceil(3 * k), BLOOD[0]);
       dot(bx - 3 * k + (q % 3), by - 2 * k, Math.ceil(5 * k), Math.ceil(2 * k), BLOOD[1]);
       dot(bx - 1 * k + (q % 2), by - 1.5 * k, Math.ceil(2 * k), Math.ceil(1 * k), BLOOD[2]);
       dot(bx + 4 * k + (q % 5), by + (q % 3 - 1) * k, Math.ceil(2 * k), Math.ceil(2 * k), BLOOD[1]);
       if (b.size > 1) dot(bx - 8 * k + (q % 4), by + 1 * k, Math.ceil(3 * k), Math.ceil(1 * k), BLOOD[1]);
     }
+    if (!menu && world.gore?.length) gore(world.gore);
     stack.sort((a,b)=>a.depth-b.depth);
     const reachable = state.mode === "play" ? Sim.attackTarget(state) : null;
     const combatFocus = reachable || state.target;
@@ -4179,7 +4359,9 @@ const View = (() => {
         ctx.fillText(Data.waves.drops.labels[d.kind],x,y);ctx.globalAlpha=1;
       }
       for(const effect of state.effects){
-        if (effect.burst) { drawBurst(effect); if (!effect.text) continue; }
+        if (effect.shot) { if (fxReady()) drawShot(effect); continue; }
+        if (effect.head) { if (fxReady()) drawFlyingHead(effect); continue; }
+        if (effect.burst) { drawBurst(effect); if (fxReady()) drawSpray(effect); if (!effect.text) continue; }
         const [x,y]=p(effect.x,effect.y,25+(1-effect.life)*23);
         ctx.globalAlpha=Math.min(1,effect.life*2);ctx.fillStyle=effect.color;ctx.font="800 15px monospace";ctx.textAlign="center";ctx.fillText(effect.text,x,y);ctx.globalAlpha=1;
       }
@@ -4338,5 +4520,5 @@ const View = (() => {
     c.font="700 10px monospace";c.fillStyle="#d6d7ba";c.textAlign="center";
     if(world.base)c.fillText("SHELTER",ox+10*unit,oy+40*unit+15);
   }
-  return {prepare,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing,autumn};
+  return {prepare,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing,autumn,groundCell};
 })();

@@ -197,11 +197,11 @@ const Data = (() => {
     laststand:{name:"Last Stand", desc:"Dense crowds, frequent hordes, limited supplies and infection from bites or other wounds.", count:140, hordes:"frequent", mix:"runners", damage:145, needs:140, loot:50, startHour:18, powerDays:0, waterDays:0, infection:"wounds"},
     // Arcade (parallel) mode, "I just want to kill zombies": three levels, no journal, no campaign. waveScale multiplies
     // the infected per wave and their health (sim.js updateWaves).
-    waveseasy:{name:"Kill zombies · Easy", desc:"Arcade waves at the house. Fewer, weaker infected; they hit softly.", parallel:true, waves:true, waveScale:.75,
+    waveseasy:{arena:true, name:"Kill zombies · Easy", desc:"Arcade waves at the house. Fewer, weaker infected; they hit softly.", parallel:true, waves:true, waveScale:.75,
       afterlifeChance:0, count:0, hordes:"off", damage:50, loot:140, needs:30, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
-    waves:{name:"Kill zombies · Moderate", desc:"Arcade waves at the house. Clear each wave, spend points at the stash, survive.", parallel:true, waves:true, waveScale:1,
+    waves:{arena:true, name:"Kill zombies · Moderate", desc:"Arcade waves at the house. Clear each wave, spend points at the stash, survive.", parallel:true, waves:true, waveScale:1,
       afterlifeChance:0, count:0, hordes:"off", damage:80, loot:140, needs:50, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
-    waveshard:{name:"Kill zombies · Hard", desc:"Arcade waves at the house. More infected, tougher, and they hit hard.", parallel:true, waves:true, waveScale:1.3,
+    waveshard:{arena:true, name:"Kill zombies · Hard", desc:"Arcade waves at the house. More infected, tougher, and they hit hard.", parallel:true, waves:true, waveScale:1.3,
       afterlifeChance:0, count:0, hordes:"off", damage:120, loot:140, needs:70, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true}
   };
   // Waves mode (sim.js updateWaves): budget grows each wave; kills pay points; the stash sells between waves, CoD Zombies style.
@@ -218,6 +218,8 @@ const Data = (() => {
     drops:{chance:.06, life:20, reach:.9, kinds:["maxammo", "doublepoints", "instakill", "nuke"], doublepoints:20, instakill:15, nukePoints:400,
       ammo:{ammo:20, rifleammo:10}, labels:{maxammo:"MAX AMMO", doublepoints:"DOUBLE POINTS", instakill:"INSTA-KILL", nuke:"KABOOM"}},
     // Onomatopoeia on a quarter of wave kills, by weapon family.
+    // Critical kills, now and then: the body bursts into ribs, guts and chunks that fly out, land and fade (view only, never saved).
+    gore:{chance:.12, label:"CRITICAL", pieces:["ribs", "guts", "guts", "chunk", "chunk", "chunk"], life:20, fade:5, cap:36},
     wordChance:.25, words:{firearm:["BAM", "BLAM"], heavy:["THUNK", "CHOP"], blunt:["KRAK", "BONK"], quick:["SHLK"], reach:["SHNK"], unarmed:["POW"]},
     stash:[
       {id:"ammo", price:15, qty:10}, {id:"machete", price:40}, {id:"axe", price:60},
@@ -420,6 +422,9 @@ const Data = (() => {
   // weapon, 2 one lone walker comes in through the shelter door (no grab, low health), 3 close the door. Hints say both the
   // touch button and the key.
   const splats = {cap:80};
+  // Gore (drawing only, no effect on the fight): a killing blow can take the head off, by weapon family. It flies
+  // fly[0]..fly[1] tiles away from the blow in `flight` seconds, leaving `trail` blood splats, and stays on the ground.
+  const gore = {chance:{unarmed:0, quick:.12, blunt:.15, reach:.15, heavy:.4, firearm:.45}, fly:[.9, 1.6], flight:.7, trail:3};
   // At night your eyes adjust: shapes are visible about 3 tiles away even on a moonless night (more under a bright moon).
   const nightSight = {base:3, moon:2.5};
   // Chance per hour asleep that an infected forces a door of your building: open/broken door, or closed but not boarded.
@@ -979,6 +984,6 @@ const Data = (() => {
       text:"Good to hear your voice. Keep the supplies. I’d put you on the rota, but the pigeon ate the corner with your name on it."
     }
   };
-  return {pursuit,levelTuning,prologue,assist,setPieces,autoPause,specialInfected,randomFinds,hitFeel,splats,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
+  return {pursuit,levelTuning,prologue,assist,setPieces,autoPause,specialInfected,randomFinds,hitFeel,splats,gore,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
     rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,waves:waveRules,saveVersion:1};
 })();

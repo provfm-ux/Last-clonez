@@ -319,6 +319,11 @@ def reduce(frames, codes_, f, colours):
 AI_SRC = os.path.join(os.path.dirname(__file__), "..", "sources", "ai")
 AI_ANCHOR = (88, 168)                                   # feet of the idle cell pasted on the 176 x 176 first frame
 MIRROR = {"W": "E", "SW": "SE", "NW": "NE"}
+# Drawn strike (8 PixMiniMax frames) -> the game's 4. Player (a jab): guard, pulled back, arm out, pulling back; the third frame
+# often carries a drawn swoosh, so it is skipped. Infected (a claw): arms rising, raised high, lunge, claw down.
+STRIKE_PICK = (0, 1, 3, 5)
+ZOMBIE_STRIKE_PICK = (1, 3, 4, 5)
+DRAWN = ("walk", "run", "sneak", "strike")
 
 
 def ai_available(cid, name):
@@ -353,14 +358,23 @@ def _despeckle(a, colours, far=70):
     return a
 
 
-def ai_cycle(cid, name, colours):
+def _safe_hand(frame, ax, d):
+    """hand_point, or the anchor when the strip it searches is empty (a lunging infected; infected hold no weapon)."""
+    try:
+        return hand_point(frame, ax, d)
+    except ValueError:
+        return [float(ax), float(frame.shape[0] // 2)]
+
+
+def ai_cycle(cid, name, colours, strike_pick=STRIKE_PICK):
     """Pixel Lab frames (PixMiniMax, first frame = the clean HD idle cell) -> per direction ([rgba], [code], [hand], (mx, mt)),
-    cropped to one box for all directions so the atlas keeps a single cell and anchor."""
+    cropped to one box for all directions so the atlas keeps a single cell and anchor. A strike keeps STRIKE_PICK of its 8."""
     base = os.path.join(AI_SRC, cid, name)
+    pick = [i + 1 for i in strike_pick] if name == "strike" else range(1, F + 1)
     raw = {}
     for d in DIRS:
         src = MIRROR.get(d, d)
-        fr = [np.array(Image.open(os.path.join(base, f"{src}_{i}.png")).convert("RGBA")) for i in range(1, F + 1)]
+        fr = [np.array(Image.open(os.path.join(base, f"{src}_{i}.png")).convert("RGBA")) for i in pick]
         if d in MIRROR:
             fr = [f[:, ::-1].copy() for f in fr]
         raw[d] = [_despeckle(f, colours) for f in fr]
@@ -372,12 +386,17 @@ def ai_cycle(cid, name, colours):
     h0, w0 = alpha.shape                                # 176 x 176 (AI_ANCHOR), or larger for the big infected: feet 8 px up
     ax, ay = (w0 // 2, h0 - 8) if (w0, h0) != (176, 176) else AI_ANCHOR
     half = int(max(ax - xs.min(), xs.max() - ax)) + 2   # symmetric about the feet, so mirrored views share the anchor
-    x0, x1, y0, y1 = ax - half, ax + half + 1, ys.min() - 1, max(ys.max(), ay) + 2
+    y0, y1 = max(0, ys.min() - 1), max(ys.max(), ay) + 2
+    pad = max(0, half - ax, ax + half + 1 - w0, y1 - h0)     # a wide claw reaching the canvas edge: pad, never wrap
+    if pad:
+        raw = {d: [np.pad(f, ((0, pad), (pad, pad), (0, 0))) for f in fr] for d, fr in raw.items()}
+        ax += pad
+    x0, x1 = ax - half, ax + half + 1
     out = []
     for d in DIRS:
         frames = [f[y0:y1, x0:x1].copy() for f in raw[d]]
         codes_ = [_codes(f) for f in frames]
-        hands = [hand_point(f, ax - x0, d) for f in frames]
+        hands = [_safe_hand(f, ax - x0, d) for f in frames]
         out.append((frames, codes_, hands, (ax - x0, ay - y0)))
     return out
 
@@ -407,7 +426,7 @@ def build_character(out_dir, ch, rig):
     built = {}
     hd_colours = np.unique(np.concatenate([c[..., :3][c[..., 3] > 0] for c in hd]), axis=0).astype(np.int32)
     for name in ("walk", "strike", "run", "sneak", "hurt"):
-        if name in ("walk", "run", "sneak") and ai_available(cid, name):
+        if name in DRAWN and ai_available(cid, name):
             built[name] = ai_cycle(cid, name, hd_colours)   # drawn motion beats puppetry
             continue
         if name == "walk":
@@ -431,7 +450,7 @@ def build_character(out_dir, ch, rig):
     for name, per_dir in built.items():
         frames_n = len(per_dir[0][0])
         mx, mt = per_dir[0][3]
-        if name in ("walk", "run", "sneak") and ai_available(cid, name):
+        if name in DRAWN and ai_available(cid, name):
             mx, mt = mx - anchor[0], mt - anchor[1]          # ai_cycle returns the anchor in the cropped frame
         for tier in TIERS:
             idle, t = cells(tier)
@@ -471,15 +490,16 @@ def build(out_dir, only=None):
     json.dump(index, open(path, "w"), indent=1)
 
 
-def build_infected_walk(out_dir, only=None):
-    """Infected with Pixel Lab walk frames in sources/ai/<id>/walk (first frame = the finished, outlined HD idle cell):
-    the walk atlases are rebuilt from them in the final idle palette of each tier (already outlined, so `readable` skips
-    them). Run `looks --only <id>` afterwards: the look tables are measured on the idle palette, which the walk now uses."""
+def build_infected_walk(out_dir, only=None, name="walk"):
+    """Infected with Pixel Lab frames in sources/ai/<id>/<walk|strike> (first frame = the finished, outlined HD idle cell):
+    the walk (8 frames) or strike (4: wind-up, raised, claw, follow-through) atlases are rebuilt from them in the final idle
+    palette of each tier (already outlined, so `readable` skips them). Run `looks --only <id>` afterwards: the look tables
+    are measured on the idle palette, which these atlases use."""
     path = os.path.join(out_dir, "index.json")
     index = json.load(open(path))
     for ch in index["characters"]:
         cid = ch["id"]
-        if ch.get("category") not in ("infected", "boss") or (only and cid not in only) or not ai_available(cid, "walk"):
+        if ch.get("category") not in ("infected", "boss") or (only and cid not in only) or not ai_available(cid, name):
             continue
         def tier_cells(tier):
             t = ch["tiers"][tier]
@@ -487,23 +507,24 @@ def build_infected_walk(out_dir, only=None):
             return [a[:, d * t["cell"][0]:(d + 1) * t["cell"][0]] for d in range(8)], t
         hd, hd_t = tier_cells("hd")
         palette = lambda cells: np.unique(np.concatenate([c[..., :3][c[..., 3] > 0] for c in cells]), axis=0).astype(np.int32)
-        per_dir = ai_cycle(cid, "walk", palette(hd))
+        per_dir = ai_cycle(cid, name, palette(hd), ZOMBIE_STRIKE_PICK)
         ax, ay = per_dir[0][3]
+        n = len(per_dir[0][0])
         for tier in TIERS:
             idle, t = tier_cells(tier)
             f = t["scale"] / hd_t["scale"]
-            rows = [[None] * 8 for _ in range(F)]
+            rows = [[None] * 8 for _ in range(n)]
             cell = None
             for d in range(8):
                 frames = per_dir[d][0]
                 small, _, cell = reduce(frames, frames, f, palette(idle))
-                for i in range(F):
+                for i in range(n):
                     rows[i][d] = small[i]
             atlas = np.concatenate([np.concatenate(r, axis=1) for r in rows], axis=0)
-            fn = f"{cid}_walk_{tier}.png"
+            fn = f"{cid}_{name}_{tier}.png"
             Image.fromarray(atlas, "RGBA").save(os.path.join(out_dir, fn))
-            old = ch.get("walk", {}).get(tier, {})
-            ch.setdefault("walk", {})[tier] = {"file": fn, "cell": list(cell), "anchor": [round(ax * f), round(ay * f)], "frames": F,
-                                               "scale": t["scale"], **({"outline": old["outline"]} if "outline" in old else {})}
-        print(cid.ljust(16), "walk (Pixel Lab)")
+            old = ch.get(name, {}).get(tier, {}) or ch.get("walk", {}).get(tier, {})
+            ch.setdefault(name, {})[tier] = {"file": fn, "cell": list(cell), "anchor": [round(ax * f), round(ay * f)], "frames": n,
+                                             "scale": t["scale"], **({"outline": old["outline"]} if "outline" in old else {})}
+        print(cid.ljust(16), name, "(Pixel Lab)")
     json.dump(index, open(path, "w"), indent=1)

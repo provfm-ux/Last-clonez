@@ -1711,6 +1711,7 @@ const Sim = (() => {
   // Show hint asks for the marker, Survival never). `peek` returns the goal's place whatever the level (Show hint).
   function destinationFor(s, peek) {
     if (s.hideNavigation) return null;
+    if (s.waves && (s.waves.evaNear || s.waves.evaThreat > 0) && s.world.npc?.mode === "asleep") return {x:s.world.npc.x, y:s.world.npc.y};   // arcade: back to Eva
     const level = assistLevel(s), auto = peek || level === "guided" || level === "standard" && hintMarked(s);
     const goal = auto && s.world.region === Regions.home && pinnedGoal(s);
     const run = s.longHaul;
@@ -3236,7 +3237,8 @@ const Sim = (() => {
       }
     } else if (living === 0) {
       const bonus = cfg.clearBonus.base + cfg.clearBonus.perWave * w.wave;
-      w.phase = "intermission"; w.timer = demo ? cfg.demo.intermission : cfg.intermission; w.points += bonus; w.evaThreat = 0;
+      w.phase = "intermission"; w.timer = demo ? cfg.demo.intermission : cfg.intermission; w.points += bonus; w.evaThreat = 0; w.evaNear = false;
+      if (s.world.npc?.mode === "asleep" && s.world.npc.hp < 100) { s.world.npc.hp = 100; notify(s, "Eva sleeps on. She is all right."); }
       if (demo && w.wave >= cfg.demo.last) {                        // the demo is won: wave 20 cleared, survivor and Eva alive
         w.phase = "complete"; w.timer = 0;
         notify(s, "Wave " + w.wave + " cleared. Eva is safe. Demo complete.", true);
@@ -3284,18 +3286,28 @@ const Sim = (() => {
   }
   // Eva in her bed: infected must keep at her for Data.waves.eva.grace seconds to kill her. Pushing them back past `reach`
   // (or staggering them) stops the danger; the next attack starts from zero. Old saves without her put her back in the bed.
+  // Seconds of attack Eva survives in one wave at this level.
+  const evaSeconds = s => Data.waves.eva.seconds[s.difficulty] ?? Data.waves.eva.seconds.waves;
   function evaDanger(s, dt) {
     const w = s.waves, cfg = Data.waves.eva, bed = arenaBed(s);
     if (!bed) return false;
     if (s.world.npc.mode === "away") s.world.npc = sleepingEva(bed);
     const eva = s.world.npc;
     if (eva.mode !== "asleep") return false;
-    const attacking = waveLiving(s).some(z => distance(z, eva) < cfg.reach && !(z.stagger > 0));
+    const living = waveLiving(s), close = living.filter(z => distance(z, eva) < cfg.warn);
+    w.evaNear = close.length > 0;                          // the HUD and the arrow point at her while this holds
+    if (w.evaNear && !w.alerts?.eva) {                     // early warning, once a wave: time to get back to the bedroom
+      (w.alerts ??= {}).eva = true;
+      notify(s, "Infected heading for Eva's bed!", true);
+      hear(s, "near", close[0]);
+    }
+    const attacking = close.some(z => distance(z, eva) < cfg.reach && !(z.stagger > 0));
     if (!attacking) { w.evaThreat = 0; return false; }
     if (!w.evaThreat) notify(s, "EVA: they are at her bed. Drive them off!", true);
     w.evaThreat = (w.evaThreat ?? 0) + dt;
     eva.flash = .3;
-    if (w.evaThreat < cfg.grace) return false;
+    eva.hp = Math.max(0, eva.hp - 100 / evaSeconds(s) * dt);   // drains only while one is at the bed; refilled when the wave is cleared
+    if (eva.hp > 0) return false;
     Object.assign(eva, {hp:0, mode:"dead"});
     w.evaLost = true;
     s.deathCause = "infected that killed Eva in her bed";
@@ -5103,7 +5115,7 @@ const Sim = (() => {
               if (p.grabbed > 0 && s.grab && s.grab.id !== z.id) pinnedBite(s, z);   // held by another: this one bites
               else if (!tryGrab(s, z)) hurt(s, z);
             }
-            else if (npc.mode === "asleep") npc.flash = .5;   // arcade: the timer in evaDanger decides, not her health
+            else if (npc.mode === "asleep") npc.flash = .5;   // arcade: evaDanger drains her health at a fixed rate, not per hit
             else {
               npc.hp = Math.max(0, npc.hp - z.stats.damage * infectedDamage(s));
               npc.flash = .5;

@@ -3649,27 +3649,38 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   strong.enemies = [{...JSON.parse(JSON.stringify(atWave("waveshard", 17, 3).world.enemies.find(z => z.origin === "wave"))), x:story.player.x + 4, y:story.player.y, stats:undefined}];
   check("arcade continue: Story/Survival keep the 88 HP cap", (() => { try { Sim.restore(strong); return false; } catch { return true; } })());
 }
-// Endless Siege: Eva sleeps in the farmhouse bed from wave 1. Reaching her is not a loss; infected must keep at her for
-// Data.waves.eva.grace seconds. Driving them off stops the danger and a second attack starts from zero. The survivor is never hurt by it.
+// Endless Siege: Eva sleeps in the farmhouse bed from wave 1. An infected within Data.waves.eva.warn tiles gives a warning
+// and the arrow points at her; her health drains only while one is at the bed (`seconds` of attack per wave, by level),
+// and comes back when the wave is cleared. The survivor is never hurt by it.
 {
   const s = fresh("waves");
-  const bed = Sim.arenaBed(s), house = Sim.arenaHouse(s), eva = s.world.npc, grace = Data.waves.eva.grace;
+  const bed = Sim.arenaBed(s), house = Sim.arenaHouse(s), eva = s.world.npc, secs = Data.waves.eva.seconds.waves;
   check("arena: starts inside the farmhouse on Westfields", s.world.region === "fields" && bed && house && s.player.x > house.x && s.player.x < house.x + house.w);
   check("arena: Eva sleeps in the bed from the start", eva.id === "eva" && eva.mode === "asleep" && eva.hp > 0 && Math.hypot(eva.x - bed.x, eva.y - bed.y) < .01);
-  s.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
-  const z = World.infected(s.world, "arena-bed-test", eva.x + .8, eva.y, "walkers", () => .5, "wave");
+  s.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0, alerts:{}};
+  const z = World.infected(s.world, "arena-bed-test", eva.x + 3, eva.y, "walkers", () => .5, "wave");
   Object.assign(z, {cooldown:99});
   s.world.enemies.push(z);
-  const hold = secs => { for (let t = 0; t < secs && s.mode === "play"; t += .1) { z.x = eva.x + .8; z.y = eva.y; z.cooldown = 99; s.player.hp = 100; Sim.tick(s, .1, idle); } };
-  hold(grace * .6);
-  check("arena: an infected at the bed is not an instant loss", s.mode === "play" && eva.mode === "asleep" && s.waves.evaThreat > 0, s.waves.evaThreat);
-  z.x = eva.x + 4; z.y = eva.y; s.player.hp = 100; Sim.tick(s, .1, idle);
-  check("arena: driving it off stops the danger", s.mode === "play" && s.waves.evaThreat === 0);
-  hold(grace * .6);
-  check("arena: a second attack starts from zero", s.mode === "play" && s.waves.evaThreat < grace * .7, s.waves.evaThreat);
-  hold(grace);
+  const at = d => { z.x = eva.x + d; z.y = eva.y; z.cooldown = 99; z.path = []; };
+  at(3); s.player.hp = 100; Sim.tick(s, .1, idle);
+  check("arena: an infected 3 tiles from the bed warns before it gets there, Eva untouched", s.waves.evaNear && eva.hp === 100 &&
+    s.messages.some(m => /heading for Eva/.test(m.text ?? m)));
+  check("arena: the arrow points at Eva while she is in danger", (() => { const d = Sim.destination(s); return d && Math.hypot(d.x - eva.x, d.y - eva.y) < .01; })());
+  const hold = t => { for (let x = 0; x < t && s.mode === "play"; x += .1) { at(.8); s.player.hp = 100; Sim.tick(s, .1, idle); } };
+  hold(secs * .5);
+  check("arena: an infected at the bed drains her health, not an instant loss", s.mode === "play" && eva.mode === "asleep" && eva.hp > 30 && eva.hp < 70, eva.hp.toFixed(0));
+  at(4); s.player.hp = 100; Sim.tick(s, .1, idle); const kept = eva.hp;
+  check("arena: driving it off stops the drain (the damage stays for the wave)", s.mode === "play" && s.waves.evaThreat === 0 && kept > 30 && kept < 70);
+  hold(secs * .6);
   check("arena: Eva killed in her bed ends the run, the survivor unhurt", s.mode === "dead" && eva.mode === "dead" && s.player.hp > 0 &&
     /Eva/.test(s.deathCause), s.mode + " " + s.deathCause);
+  { const r = fresh("waves"), e = r.world.npc; r.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; e.hp = 40;
+    run(r, 2);
+    check("arena: clearing the wave gives Eva her health back", r.waves.phase === "intermission" && e.hp === 100); }
+  { const h = fresh("waveshard"), e = h.world.npc; h.waves = {wave:3, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
+    const q = World.infected(h.world, "hard-bed", e.x + .8, e.y, "walkers", () => .5, "wave"); q.cooldown = 99; h.world.enemies.push(q);
+    let t = 0; for (; t < 30 && h.mode === "play"; t += .1) { q.x = e.x + .8; q.y = e.y; q.cooldown = 99; h.player.hp = 100; Sim.tick(h, .1, idle); }
+    check("arena: on Hard Eva holds " + Data.waves.eva.seconds.waveshard + " s of attack at her bed (time to react)", Math.abs(t - Data.waves.eva.seconds.waveshard) < .6, t.toFixed(1) + " s"); }
   const old = JSON.parse(JSON.stringify(Sim.snapshot(fresh("waves"))));
   old.npc = {...old.npc, mode:"away", hp:0};
   const back = Sim.restore(old); back.waves = {wave:1, phase:"active", timer:0, budget:1, spawnTimer:9, points:0, kills:0}; run(back, 1);

@@ -4513,7 +4513,7 @@ const View = (() => {
           }
         }
       }
-      if(!npc.ridingVehicle&&visible(state,npc.x,npc.y,optics)&&npc.hp>0&&Sim.distance(player,npc)<4)marker(npc.x,npc.y,47,npc.mode==="injured"?"Eva · needs help":npc.mode==="follow"?"Eva · following":npc.mode==="asleep"?"Eva · asleep":"Eva · waiting","#b8d8b1");
+      if(!npc.ridingVehicle&&visible(state,npc.x,npc.y,optics)&&npc.hp>0&&Sim.distance(player,npc)<4)marker(npc.x,npc.y,47,npc.mode==="injured"?"Eva · needs help":npc.mode==="follow"?"Eva · following":npc.mode==="asleep"?(npc.hp<100?"Eva · "+Math.ceil(npc.hp)+"%":"Eva · asleep"):"Eva · waiting","#b8d8b1");
       if(state.showNoise&&state.noiseRings){
         for(const ring of state.noiseRings){
           const age=(state.elapsed-ring.t)/1.2;

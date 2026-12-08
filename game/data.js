@@ -220,7 +220,9 @@ const Data = (() => {
     ring:{min:4.5, max:5.5, player:3},
     // Eva sleeps in the farmhouse bed. The run is lost only after infected attack her for `grace` seconds without a break
     // (test value, to tune); driving them back past `reach` stops the danger and the next attack starts from zero.
-    eva:{grace:6, reach:1.3},
+    // Eva in her bed: a warning when an infected comes within `warn` tiles, then her health drains only while one is at the
+    // bed (`reach`); `seconds` of attack in one wave kill her (by level). Her health comes back when the wave is cleared.
+    eva:{reach:1.3, warn:4, seconds:{waveseasy:12, waves:10, waveshard:8, wavesdemo:12}},
     // The 20-wave demo (proposal to playtest, aim 8-12 minutes): about 3 infected on wave 1 up to 10 on wave 20, a short break,
     // health that barely grows, walkers first and brutes mixed in from wave 5, never runners. Clearing wave 20 ends it.
     demo:{last:20, count:{first:3, last:10}, hpStep:.03, mixFrom:5, intermission:6, firstWait:5, cap:8},

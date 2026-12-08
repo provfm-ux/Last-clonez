@@ -328,6 +328,18 @@
     }
   }
 
+  // On a phone the hints name the on-screen buttons, not keys: "Attack (Space)" -> "Attack", "Take bat (F)" -> "Take bat (tap Use)",
+  // "(or press F)" goes. Desktop text is untouched.
+  const touchButtons = {Space:"Attack", X:"Shove", Shift:"Run", F:"Use", I:"Inventory"};
+  function forTouch(text) {
+    if (!text || !$("touch-controls").offsetParent) return text;
+    return text.replace(/ \(or press (?:Space|X|Shift|F|I)\)/g, "")
+      .replace(/([A-Za-z]+) \((Space|X|Shift|F|I)\)/g, (all, word, key) => word === touchButtons[key] ? word : word + " (tap " + touchButtons[key] + ")")
+      .replace(/press Use or tap Use/g, "tap Use")
+      .replace("Move with WASD or the arrows, or drag", "Drag").replace(", press F nearby,", ",").replace("Open Pack or press I", "Open Inventory")
+      .replace("Attack or Space", "Attack").replace(/ or press [A-Z]\b/g, "");
+  }
+
   function prologueText() {
     const P = Data.prologue, p = state.player, inside = b => b && World.tileAt(state.world,p.x,p.y)?.building === b.id;
     if (lesson.stage === 0) {
@@ -1202,7 +1214,8 @@
     if (state.waves) {
       const w = state.waves, left = w.budget + state.world.enemies.filter(z => z.hp > 0 && z.origin === "wave").length;
       if (!w.wave) return "First wave in " + Math.ceil(Math.max(0, w.timer)) + "s · keep Eva safe";
-      const eva = (w.evaThreat ?? 0) > 0 ? "EVA ATTACKED " + Math.max(0, Data.waves.eva.grace - w.evaThreat).toFixed(1) + "s · " : "";
+      const evaHp = Math.ceil(state.world.npc?.mode === "asleep" ? state.world.npc.hp : 100);
+      const eva = (w.evaThreat ?? 0) > 0 ? "EVA ATTACKED " + evaHp + "% · " : w.evaNear ? "INFECTED NEAR EVA · " : evaHp < 100 ? "Eva " + evaHp + "% · " : "";
       return eva + "Wave " + w.wave + " · " + (w.phase === "intermission" ? "stash open" : left + " left") + " · " + w.points + " pts" +
         ((w.doublepoints ?? 0) > 0 ? " · DOUBLE POINTS" : "") + ((w.instakill ?? 0) > 0 ? " · INSTA-KILL" : "");
     }
@@ -1235,7 +1248,7 @@
     const radio = inRun ? Sim.radioChecklist(state) : "";
     const guide = inRun && $("guide-enabled").checked && Sim.assistLevel(state) !== "off";   // Survival: never
     const fullHint = [onScreen ? tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : "") : "", radio].filter(Boolean).join(" · ");
-    const hint = fullHint === hiddenHint ? "" : fullHint;   // Hide: the hint stays away until the next one comes
+    const hint = fullHint === hiddenHint ? "" : forTouch(fullHint);   // Hide: the hint stays away until the next one comes
     $("hint-hide").hidden = !hint;
     $("onboarding").hidden = !goal && !hint;
     $("opening-skip").hidden = !(inRun && state.opening);
@@ -1272,7 +1285,7 @@
         "Use Attack or Space when you’re in reach. You can punch or pick up and equip the nearby bat.",
         "You’re ready. Start your own run from the title screen."
       ];
-      const P = Data.prologue, prologue = lesson.kind === "prologue", line = prologue ? prologueText() : prompts[lesson.stage];
+      const P = Data.prologue, prologue = lesson.kind === "prologue", line = forTouch(prologue ? prologueText() : prompts[lesson.stage]);
       if ($("lesson-text").textContent !== line) $("lesson-text").textContent = line;
       $("lesson-exit").textContent = prologue ? (lesson.stage < 2 ? P.skip : lesson.then ? P.start : P.finish) :
         lesson.stage === 6 ? "Finish introduction" : "Skip introduction";

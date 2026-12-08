@@ -24,7 +24,7 @@ from PIL import Image
 
 CFG_FILE = os.path.join(os.path.dirname(__file__), "..", "bosses.json")
 TIERS = ("game", "mini")
-KINDS = ("tiers", "walk", "reach", "strike", "death", "grab")   # the drawn Pixel Lab ones too (zwalk)
+KINDS = ("tiers", "walk", "reach", "strike", "death", "grab", "hurt", "death_headless")   # the drawn Pixel Lab ones too (zwalk)
 
 
 def load_cfg(path=None):

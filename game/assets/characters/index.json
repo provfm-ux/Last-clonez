@@ -14593,7 +14593,97 @@
      "outline": 1
     }
    },
-   "shade_pivot": 77.1
+   "shade_pivot": 77.1,
+   "run": {
+    "game": {
+     "file": "eva_run_game.png",
+     "cell": [
+      68,
+      86
+     ],
+     "anchor": [
+      34,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.21277,
+     "outline": 2
+    },
+    "mini": {
+     "file": "eva_run_mini.png",
+     "cell": [
+      34,
+      43
+     ],
+     "anchor": [
+      17,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10638,
+     "outline": 1
+    }
+   },
+   "hurt": {
+    "game": {
+     "file": "eva_hurt_game.png",
+     "cell": [
+      88,
+      85
+     ],
+     "anchor": [
+      44,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.21277,
+     "outline": 2
+    },
+    "mini": {
+     "file": "eva_hurt_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10638,
+     "outline": 1
+    }
+   },
+   "death": {
+    "game": {
+     "file": "eva_death_game.png",
+     "cell": [
+      87,
+      86
+     ],
+     "anchor": [
+      43,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.21277,
+     "outline": 2
+    },
+    "mini": {
+     "file": "eva_death_mini.png",
+     "cell": [
+      43,
+      43
+     ],
+     "anchor": [
+      21,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10638,
+     "outline": 1
+    }
+   }
   },
   {
    "id": "protagonist",
@@ -21378,6 +21468,90 @@
      "anchor": [
       23,
       41
+     ],
+     "frames": 8,
+     "scale": 0.1039
+    }
+   },
+   "hurt": {
+    "game": {
+     "file": "crawler_hurt_game.png",
+     "cell": [
+      88,
+      82
+     ],
+     "anchor": [
+      44,
+      80
+     ],
+     "frames": 8,
+     "scale": 0.20779
+    },
+    "mini": {
+     "file": "crawler_hurt_mini.png",
+     "cell": [
+      44,
+      41
+     ],
+     "anchor": [
+      22,
+      40
+     ],
+     "frames": 8,
+     "scale": 0.1039
+    }
+   },
+   "grab": {
+    "game": {
+     "file": "crawler_grab_game.png",
+     "cell": [
+      88,
+      84
+     ],
+     "anchor": [
+      44,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20779
+    },
+    "mini": {
+     "file": "crawler_grab_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1039
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "crawler_death_headless_game.png",
+     "cell": [
+      90,
+      59
+     ],
+     "anchor": [
+      45,
+      56
+     ],
+     "frames": 8,
+     "scale": 0.20779
+    },
+    "mini": {
+     "file": "crawler_death_headless_mini.png",
+     "cell": [
+      45,
+      30
+     ],
+     "anchor": [
+      23,
+      28
      ],
      "frames": 8,
      "scale": 0.1039

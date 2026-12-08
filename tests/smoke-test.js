@@ -3484,9 +3484,12 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
 }
 // Waves curve and power-ups: CoD-like count and health growth, runner rush every 5th wave, clear bonus, drops, nuke and words.
 {
-  check("waves: count curve", Sim.waveCount(1) === 7 && Sim.waveCount(4) === 15 && Sim.waveCount(5) === 18 && Sim.waveCount(9) === 33 && Sim.waveCount(10) === 37,
+  check("waves: count curve, linear to a ceiling", Sim.waveCount(1) === 8 && Sim.waveCount(10) === 21 && Sim.waveCount(20) === 36 && Sim.waveCount(30) === 45 && Sim.waveCount(100) === 45,
     [1, 4, 5, 9, 10].map(Sim.waveCount).join(","));
-  check("waves: health curve", Sim.waveHealth(1) === 1 && Math.abs(Sim.waveHealth(9) - 1.8) < 1e-9 && Math.abs(Sim.waveHealth(11) - 1.8 * 1.21) < 1e-9);
+  check("waves: health curve, linear and capped", Sim.waveHealth(1) === 1 && Math.abs(Sim.waveHealth(10) - 1.9) < 1e-9 && Math.abs(Sim.waveHealth(50) - 2.9) < 1e-9 &&
+    Math.abs(Sim.waveHealth(100) - 4.15) < 1e-9 && Sim.waveHealth(500) === 5);
+  { let spawns = 0; for (let w = 1; w <= 100; w++) spawns += Sim.waveCount(w);
+    check("waves: wave 100 within reach (about 4,000 infected in all)", spawns > 3000 && spawns < 5000, spawns); }
   const s = fresh("waves");
   s.waves = {wave:4, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
   run(s, 200);
@@ -3540,7 +3543,7 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     for (let i = 0; i < 400 && s.world.enemies.filter(z => z.origin === "wave").length < 3; i++) { s.player.hp = 100; Sim.tick(s, .033, idle); }
     return s;
   };
-  for (const [mode, seed, wave] of [["waveshard", 17, 3], ["waves", 100, 3], ["waveseasy", 2026, 6], ["waves", 17, 50], ["waveshard", 100, 100]]) {
+  for (const [mode, seed, wave] of [["waveshard", 17, 3], ["waves", 100, 12], ["waveseasy", 2026, 14], ["waves", 17, 50], ["waveshard", 100, 100]]) {
     const s = atWave(mode, seed, wave), hp = s.world.enemies.filter(z => z.origin === "wave").map(z => z.hp), back = roundTrip(s);
     check("arcade continue: mid-wave " + wave + " " + mode + " seed " + seed + " keeps wave, points, spawns and health",
       typeof back === "object" && back.waves.wave === wave && back.waves.points === s.waves.points && back.waves.budget === s.waves.budget &&
@@ -3607,8 +3610,13 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const kinds = (mode, wave) => {
     const s = fresh(mode);
     s.waves = {wave:wave - 1, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
-    for (let i = 0; i < 1200 && s.world.enemies.filter(z => z.origin === "wave").length < 14; i++) { s.player.hp = 100; Sim.tick(s, .033, idle); }
-    return s.world.enemies.filter(z => z.origin === "wave").map(z => z.kind);
+    const out = [];   // take each spawn off the map so the cap never stops the sample (30 spawns, not one screenful)
+    for (let i = 0; i < 4000 && out.length < 30; i++) {
+      s.player.hp = 100; Sim.tick(s, .033, idle);
+      for (const z of s.world.enemies) if (z.origin === "wave") out.push(z.kind);
+      s.world.enemies = s.world.enemies.filter(z => z.origin !== "wave");
+    }
+    return out;
   };
   for (const mode of ["waveseasy", "waves", "waveshard"]) {
     const k49 = kinds(mode, 49), k50 = kinds(mode, 50), k51 = kinds(mode, 51);
@@ -3665,7 +3673,7 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     Object.assign(e, {x:t.player.x + .7, y:t.player.y, cooldown:9, windup:0, alert:0, dormant:false});
     t.waves.instakill = 10; t.player.cooldown = 0; t.player.stamina = 100;
     const before = e.hp; Sim.attack(t, e);
-    check("arcade insta-kill: a landed hit kills at wave 50 (" + mode + ")", before > 1000 && (e.hp <= 0 || t.effects.some(f => /miss/i.test(f.text ?? ""))), before + " -> " + e.hp);
+    check("arcade insta-kill: a landed hit kills at wave 50 (" + mode + ")", before > 88 && (e.hp <= 0 || t.effects.some(f => /miss/i.test(f.text ?? ""))), before + " -> " + e.hp);
   }
   const b = fresh("waves");
   b.waves = {wave:2, phase:"intermission", timer:20, budget:0, spawnTimer:0, points:1000, kills:0};
@@ -3697,7 +3705,7 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
 {
   const counts = Array.from({length:20}, (_, i) => Sim.waveCount(i + 1, true));
   check("demo: about 3 infected on wave 1 up to 10 on wave 20", counts[0] === 3 && counts[19] === 10 && counts.every((n, i) => !i || n >= counts[i - 1]), counts.join(","));
-  check("demo: the arcade curve is untouched", Sim.waveCount(20) === Math.round(5 + 40 + .12 * 400) && Sim.waveHealth(20) > 3 && Sim.waveHealth(20, true) < 1.6);
+  check("demo: the arcade curve is untouched", Sim.waveCount(20) === 36 && Sim.waveHealth(20) > 2 && Sim.waveCount(20, true) === 10 && Sim.waveHealth(20, true) < 1.6);
   const s = fresh("wavesdemo"), seen = new Set();
   check("demo: Eva asleep, first wave after a short wait", s.world.npc.mode === "asleep" && Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s)))).world.npc.mode === "asleep");
   let spawned = 0;
@@ -3771,7 +3779,7 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
 // Arcade levels: Easy, Moderate and Hard scale the infected per wave; all three are parallel modes with waves on.
 {
   const budget = mode => { const s = fresh(mode); s.waves = {wave:0, phase:"intermission", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; run(s, 1); return s.waves.budget; };
-  check("waves: easy, moderate and hard wave sizes", budget("waveseasy") === 5 && budget("waves") === 7 && budget("waveshard") === 9,
+  check("waves: easy, moderate and hard wave sizes", budget("waveseasy") === 6 && budget("waves") === 8 && budget("waveshard") === 10,
     ["waveseasy", "waves", "waveshard"].map(budget).join(","));
   const said = s => JSON.stringify(s.messages).includes(Data.campaignText.rumour.slice(0, 30));
   check("waves: arcade has no story rumour, survival still does", !said(fresh("waves")) && said(fresh("survival")));

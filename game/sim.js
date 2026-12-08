@@ -3109,12 +3109,13 @@ const Sim = (() => {
   function waveCount(wave, demo = false) {
     const c = Data.waves.count, d = Data.waves.demo;
     if (demo) return Math.round(d.count.first + (d.count.last - d.count.first) * (Math.min(wave, d.last) - 1) / (d.last - 1));
-    return Math.round(c.base + c.linear * wave + c.square * wave * wave);
+    return Math.min(c.max, Math.round(c.base + c.linear * wave));
   }
+  const waveSpawnEvery = wave => Math.max(Data.waves.spawnFloor, Data.waves.spawnEvery - Data.waves.spawnRamp * (Math.max(1, wave) - 1));
   function waveHealth(wave, demo = false) {
     const h = Data.waves.hp;
     if (demo) return 1 + Data.waves.demo.hpStep * (Math.max(1, wave) - 1);
-    return (1 + h.step * (Math.min(wave, h.until) - 1)) * h.growth ** Math.max(0, wave - h.until);
+    return Math.min(h.max, 1 + h.step * (Math.min(Math.max(1, wave), h.until) - 1) + h.late * Math.max(0, wave - h.until));
   }
   // A position-free hash per kill, so drops and words never touch the world rng.
   // Each salt gets its own mixed hash, so the drop roll and the kind roll are independent (one shared multiplier made every drop Insta-Kill).
@@ -3131,8 +3132,11 @@ const Sim = (() => {
     const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)];
     const demo = isDemo(s), walkersOnly = w.wave < (demo ? Data.waves.demo.mixFrom : 3);
     const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, walkersOnly ? "walkers" : "mixed", rng, "wave");
-    const runner = !demo && runnerWave(w.wave) && rng() < Data.waves.runnerShare;    // runners only from wave 50, as part of the mix
-    if (runner || z.kind === "runner") { z.kind = runner ? "runner" : "walker"; z.stats = Data.infected[z.kind]; }
+    if (z.kind === "runner") { z.kind = "walker"; z.stats = Data.infected.walker; }
+    const b = Data.waves.brutes, roll = demo ? 1 : rng();                  // later waves: walkers give way to brutes, then runners
+    const brute = !demo && w.wave >= b.from && roll < Math.min(b.max, (w.wave - b.from + 1) * b.perWave);
+    const runner = !demo && !brute && runnerWave(w.wave) && rng() < Data.waves.runnerShare;    // runners only from wave 50, never a whole wave
+    if (z.kind === "walker" && (brute || runner)) { z.kind = brute ? "brute" : "runner"; z.stats = Data.infected[z.kind]; }
     z.hp = Math.round(z.stats.hp * waveHealth(w.wave, demo) * waveScale(s));
     const house = arenaHouse(s), target = house ? {x:house.x + house.w / 2, y:house.y + house.h / 2} : s.world.base?.door ?? s.player;   // straight into the farmhouse
     Object.assign(z, {alert:72, chaseX:target.x, chaseY:target.y, replan:0});
@@ -3223,7 +3227,7 @@ const Sim = (() => {
     if (w.budget > 0) {
       w.spawnTimer -= dt;
       if (w.spawnTimer <= 0 && living < (demo ? cfg.demo.cap : cfg.cap) && encounterSlots(s) > 0) {
-        w.spawnTimer = cfg.spawnEvery;
+        w.spawnTimer = demo ? cfg.spawnEvery : waveSpawnEvery(w.wave);
         if (spawnWaveInfected(s)) w.budget--;
       }
     } else if (living === 0) {

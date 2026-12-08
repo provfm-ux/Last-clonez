@@ -81,12 +81,39 @@ Branch `ccr-c688c32d-k6mpdy`, sobre `main` d7e5a5f (posterior a dcd69fd, a build
 1. **"Dentro do quarto" não existe no mapa.** O interior da casa é aberto. Implementei a derrota pela proximidade à Eva (1,3 tiles), não por uma zona de quarto. Se quiseres um quarto real, é preciso uma parede ou porta interior e uma decisão de design.
 2. **Números ainda abertos**, todos em `Data.waves`, num só sítio: prazo de 6 s, 30% de runners, kit 25/20 HP, munição inicial 6/5, curva da demo e intervalo de 6 s.
 3. **Insta-Kill:** o handoff dava duas opções (matar ou mudar o nome). Escolhi matar num acerto válido, porque o nome promete isso.
-4. **A curva até à 100 continua impraticável.** Na vaga 100 em Hard, um runner tem 464 974 HP. O handoff já o assinala (§6) e eu não mexi no balanceamento. A piada da 100 é testável mas fora do alcance real de quem joga.
+4. **Curva até à 100:** já foi equilibrada. Ver a secção "Balanceamento do Endless Siege" abaixo.
 5. **Spoilers e tamanho da demo:** não leva as sprites dos bosses, mas o JS da campanha vai inteiro (o motor é partilhado). O handoff pedia "não incluir spoilers". Separar o motor da campanha seria um lote próprio. O mesmo vale para os 18 MB: só se reduzem com menos animações ou WebP.
 6. **"Share your run"** existe no ecrã de derrota da demo. Confirma que não promete loja nem app.
 7. **Ordem certa:** o P0 de retoma veio primeiro e é independente. Recomendo fundir o commit 1 sozinho, antes dos outros.
 8. **O handoff mistura factos medidos com propostas.** Os prompts separam melhor. Para o próximo handoff, sugiro uma tabela única "decidido / valor de teste / em aberto" no topo.
 9. **Prompt 5:** fica como backlog, por lotes, como pedes.
+
+## Balanceamento do Endless Siege (valores de teste)
+
+A curva antiga copiava o CoD: a quantidade crescia ao quadrado e a vida ×1,1 por vaga depois da 9. Até à 100 dava **51 202 infetados** e pelo menos **20 h** só de spawns e intervalos. Um walker de Moderate na vaga 100 tinha 631 187 HP.
+
+Curva nova, toda em `Data.waves` (sigo o handoff §6: a dificuldade vem da composição e das entradas, não de vida exponencial):
+
+- **Quantidade:** `6 + 1,5 × vaga`, até ao teto de 45 (a partir da vaga 26). Easy ×0,75, Hard ×1,3. O máximo de 14 em simultâneo não mudou.
+- **Ritmo:** o intervalo entre spawns desce de 1,4 s para 0,7 s (chega ao mínimo na vaga 51).
+- **Vida:** +10% por vaga até à 10, depois +2,5% por vaga, com teto de ×5.
+- **Composição:** a partir da vaga 10, mais walkers passam a brutes (até mais 20%). A partir da 50, entram runners em ~30% dos walkers restantes. Os brutes continuam na mistura.
+
+Medido no motor (Moderate, seed 17, mortes instantâneas, só ritmo de spawn):
+
+| Vaga | Infetados | Tempo a nascer | Walker HP | Mistura |
+|---|---|---|---|---|
+| 1 | 8 | 10 s | 60 | 8 walkers |
+| 10 | 21 | 26 s | 114 | 14 walkers, 3 brutes, especiais |
+| 30 | 45 | 44 s | 144 | 31 walkers, 9 brutes |
+| 50 | 45 | 33 s | 174 | 17 walkers, 12 brutes, 9 runners |
+| 100 | 45 | 31 s | 249 | 20 walkers, 10 brutes, 8 runners |
+
+- **Golpes para matar um walker na vaga 100:** machado 6, machado com Pack-a-Punch 4. Um bruto morre com 3 tiros de carabina com Pack-a-Punch.
+- **Até à vaga 100:** cerca de **4 000 infetados** e **~1 h 37 min** no mínimo.
+- **Em Hard na vaga 100:** walker com 324 HP e 59 infetados por vaga.
+
+Estes números ainda não foram jogados por pessoas. O próximo passo é jogar 1→30 em cada dificuldade e medir mortes, munição e pontos.
 
 ## Como testar
 

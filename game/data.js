@@ -209,10 +209,13 @@ const Data = (() => {
   };
   // Waves mode (sim.js updateWaves): budget grows each wave; kills pay points; the stash sells between waves, CoD Zombies style.
   const waveRules = {
-    // Infected per wave: base + linear*R + square*R^2, a house-sized take on the community fit of CoD round counts
-    // (about 0.084R^2 + 0.2R + 22).
-    // Endless Siege: no runner rushes; runners join the mix from wave `runnersFrom` as a share of each wave, never all of it.
-    count:{base:5, linear:2, square:.12}, runnersFrom:50, runnerShare:.3, spawnEvery:1.4, cap:14, intermission:25, surviveWave:5,
+    // Endless Siege balance (test values): infected per wave grow linearly to a ceiling (wave ~26), spawns come faster each wave
+    // down to `spawnFloor`, health grows +10% a wave to wave 10 then +2.5% a wave up to x5. Pressure past that comes from the
+    // mix (more brutes from wave 10, runners from 50) and the doors and window, not from health. Wave 100 is about 4,000
+    // infected and 1.5 hours in, where the old CoD-style curve was 51,000 infected and a walker of 631,000 HP.
+    // No runner rushes; runners join the mix from wave `runnersFrom` as a share of each wave, never all of it.
+    count:{base:6, linear:1.5, max:45}, runnersFrom:50, runnerShare:.3, spawnEvery:1.4, spawnRamp:.014, spawnFloor:.7, cap:14, intermission:25, surviveWave:5,
+    brutes:{from:10, perWave:.005, max:.2},
     // Spawns: open ground about five tiles from the nearest outside wall of the farmhouse, never within `player` tiles of the survivor.
     ring:{min:4.5, max:5.5, player:3},
     // Eva sleeps in the farmhouse bed. The run is lost only after infected attack her for `grace` seconds without a break
@@ -223,8 +226,7 @@ const Data = (() => {
     demo:{last:20, count:{first:3, last:10}, hpStep:.03, mixFrom:5, intermission:6, firstWait:5, cap:8},
     // Wave 100 cleared: once per run, a joke and a snore; wave 101 starts as normal. Placeholder line, not final text.
     hundred:{wave:100, line:"A hundred waves, Eva. You could at least pretend to wake up.", snore:"zzz..."},
-    // Health like CoD: +10% a wave up to wave 9, then x1.1 a wave.
-    hp:{step:.1, until:9, growth:1.1},
+    hp:{step:.1, until:10, late:.025, max:5},
     // Late income rewards survival: a clear bonus that grows with the wave.
     clearBonus:{base:50, perWave:10},
     points:{walker:10, runner:15, crawler:15, screamer:20, brute:30, armored:35, bloater:25, default:10},

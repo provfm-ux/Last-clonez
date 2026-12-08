@@ -766,12 +766,15 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
         check("morte: o infetado cai com a folha death (frames 0 -> 7 em 0,8 s, depois fica deitado), sem rodar o sprite",
           rows[0][0] === 0 && rows[1][0] === 4 && rows[2][0] === 7 && rows[3][0] === 7 && rows.every(r => !r[1]), JSON.stringify(rows));
       }
-      // a headless kill falls with the usual death animation (stagger, knees, topple), still cut above the neck
+      // a headless kill falls with the drawn headless death (already without a head: no clip, no rotation)
       const hpWas = z.hp; z.headless = true; drawn(); z.hp = 0;
-      rotations.length = 0; counts.clip = 0; View.render(cs, .7, 1 / 60); View.render(cs, 1.2, 1 / 60); View.render(cs, 1.8, 1 / 60);
-      const tipped = Math.max(0, ...rotations.map(Math.abs)), clips = counts.clip;
+      const seen = [];
+      for (const t of [.7, 1.1, 1.8]) { charDraws.length = 0; rotations.length = 0; counts.clip = 0; View.render(cs, t, 1 / 60);
+        const d = charDraws.filter(x => x[0]._s.includes("_death_headless_mini")).at(-1);
+        seen.push([d ? d[2] / d[4] : -1, counts.clip, rotations.some(r => Math.abs(r) > .3)]); }
       Object.assign(z, {hp: hpWas}); delete z.headless;
-      check("gore: o cadáver sem cabeça cai com a animação de morte e continua sem cabeça", tipped > 1 && clips >= 3, tipped.toFixed(2) + " rad, " + clips + " recortes");
+      check("gore: o cadáver sem cabeça cai com a folha death_headless (sem recorte nem rotação) e fica deitado",
+        seen[0][0] === 0 && seen[1][0] === 4 && seen[2][0] === 7 && seen.every(r => r[1] === 0 && !r[2]), JSON.stringify(seen));
     }
     { // dormir sem cama, saco nem assento: o sobrevivente deita-se no chão (pose 'lie' do Pixel Lab, rodada ao longo do chão)
       const rests = cs.world.objects.filter(o => o.active && (o.action === "bed" || ["sofa", "armchair", "chair"].includes(o.kind)));

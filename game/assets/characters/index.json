@@ -880,6 +880,36 @@
      "scale": 0.10283,
      "outline": 1
     }
+   },
+   "death_headless": {
+    "game": {
+     "file": "walker_death_headless_game.png",
+     "cell": [
+      83,
+      76
+     ],
+     "anchor": [
+      41,
+      73
+     ],
+     "frames": 8,
+     "scale": 0.20566,
+     "outline": 2
+    },
+    "mini": {
+     "file": "walker_death_headless_mini.png",
+     "cell": [
+      41,
+      38
+     ],
+     "anchor": [
+      21,
+      36
+     ],
+     "frames": 8,
+     "scale": 0.10283,
+     "outline": 1
+    }
    }
   },
   {
@@ -1232,6 +1262,36 @@
      "scale": 0.09973,
      "outline": 1
     }
+   },
+   "death_headless": {
+    "game": {
+     "file": "runner_death_headless_game.png",
+     "cell": [
+      88,
+      88
+     ],
+     "anchor": [
+      44,
+      84
+     ],
+     "frames": 8,
+     "scale": 0.19947,
+     "outline": 2
+    },
+    "mini": {
+     "file": "runner_death_headless_mini.png",
+     "cell": [
+      44,
+      44
+     ],
+     "anchor": [
+      22,
+      42
+     ],
+     "frames": 8,
+     "scale": 0.09973,
+     "outline": 1
+    }
    }
   },
   {
@@ -1430,6 +1490,36 @@
      ],
      "anchor": [
       25,
+      56
+     ],
+     "frames": 8,
+     "scale": 0.13264,
+     "outline": 1
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "brute_death_headless_game.png",
+     "cell": [
+      117,
+      115
+     ],
+     "anchor": [
+      58,
+      111
+     ],
+     "frames": 8,
+     "scale": 0.26528,
+     "outline": 2
+    },
+    "mini": {
+     "file": "brute_death_headless_mini.png",
+     "cell": [
+      59,
+      57
+     ],
+     "anchor": [
+      29,
       56
      ],
      "frames": 8,
@@ -1781,6 +1871,36 @@
      "anchor": [
       14,
       41
+     ],
+     "frames": 8,
+     "scale": 0.10178,
+     "outline": 1
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "construction_death_headless_game.png",
+     "cell": [
+      80,
+      76
+     ],
+     "anchor": [
+      40,
+      74
+     ],
+     "frames": 8,
+     "scale": 0.20356,
+     "outline": 2
+    },
+    "mini": {
+     "file": "construction_death_headless_mini.png",
+     "cell": [
+      40,
+      38
+     ],
+     "anchor": [
+      20,
+      37
      ],
      "frames": 8,
      "scale": 0.10178,
@@ -2144,6 +2264,36 @@
      "scale": 0.1023,
      "outline": 1
     }
+   },
+   "death_headless": {
+    "game": {
+     "file": "paramedic_death_headless_game.png",
+     "cell": [
+      78,
+      71
+     ],
+     "anchor": [
+      39,
+      68
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "paramedic_death_headless_mini.png",
+     "cell": [
+      39,
+      35
+     ],
+     "anchor": [
+      19,
+      34
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
    }
   },
   {
@@ -2487,6 +2637,36 @@
      "anchor": [
       13,
       41
+     ],
+     "frames": 8,
+     "scale": 0.10471,
+     "outline": 1
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "hiker_death_headless_game.png",
+     "cell": [
+      76,
+      69
+     ],
+     "anchor": [
+      38,
+      67
+     ],
+     "frames": 8,
+     "scale": 0.20942,
+     "outline": 2
+    },
+    "mini": {
+     "file": "hiker_death_headless_mini.png",
+     "cell": [
+      38,
+      35
+     ],
+     "anchor": [
+      19,
+      33
      ],
      "frames": 8,
      "scale": 0.10471,
@@ -2850,6 +3030,36 @@
      "anchor": [
       16,
       41
+     ],
+     "frames": 8,
+     "scale": 0.10204,
+     "outline": 1
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "police_death_headless_game.png",
+     "cell": [
+      78,
+      71
+     ],
+     "anchor": [
+      39,
+      68
+     ],
+     "frames": 8,
+     "scale": 0.20408,
+     "outline": 2
+    },
+    "mini": {
+     "file": "police_death_headless_mini.png",
+     "cell": [
+      39,
+      36
+     ],
+     "anchor": [
+      20,
+      34
      ],
      "frames": 8,
      "scale": 0.10204,
@@ -12220,6 +12430,36 @@
      "scale": 0.10178,
      "outline": 1
     }
+   },
+   "death_headless": {
+    "game": {
+     "file": "missing_left_arm_death_headless_game.png",
+     "cell": [
+      78,
+      70
+     ],
+     "anchor": [
+      38,
+      68
+     ],
+     "frames": 8,
+     "scale": 0.20356,
+     "outline": 2
+    },
+    "mini": {
+     "file": "missing_left_arm_death_headless_mini.png",
+     "cell": [
+      39,
+      35
+     ],
+     "anchor": [
+      19,
+      34
+     ],
+     "frames": 8,
+     "scale": 0.10178,
+     "outline": 1
+    }
    }
   },
   {
@@ -12578,6 +12818,36 @@
      "scale": 0.10309,
      "outline": 1
     }
+   },
+   "death_headless": {
+    "game": {
+     "file": "missing_right_forearm_death_headless_game.png",
+     "cell": [
+      81,
+      75
+     ],
+     "anchor": [
+      40,
+      72
+     ],
+     "frames": 8,
+     "scale": 0.20619,
+     "outline": 2
+    },
+    "mini": {
+     "file": "missing_right_forearm_death_headless_mini.png",
+     "cell": [
+      40,
+      37
+     ],
+     "anchor": [
+      20,
+      36
+     ],
+     "frames": 8,
+     "scale": 0.10309,
+     "outline": 1
+    }
    }
   },
   {
@@ -12931,6 +13201,36 @@
      "anchor": [
       16,
       41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "limping_death_headless_game.png",
+     "cell": [
+      87,
+      84
+     ],
+     "anchor": [
+      43,
+      81
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "limping_death_headless_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      40
      ],
      "frames": 8,
      "scale": 0.1023,
@@ -13361,6 +13661,36 @@
      "scale": 0.10204,
      "outline": 1
     }
+   },
+   "death_headless": {
+    "game": {
+     "file": "elderly_female_death_headless_game.png",
+     "cell": [
+      84,
+      86
+     ],
+     "anchor": [
+      42,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20408,
+     "outline": 2
+    },
+    "mini": {
+     "file": "elderly_female_death_headless_mini.png",
+     "cell": [
+      42,
+      43
+     ],
+     "anchor": [
+      21,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10204,
+     "outline": 1
+    }
    }
   },
   {
@@ -13715,6 +14045,36 @@
      "scale": 0.37705,
      "outline": 1
     }
+   },
+   "death_headless": {
+    "game": {
+     "file": "obese_male_death_headless_game.png",
+     "cell": [
+      108,
+      88
+     ],
+     "anchor": [
+      54,
+      85
+     ],
+     "frames": 8,
+     "scale": 0.7541,
+     "outline": 2
+    },
+    "mini": {
+     "file": "obese_male_death_headless_mini.png",
+     "cell": [
+      54,
+      44
+     ],
+     "anchor": [
+      27,
+      42
+     ],
+     "frames": 8,
+     "scale": 0.37705,
+     "outline": 1
+    }
    }
   },
   {
@@ -14055,6 +14415,36 @@
      "anchor": [
       21,
       49
+     ],
+     "frames": 8,
+     "scale": 0.37398,
+     "outline": 1
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "obese_female_death_headless_game.png",
+     "cell": [
+      109,
+      94
+     ],
+     "anchor": [
+      54,
+      91
+     ],
+     "frames": 8,
+     "scale": 0.74797,
+     "outline": 2
+    },
+    "mini": {
+     "file": "obese_female_death_headless_mini.png",
+     "cell": [
+      54,
+      47
+     ],
+     "anchor": [
+      27,
+      45
      ],
      "frames": 8,
      "scale": 0.37398,

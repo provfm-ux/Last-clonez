@@ -115,6 +115,44 @@ Medido no motor (Moderate, seed 17, mortes instantâneas, só ritmo de spawn):
 
 Estes números ainda não foram jogados por pessoas. O próximo passo é jogar 1→30 em cada dificuldade e medir mortes, munição e pontos.
 
+## Ronda seguinte: jogo principal, backlog (prompt 5) e eficiência
+
+Pedido: implementar tudo e rever a eficiência. Um commit por lote, cada um com testes.
+
+| Lote | O que mudou | Commit |
+|---|---|---|
+| Runners no principal | O mix normal (Survival, Campaign…) tem ~5% de runners. Os sprites já existiam. | 15bac15 |
+| Lock | Todo o infetado comum que chegue a 2 tiles e te veja apanha o rasto e nunca larga. No Arcade não há lock. | 9036dd4 |
+| Cinto | Usa o atlas de itens do inventário (pixel art). Não houve gasto no PixelLab. | 5b0d0cf |
+| Rótulos e loot | O rótulo de combate só aparece quando pede uma ação. Há três silhuetas de loot no chão: arma, ícone do item e saco. | 2b91682 |
+| Obstáculos | Estantes, lava-loiças, lavatórios, bancadas, berço e gerador passam a bloquear. Exceção: ao lado de portas ficam passáveis. | 20d30c1 |
+| Bosses | O rótulo mostra nome e fase. A mudança de fase aparece em texto grande com abanão. Hitboxes e tempos não mudaram. | aec11c7 |
+
+**Já existia e foi verificado:**
+- Começo Easy/Story/Survival, Show hint, pins em Survival e Espaço depois do rato: testes de browser.
+- Fortaleza fechada no dia 24 e aberta no 25: `tests/campaign-e2e.js`.
+- VHS em Slagline e previsão em Highmoor: smoke em 10 seeds, incluindo gravar e carregar.
+
+**Eficiência (medida):**
+
+| Cenário | Medida | Resultado |
+|---|---|---|
+| Sim, Last Stand com 141 infetados todos em lock | média / p99 | 1,3 / 3,3 ms |
+| Render, Pixel 7 emulado, 80 infetados no ecrã | média / p95 | 6,4 / 13 ms |
+
+- O ritmo mantém-se nos 60 fps.
+- O JS do render é residual: o custo está no `drawImage`, com ~85 desenhos por frame.
+- As cores das roupas ficam em cache, com orçamento por frame.
+- Os móveis sólidos encarecem as rotas em 5–15%, um custo aceitável.
+- Isto foi medido no Chromium sem GPU. No telemóvel real falta medir, incluindo o aquecimento ao fim de 15 minutos.
+
+**Não feito (precisa de pessoas ou de aprovação):**
+- Teste dos 5 minutos com uma pessoa nova.
+- Android físico.
+- Arte nova no PixelLab.
+- Minijogos pós-morte, extras de mapa e marketing: ficam como lotes futuros, como o prompt pede.
+- `tests/browser-playtest.js` está desatualizado desde antes desta ronda. Espera "Take bat" ao arrancar, mas o Recomendado agora é Survival sem dicas. Não entra em `npm test` nem na CI.
+
 ## Como testar
 
 ```

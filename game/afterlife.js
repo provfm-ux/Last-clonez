@@ -34,7 +34,14 @@ const Afterlife = (() => {
   const normal = ["crow","rot","horde","brains","trapped"];
   const steps = [[0,1],[1,0],[0,-1],[-1,0]];
   const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
-  const eligible = (state, roll) => state.player.exposure > 0 && roll < state.rules.afterlifeChance / 100;
+  // An infected death: carrying the virus, or killed by an infected (mauled, bitten, held down) even without a transmitted bite.
+  // Mauling deaths used to need a bite that had already passed the virus on, so only ~5% of them offered a game.
+  const names = () => Object.values(Data.infected).map(st => "a " + st.name.toLowerCase());
+  // Bleeding out from their bites or scratches counts too (only infected leave those; a cut can come from glass).
+  const byInfected = state => state.player.exposure > 0 || typeof state.deathCause === "string" &&
+    (state.deathCause.startsWith("infected ") || names().some(n => state.deathCause === n || state.deathCause === n + "'s bite") ||
+     state.deathCause === "blood loss" && (state.player.wounds ?? []).some(w => w.type === "bite" || w.type === "scratch"));
+  const eligible = (state, roll) => byInfected(state) && roll < state.rules.afterlifeChance / 100;
   const choose = roll => roll < .04 ? "chardonnay" : normal[Math.min(4,Math.floor((roll-.04)/.96*5))];
   const centre = p => ({x:Math.floor(p.x)+.5,y:Math.floor(p.y)+.5});
   const key = (world,p) => Math.floor(p.y)*world.width+Math.floor(p.x);
@@ -358,5 +365,5 @@ const Afterlife = (() => {
     return false;
   }
 
-  return {games,bodies,eligible,choose,start,range,remaining,heat,summary,objective,ready,screenInput,action,tick};
+  return {games,bodies,byInfected,eligible,choose,start,range,remaining,heat,summary,objective,ready,screenInput,action,tick};
 })();

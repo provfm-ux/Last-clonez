@@ -746,10 +746,20 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
 {
   const {Afterlife} = context;
   const s = fresh("training");
-  check("only infected deaths qualify for the default 95% chance",
-    s.rules.afterlifeChance === 95 && !Afterlife.eligible(s,0));
+  check("only infected deaths qualify for the default 90% chance",
+    s.rules.afterlifeChance === 90 && !Afterlife.eligible(s,0));
+  s.deathCause = "a walker";
+  check("mauled by an infected (no virus passed on) also qualifies", Afterlife.eligible(s,0) && Afterlife.eligible(s,.8999) && !Afterlife.eligible(s,.9));
+  s.deathCause = "a brute's bite"; const bite = Afterlife.eligible(s,0);
+  s.deathCause = "infected that held you down"; const held = Afterlife.eligible(s,0);
+  s.deathCause = "the cold"; const cold = Afterlife.eligible(s,0);
+  s.deathCause = "blood loss"; s.player.wounds = [{part:"arm", type:"cut", bleed:.18, bandaged:false, clean:false, infection:0, age:0}]; const glass = Afterlife.eligible(s,0);
+  s.player.wounds.push({part:"leg", type:"scratch", bleed:.07, bandaged:false, clean:false, infection:0, age:0}); const clawed = Afterlife.eligible(s,0); s.player.wounds = [];
+  check("bite and pinned deaths qualify; cold, hunger and falls do not", bite && held && !cold);
+  check("bleeding out from an infected's scratch qualifies, from a glass cut alone it does not", clawed && !glass);
+  delete s.deathCause;
   s.player.exposure = 4;
-  check("afterlife probability boundary", Afterlife.eligible(s,.9499) && !Afterlife.eligible(s,.95));
+  check("afterlife probability boundary", Afterlife.eligible(s,.8999) && !Afterlife.eligible(s,.9));
   s.rules.afterlifeChance = 0;
   check("zero chance disables the afterlife", !Afterlife.eligible(s,0));
   s.rules.afterlifeChance = 100;

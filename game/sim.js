@@ -5330,7 +5330,7 @@ const Sim = (() => {
     if (s.player.hp <= 0) {
       recordPlaytest(s, "death");
       s.deathCause ??= s.harm || "unknown causes";
-      s.afterlifePending = s.player.exposure > 0 && Afterlife.eligible(s,Math.random());
+      s.afterlifePending = Afterlife.eligible(s,Math.random());
       s.mode = "dead";
       s.target = null;
       s.player.path = [];
@@ -6024,7 +6024,7 @@ const Sim = (() => {
     }
     s.mode = s.player.hp > 0 ? "play" : "dead";
     if (data.afterlifePending !== undefined && (typeof data.afterlifePending !== "boolean" ||
-        data.afterlifePending && (s.mode !== "dead" || s.player.exposure <= 0))) throw new Error("Invalid afterlife state.");
+        data.afterlifePending && (s.mode !== "dead" || !Afterlife.byInfected(s)))) throw new Error("Invalid afterlife state.");
     s.afterlifePending = data.afterlifePending ?? false;
     s.quiet = Boolean(data.quiet);
     s.zoom = Number.isFinite(data.zoom) ? clamp(data.zoom, .75, 1.75) : 1;

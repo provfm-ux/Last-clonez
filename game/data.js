@@ -180,7 +180,7 @@ const Data = (() => {
   };
 
   const baseline = {count:65, mix:"mixed", hordes:"normal", damage:100, loot:100, needs:100, clock:2, startHour:8,
-    weather:"cycle", infection:"bites", care:"gradual", exposure:"on", powerDays:3, waterDays:2, afterlifeChance:95};
+    weather:"cycle", infection:"bites", care:"gradual", exposure:"on", powerDays:3, waterDays:2, afterlifeChance:90};
   const modes = {
     campaign:{...baseline, name:"Campaign · 30 Days", desc:"Follow the radio rumour across the region, one area and one clue at a time. Areas open on set days.", clock:1.6},
     survival:{...baseline, name:"Survival", desc:"The standard Cold Vale outbreak."},
@@ -276,7 +276,7 @@ const Data = (() => {
     care:{label:"Wound treatment", choices:{gradual:"Gradual recovery", quick:"Quick recovery"}},
     exposure:{label:"Cold and wetness", choices:{on:"On", off:"Off"}},
     powerDays:{label:"Days before power cuts", min:-1, max:14, step:1},
-    afterlifeChance:{label:"Continue after infected death (%)", min:0, max:100, step:1},
+    afterlifeChance:{label:"Afterlife game after an infected kills you (%)", min:0, max:100, step:1},
     waterDays:{label:"Days before water cuts", min:-1, max:14, step:1},
     ...sandboxTuning
   };

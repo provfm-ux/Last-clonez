@@ -436,7 +436,7 @@
   }
   // "I just want to kill zombies": its own title button. The setup form keeps the player's own preset afterwards.
   function wavesMenu() {
-    show("I just want to kill zombies", "<p>Arcade waves at the farm. Kill, collect points, buy at the stash, survive.</p><p>Also enjoy the bloody country life.</p>" +
+    show("I just want to kill zombies", "<p>Arcade waves at the farm. Kill, collect points, buy at the stash, survive.</p><p>Enjoy the bloody country life.</p>" +
       '<div class="item-actions">' + button("Easy", "waves-mode-waveseasy") + button("Moderate", "waves-mode-waves", false, "primary") +
       button("Hard", "waves-mode-waveshard") + "</div>", "waves-level");
     body.querySelector('[data-action="waves-mode-waves"]').focus();

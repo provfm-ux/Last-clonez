@@ -106,6 +106,7 @@ async function main() {
       assert.equal(lines.home, "Run home. Shove, Run. No need to fight.");
       assert.equal(lines.bat, "Grab the bat by the till: Take bat (tap Use).");
       assert.equal(lines.full, "Bag full: drop the toy in Inventory.");
+      assert.equal(lines.door, "Close the shelter door: tap Use.");
       await page.evaluate(done => { Data.prologue.done = done; }, P.done);
       assert.deepEqual(errors, []);
       await context.close();

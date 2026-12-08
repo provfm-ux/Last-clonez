@@ -333,7 +333,7 @@
   const touchButtons = {Space:"Attack", X:"Shove", Shift:"Run", F:"Use", I:"Inventory"};
   function forTouch(text) {
     if (!text || !$("touch-controls").offsetParent) return text;
-    return text.replace(/ \(or press (?:Space|X|Shift|F|I)\)/g, "")
+    return text.replace(/ \(or press (?:Space|X|Shift|F|I)\)/g, "").replace(/: (Use|Attack|Shove|Run|Inventory) \((?:Space|X|Shift|F|I)\)/g, ": tap $1")
       .replace(/([A-Za-z]+) \((Space|X|Shift|F|I)\)/g, (all, word, key) => word === touchButtons[key] ? word : word + " (tap " + touchButtons[key] + ")")
       .replace(/press Use or tap Use/g, "tap Use")
       .replace("Move with WASD or the arrows, or drag", "Drag").replace(", press F nearby,", ",").replace("Open Pack or press I", "Open Inventory")

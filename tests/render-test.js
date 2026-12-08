@@ -22,6 +22,7 @@ let beamOpacity = 1;
 let sheetsLoading = false;
 const labelTexts = [];
 let lastBlit = null;
+let spriteAlphas = null;                                                    // when an array: globalAlpha of each sprite blit and fillRect
 let opLog = null;                                                           // when an array: order of label texts and sprite blits                                                  // images report their size but are still downloading
 const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
   get(t, k) { if (k in t) return t[k]; if (k === "canvas") return {width: 1280, height: 720}; if (k === "measureText") return () => ({width: 10});
@@ -33,6 +34,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
       if (k === "fillText") labelTexts.push({text: args[0], alpha: t.globalAlpha, at: t.at});
       if (k === "translate") t.at = args;                                   // a label's anchor: marker() translates to it
       if (opLog && (k === "fillText" || k === "drawImage" && args.length === 9)) opLog.push(k === "fillText" ? "text:" + args[0] : "sprite");
+      if (spriteAlphas && (k === "drawImage" && args.length === 9 || k === "fillRect")) spriteAlphas.push(t.globalAlpha);
       if (k === "drawImage" && args.length === 3) t.drawn = args[0];          // what getImageData reads back
       if (k === "putImageData" && owner) owner.pixels = args[0].data;
       if (k === "putImageData") putLog.push(args[0].data);
@@ -1246,6 +1248,24 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   }
   check("arcade: Eva asleep in the bed draws without errors, laid down", e === null && a.world.npc.mode === "asleep" && rotations.length > before, e ?? "");
 }
+// Edge of sight (no lamp): an infected near the sight radius is drawn faded, one close by at full strength (no pop-in).
+{ const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.minutes = 12 * 60; r.player.lightUid = null;
+  const p = r.player, radius = Sim.sight(r).radius;
+  let dir = null;                                         // an open spot outdoors with a clear line out to the radius
+  for (let y = 4; y < r.world.height - 4 && dir === null; y += 3) for (let x = 4; x < r.world.width - 4 && dir === null; x += 3) {
+    if (!World.clear(r.world, x + .5, y + .5) || World.tileAt(r.world, x + .5, y + .5)?.building) continue;
+    p.x = x + .5; p.y = y + .5;
+    for (let a = 0; a < Math.PI * 2 && dir === null; a += .4) {
+      const ok = d => Sim.canSee(r, p.x + Math.cos(a) * d, p.y + Math.sin(a) * d) && World.clear(r.world, p.x + Math.cos(a) * d, p.y + Math.sin(a) * d);
+      if (ok(2) && ok(radius - .3)) dir = a;
+    }
+  }
+  const z = World.infected(r.world, "edge-test", p.x, p.y, "walkers", () => .5, "test");
+  r.world.enemies = [z];
+  const faded = d => { z.x = p.x + Math.cos(dir) * d; z.y = p.y + Math.sin(dir) * d; spriteAlphas = []; View.render(r, 0, 1 / 60);
+    const n = spriteAlphas.filter(v => v > .1 && v < .6).length; spriteAlphas = null; return n; };
+  const edge = dir === null ? -1 : faded(radius - .3), close = dir === null ? -1 : faded(2);
+  check("borda da visão: infetado no limite desenhado esbatido, perto a cheio", dir !== null && edge > close, "esbatidos " + edge + " vs " + close); }
 // Preview C (?farm=c): plain farm ground and the pale outlined fence draw without errors; off again, the default art is back.
 { let e = null; View.setFarmPreview(true);
   const c = Sim.createControl("waves", "carer", "shelter"); View.prepare(c.world); c.look = "dark";

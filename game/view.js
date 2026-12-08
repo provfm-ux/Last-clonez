@@ -3253,7 +3253,7 @@ const View = (() => {
     ctx.restore();
     const danger = (state.waves?.evaThreat ?? 0) > 0;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(uy, ux));   // always a pale dashed ring round the bed: she is the one to guard
-    ctx.strokeStyle = danger ? "#ff4b3a" : "#b8d8b1"; ctx.globalAlpha = danger ? 1 : .55; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = danger ? "#ff4b3a" : a.hp < 50 ? "#e8a04c" : "#b8d8b1"; ctx.globalAlpha = danger ? 1 : .85; ctx.lineWidth = 2.5; ctx.setLineDash([5, 3]);
     ctx.beginPath(); ctx.ellipse(0, 0, length * .75, length * .38, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     if (!danger && Math.floor(clock * 1.5) % 3 !== 0) {
       ctx.save(); ctx.font = "bold 10px monospace"; ctx.fillStyle = "#b8c7e0"; ctx.fillText("z", hx + 6, hy - 14 - (clock * 6 % 8)); ctx.restore();
@@ -4429,7 +4429,11 @@ const View = (() => {
       }
       else {
         const entity = entry.kind === "player" ? climbingPlayer(state, entry.obj) : entry.obj;
+        // Edge of sight (no lamp): infected fade in over the last 1.5 tiles of the radius instead of popping in and out.
+        const edge = entry.kind === "enemy" && !menu && !optics.lamp ? Math.min(1, Math.max(0, (optics.radius - Math.hypot(entity.x - player.x, entity.y - player.y)) / 1.5)) : 1;
+        if (edge < 1) { ctx.save(); ctx.globalAlpha *= Math.max(.15, edge); }
         actor(entity, entry.kind === "player", state, clock, entry.obj === reachable);
+        if (edge < 1) ctx.restore();
         if (entry.kind === "enemy" && entity === combatFocus && entity.hp > 0) {
           // Only labels that ask for something: a counter, a downed infected, a weapon problem, the odds of a shot, a special's
           // name. "In range" shows as the target ring, so plain melee in range draws no text over the fight.

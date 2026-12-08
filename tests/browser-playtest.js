@@ -50,7 +50,7 @@ async function playtest(browser, device) {
     await byId("sound-btn").click();
 
     await byId("pause-btn").click();
-    await page.getByRole("button", {name:"Save and exit",exact:true}).click();
+    await page.getByRole("button", {name:"Save and return to main menu",exact:true}).click();
     await byId("hero").waitFor();
     assert.ok(await byId("new-run-btn").isVisible(), "With a save, the title offers Start a new run");
     await byId("new-run-btn").click();                     // opens the new-game choices

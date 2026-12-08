@@ -1039,6 +1039,8 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .level-detail { color:var(--muted); font-size:.8rem; line-height:1.25; }
 .level-note { margin:10px 0 0; color:var(--dim); font-size:.78rem; }
 @media (max-width:640px) { .level-grid { grid-template-columns:1fr 1fr; } }
+.level-grid.arcade-levels { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+@media (max-width:420px) { .level-grid.arcade-levels { grid-template-columns:1fr; } }
 @media (orientation:landscape) and (max-height:500px) {
   .level-grid { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; }
   .level-button { padding:6px 8px; }

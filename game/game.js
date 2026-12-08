@@ -1457,7 +1457,7 @@
   // Until assets/icons/items.json loads, or for an item drawn after the atlas, the old line icon stands in.
   let itemIcons = null;
   try {
-    fetch("assets/icons/items.json?v=" + itemIconsVersion).then(r => r.json()).then(index => { itemIcons = index; }).catch(() => {});
+    fetch("assets/icons/items.json?v=" + itemIconsVersion).then(r => r.json()).then(index => { itemIcons = index; View.setItemIcons(index); }).catch(() => {});
   } catch {}
   function itemIcon(id) {
     const n = itemIcons?.icons?.[id], d = Data.items[id];

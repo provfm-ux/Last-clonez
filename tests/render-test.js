@@ -529,12 +529,32 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   const z = r.world.enemies[0]; Object.assign(z, {kind:"walker", x:pl.x - .6, y:pl.y - .6, hp:40, dormant:false, alert:20, windup:0, swing:0, cooldown:9});
   r.world.enemies = [z]; pl.cooldown = 0; r.look = "dark"; View.render(r, 0, 1/60);
   const reach = Sim.attackTarget(r) === z;
+  labelTexts.length = 0; View.render(r, 0, 1/60);
+  check("rótulo de combate: um walker ao alcance com arma branca não leva texto (o anel do alvo chega)", reach && !labelTexts.length, labelTexts.map(l => l.text).join(" | "));
+  z.downUntil = r.elapsed + 5;
   opLog = []; View.render(r, 0, 1/60); const log = opLog; opLog = null;
-  const label = log.findIndex(e => /In range$/.test(e)), lastSprite = log.lastIndexOf("sprite");
+  const label = log.findIndex(e => /Down: hit it!$/.test(e)), lastSprite = log.lastIndexOf("sprite");
   check("rótulo de combate: desenhado depois de todos os sprites (não fica tapado pelo jogador ou por telhados)",
     reach && label >= 0 && label > lastSprite, "alvo " + reach + ", rótulo " + label + ", último sprite " + lastSprite);
   check("rótulo de combate: com um infetado ao alcance não há rótulos de objetos por cima", log.filter(e => e.startsWith("text:")).length === 1,
     log.filter(e => e.startsWith("text:")).join(" | "));
+}
+{ // três silhuetas de loot no chão: arma (a sua arte), um item (o seu ícone do atlas do inventário), vários (um saco atado)
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; r.world.enemies = []; const pl = r.player;
+  const per = fn => { const before = {...counts}; fn(); return Object.fromEntries(Object.keys(counts).map(k => [k, counts[k] - (before[k] || 0)])); };
+  const drop = loot => ({id:"test-drop", kind:"drop", name:"On the ground", x:pl.x + 1.5, y:pl.y + 1.5, active:true, solid:false, loot});
+  const with1 = (o, fn) => { r.world.objects.push(o); try { View.render(r, 0, 1/60); return per(() => View.render(r, 0, 1/60)); } finally { r.world.objects.pop(); } };
+  View.render(r, 0, 1/60); const plain = per(() => View.render(r, 0, 1/60));
+  const d = (a, k) => (a[k] || 0) - (plain[k] || 0);
+  View.setItemIcons(null);
+  const boxOne = with1(drop([{id:"bandage", qty:1}]));
+  View.setItemIcons({cell:16, cols:12, icons:{bandage:5}});
+  const one = with1(drop([{id:"bandage", qty:1}])), pile = with1(drop([{id:"bandage", qty:1}, {id:"water", qty:1}]));
+  check("loot: um item no chão desenha o seu ícone (1 blit do atlas), não uma caixa", d(one, "drawImage") === 1 && d(one, "fill") < d(boxOne, "fill"),
+    "blits " + d(one, "drawImage") + ", fills " + d(one, "fill") + " vs caixa " + d(boxOne, "fill"));
+  check("loot: vários itens são um saco atado (elipses, sem blit), diferente do item único e da caixa", d(pile, "drawImage") === 0 && d(pile, "ellipse") >= 4,
+    "elipses " + d(pile, "ellipse") + ", blits " + d(pile, "drawImage"));
+  View.setItemIcons(null);
 }
 { // rótulos de objetos: tamanho fixo no ecrã com zoom e meio transparentes quando tapam o sobrevivente
   const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; r.world.enemies = []; const pl = r.player;
@@ -561,8 +581,9 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   Sim.wake(r); r.wakePose = null;
   const z = Sim.createControl("survival", "carer", "shelter").world.enemies[0];
   Object.assign(z, {kind:"walker", x:pl.x + .8, y:pl.y + .8, hp:40, dormant:false, alert:20, windup:0, swing:0, cooldown:9});
+  z.downUntil = r.elapsed + 5;
   r.world.enemies = [z]; r.target = z; pl.cooldown = 0; View.render(r, 0, 1/60); labelTexts.length = 0; View.render(r, 0, 1/60);
-  const combat = labelTexts.find(l => /In range$|Recovering$|Closing in$/.test(l.text));
+  const combat = labelTexts.find(l => /Down: hit it!$/.test(l.text));
   check("mensagens: o rótulo de combate de um infetado à frente não tapa a cabeça do sobrevivente", combat && combat.at[1] + 17 <= head + 1,
     combat ? combat.text + " " + combat.at + " cabeça " + head.toFixed(1) : "sem rótulo");
 }

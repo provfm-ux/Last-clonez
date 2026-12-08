@@ -347,6 +347,14 @@ const View = (() => {
   // with a dark outline; solid fence pieces never look broken. Not shipped as the default until approved.
   let farmPreview = false, plainGround = false;
   function setFarmPreview(on) { farmPreview = Boolean(on); }
+  // Item atlas (assets/icons/items.png, the inventory's 16 px pixel art): game.js hands over its index once it loads, so a
+  // single item on the ground shows as itself instead of a box.
+  let itemAtlas = null, itemIndex = null;
+  function setItemIcons(index) { itemIndex = index?.icons && Number.isInteger(index.cols) ? index : null; }
+  function itemAtlasReady() {
+    if (!itemAtlas && itemIndex && typeof Image !== "undefined") { itemAtlas = new Image(); itemAtlas.src = "assets/icons/items.png?v=icons-6"; }
+    return Boolean(itemAtlas?.complete && itemAtlas.naturalWidth > 0);
+  }
   function groundReady() {
     if (plainGround) return false;
     if (!groundAtlas && typeof Image !== "undefined") { groundAtlas = new Image(); groundAtlas.src = "assets/ground/ground.png?v=1"; }
@@ -1874,6 +1882,25 @@ const View = (() => {
         return;
       }
       if (!o.loot?.length) return;
+      // Three loot silhouettes: a weapon (above), one item (its own icon on the ground), a pile (a tied sack).
+      const n = o.loot.length === 1 ? itemIndex?.icons?.[o.loot[0].id] : undefined;
+      if (Number.isInteger(n) && itemAtlasReady()) {
+        const [sx, sy] = p(x, y, 3), cell = itemIndex.cell ?? 16, size = cell * 1.25;
+        shadow(x, y, 10, 4);
+        ctx.drawImage(itemAtlas, n % itemIndex.cols * cell, Math.floor(n / itemIndex.cols) * cell, cell, cell,
+          Math.round(sx - size / 2), Math.round(sy - size + 3), size, size);
+        return;
+      }
+      if (o.loot.length > 1) {
+        const [sx, sy] = p(x, y, 0);
+        shadow(x, y, 15, 6);
+        ctx.fillStyle = "#4f3f29"; ctx.beginPath(); ctx.ellipse(sx, sy - 7, 11, 8, 0, 0, Math.PI * 2); ctx.fill();   // sack body
+        ctx.fillStyle = "#8a7350"; ctx.beginPath(); ctx.ellipse(sx - 1, sy - 8, 9.5, 7, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#a88f66"; ctx.beginPath(); ctx.ellipse(sx - 3, sy - 10, 4, 3, 0, 0, Math.PI * 2); ctx.fill();
+        poly([[sx - 3, sy - 15], [sx + 3, sy - 15], [sx + 5, sy - 21], [sx - 5, sy - 21]], "#7a6444");               // neck
+        ctx.fillStyle = "#c9a56a"; ctx.fillRect(sx - 4, sy - 16, 8, 2);                                                // the tie
+        return;
+      }
     }
     if(kind==="crate" || kind==="drop") {
       const small=kind==="drop";
@@ -2107,7 +2134,7 @@ const View = (() => {
     return px >= left && px <= right && py >= top && py - 31 <= bottom;
   }
 
-  // A label over an infected next to the survivor (combat: "In range", "Recovering"...) is lifted above the survivor's head,
+  // A label over an infected next to the survivor (combat: "Counter!", "Down: hit it!"...) is lifted above the survivor's head,
   // so a message never hides the player's sprite. Labels over the survivor themselves already sit at playerLabelZ.
   const playerLabelZ = 62, survivorHeight = 50;
   function clearOfSurvivor(m, player) {
@@ -4393,11 +4420,14 @@ const View = (() => {
         const entity = entry.kind === "player" ? climbingPlayer(state, entry.obj) : entry.obj;
         actor(entity, entry.kind === "player", state, clock, entry.obj === reachable);
         if (entry.kind === "enemy" && entity === combatFocus && entity.hp > 0) {
-          const firearm = Sim.weaponData(state).firearm;
-          const label = entity !== reachable ? "Closing in" : Sim.weaponProblem(state) ||
-            (player.cooldown > 0 ? "Recovering" : firearm ? Math.round(Sim.aimChance(state, entity) * 100) + "% hit chance" : "In range");
-          lateMarkers.push([entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" :
-            (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label]);
+          // Only labels that ask for something: a counter, a downed infected, a weapon problem, the odds of a shot, a special's
+          // name. "In range" shows as the target ring, so plain melee in range draws no text over the fight.
+          const firearm = Sim.weaponData(state).firearm, inReach = entity === reachable;
+          const action = (entity.exposed ?? 0) > state.elapsed ? "Counter!" : (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" :
+            inReach ? Sim.weaponProblem(state) || (firearm && player.cooldown <= 0 ? Math.round(Sim.aimChance(state, entity) * 100) + "% hit chance" : "") : "";
+          const name = entity.origin === "cinema-winner" ? "The El Gordo Winner" : Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name : "";
+          const label = entity.origin === "cinema-winner" ? name : [name, action].filter(Boolean).join(" · ");
+          if (label) lateMarkers.push([entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, label]);
         }
         // Status over the survivor goes above the head (it used to sit at chest height and hide the sprite, worst when seated).
         if (entry.kind === "player" && state.sleepRun && player.sleeping) lateMarkers.push([player.x, player.y, playerLabelZ, "Sleeping · move to wake", "#b8c7e0", .85]);
@@ -4678,5 +4708,5 @@ const View = (() => {
     c.font="700 10px monospace";c.fillStyle="#d6d7ba";c.textAlign="center";
     if(world.base)c.fillText("SHELTER",ox+10*unit,oy+40*unit+15);
   }
-  return {prepare,setFarmPreview,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing,autumn,groundCell};
+  return {prepare,setFarmPreview,setItemIcons,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing,autumn,groundCell};
 })();

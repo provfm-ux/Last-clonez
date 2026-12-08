@@ -340,7 +340,7 @@ def ai_available(cid, name):
 
 def _despeckle(a, colours, far=70):
     """Pixels whose colour is far from every idle colour (stray reds, tints) take the commonest near colour around them;
-    loose specks off the body (under 6 px, or under 0.8 % of the body: a spray of drops) are dropped."""
+    loose specks off the body (under 6 px, or under 1.5 % of the body: a spray of drops) are dropped."""
     op = a[..., 3] >= 128
     a[..., 3] = np.where(op, 255, 0)
     uniq, inv = np.unique(a[..., :3].reshape(-1, 3).astype(np.int32), axis=0, return_inverse=True)
@@ -371,8 +371,8 @@ def _despeckle(a, colours, far=70):
             if (near_body & edge).sum() < .6 * edge.sum():
                 a[blob] = 0
         labels, sizes = _label(a[..., 3] > 0)
-    if len(sizes) > 2:                                  # loose bits: under 6 px, or a spray of drops (under 0.8 % of the body)
-        floor = max(6, .008 * max(sizes[1:]))
+    if len(sizes) > 2:                                  # loose bits: under 6 px, or a spray of drops (under 1.5 % of the body)
+        floor = max(6, .015 * max(sizes[1:]))
         keep = np.isin(labels, [i for i in range(1, len(sizes)) if sizes[i] >= floor])
         a[~keep] = 0
     return a

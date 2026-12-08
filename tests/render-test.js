@@ -852,6 +852,32 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       check("rastejante: recua de gatas com hurt, agarra com grab e, sem cabeça, cai com death_headless",
         hurt === 0 && grab === 3 && dead === 7, JSON.stringify([hurt, grab, dead]));
     }
+    { // bosses: recuam num golpe (hurt) e, sem cabeça, caem com death_headless; infetados a perseguir correm; numa janela aberta trepam
+      const z = cs.world.enemies[0], keep = {...z}, inf = context.Data.infected;
+      const sheet = (name, t) => { charDraws.length = 0; rotations.length = 0; View.render(cs, t, 1 / 60);
+        const d = charDraws.filter(x => x[0]._s.includes("_" + name + "_")).at(-1); return d ? [d[0]._s.split("/").pop(), d[2] / d[4]] : null; };
+      Object.assign(z, {kind: "david", stats: inf.david, hp: inf.david.hp, guard: true, guardDmg: 0, alert: 20, moving: false, windup: 0, swing: 0,
+        flash: .3, x: cs.player.x + 2, y: cs.player.y + 2});
+      const hurt = sheet("hurt", 150);
+      Object.assign(z, {flash: 0, hp: 0, headless: true}); sheet("death_headless", 151); const headless = sheet("death_headless", 154);
+      delete z.headless;
+      Object.assign(z, {kind: "walker", stats: inf.walker, hp: inf.walker.hp, guard: undefined, alert: 20, moving: true});
+      z.x += .05; sheet("run", 155); z.x += .05; const chase = sheet("run", 155.05);
+      Object.assign(z, {kind: "brute", stats: inf.brute, hp: inf.brute.hp}); z.x += .05; const bruteRun = sheet("run", 155.1);
+      const win = cs.world.objects.find(o => o.kind === "window" && o.action === "door");
+      let vault = null;
+      if (win) {
+        const keepW = {...win}; Object.assign(win, {active: true, open: true, boards: 0});
+        const across = win.axis === "x" ? {x: win.x, y: win.y - .1, headingX: 0, headingY: 1} : {x: win.x - .1, y: win.y, headingX: 1, headingY: 0};
+        Object.assign(z, {kind: "walker", stats: inf.walker, hp: inf.walker.hp, moving: true, alert: 0, ...across});
+        vault = sheet("climb", 156);
+        Object.assign(win, keepW);
+      }
+      Object.assign(z, keep);
+      check("bosses e perseguição: o boss recua com hurt e cai sem cabeça com death_headless; o andante a perseguir corre (o brute não); numa janela aberta trepa",
+        hurt?.[0].startsWith("david_hurt") && hurt[1] === 0 && headless?.[1] === 7 && chase !== null && bruteRun === null && vault?.[1] === 3,
+        JSON.stringify([hurt, headless, chase, bruteRun, vault, Boolean(win)]));
+    }
     { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
       const walkerZ = cs.world.enemies[0], keep = {...walkerZ};
       Object.assign(walkerZ, {kind: "walker", moving: true, alert: 0, x: cs.player.x + 2, y: cs.player.y, stats: context.Data.infected?.walker ?? walkerZ.stats});

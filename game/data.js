@@ -207,8 +207,16 @@ const Data = (() => {
   // Waves mode (sim.js updateWaves): budget grows each wave; kills pay points; the stash sells between waves, CoD Zombies style.
   const waveRules = {
     // Infected per wave: base + linear*R + square*R^2, a house-sized take on the community fit of CoD round counts
-    // (about 0.084R^2 + 0.2R + 22). Every `special` wave is a runner rush (CoD dog rounds): 60% of the count, all runners.
-    count:{base:5, linear:2, square:.12}, special:5, spawnEvery:1.4, cap:14, intermission:25, surviveWave:5,
+    // (about 0.084R^2 + 0.2R + 22).
+    // Endless Siege: no runner rushes; runners join the mix from wave `runnersFrom` as a share of each wave, never all of it.
+    count:{base:5, linear:2, square:.12}, runnersFrom:50, runnerShare:.3, spawnEvery:1.4, cap:14, intermission:25, surviveWave:5,
+    // Spawns: open ground about five tiles from the nearest outside wall of the farmhouse, never within `player` tiles of the survivor.
+    ring:{min:4.5, max:5.5, player:3},
+    // Eva sleeps in the farmhouse bed. The run is lost only after infected attack her for `grace` seconds without a break
+    // (test value, to tune); driving them back past `reach` stops the danger and the next attack starts from zero.
+    eva:{grace:6, reach:1.3},
+    // Wave 100 cleared: once per run, a joke and a snore; wave 101 starts as normal. Placeholder line, not final text.
+    hundred:{wave:100, line:"A hundred waves, Eva. You could at least pretend to wake up.", snore:"zzz..."},
     // Health like CoD: +10% a wave up to wave 9, then x1.1 a wave.
     hp:{step:.1, until:9, growth:1.1},
     // Late income rewards survival: a clear bonus that grows with the wave.

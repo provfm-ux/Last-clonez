@@ -494,7 +494,8 @@
   }
   function arcadeOver() {
     const w = state.waves, best = bestWave(), level = arcadeLevels[state.difficulty];
-    show("The farm has fallen", "<p>" + esc(state.deathCause ? "Killed by " + state.deathCause : "Overrun") + ".</p>" +
+    const evaLost = state.world.npc?.id === "eva" && state.world.npc.mode === "dead";
+    show("The farm has fallen", "<p>" + esc(evaLost ? "The infected killed Eva in her bed" : state.deathCause ? "Killed by " + state.deathCause : "Overrun") + ".</p>" +
       "<p>Reached wave " + w.wave + " with " + w.kills + " kills and " + w.points + " points. Best on " + (level?.name ?? "this level") + ": wave " + best + ".</p>" +
       '<div class="item-actions death-actions">' + button("Play again · " + (level?.name ?? ""), "waves-mode-" + state.difficulty, false, "primary") +
       button("Back to main menu", "new") + button("Share your run", "share-run") + "</div>", "dead");
@@ -507,6 +508,7 @@
     runLevel = null;
     $("difficulty").value = mode; $("start-point").value = "shelter";
     start(false, true);
+    if (state.world.npc?.mode === "asleep") Sim.notify(state, "Eva is asleep in the bed. Keep the infected away from her.", true);
     $("difficulty").value = previous;
     rememberSetup();
   }
@@ -1163,8 +1165,9 @@
   function hudGoal() {
     if (state.waves) {
       const w = state.waves, left = w.budget + state.world.enemies.filter(z => z.hp > 0 && z.origin === "wave").length;
-      if (!w.wave) return "First wave in " + Math.ceil(Math.max(0, w.timer)) + "s · find a weapon";
-      return "Wave " + w.wave + " · " + (w.phase === "intermission" ? "stash open" : left + " left") + " · " + w.points + " pts" +
+      if (!w.wave) return "First wave in " + Math.ceil(Math.max(0, w.timer)) + "s · keep Eva safe";
+      const eva = (w.evaThreat ?? 0) > 0 ? "EVA ATTACKED " + Math.max(0, Data.waves.eva.grace - w.evaThreat).toFixed(1) + "s · " : "";
+      return eva + "Wave " + w.wave + " · " + (w.phase === "intermission" ? "stash open" : left + " left") + " · " + w.points + " pts" +
         ((w.doublepoints ?? 0) > 0 ? " · DOUBLE POINTS" : "") + ((w.instakill ?? 0) > 0 ? " · INSTA-KILL" : "");
     }
     const run = state.longHaul;

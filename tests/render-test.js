@@ -1193,5 +1193,15 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     e === null && short > tiles.length * .5 && tall > 10 && same && road?.[0] === 1 && View.groundCell(indoor) === null,
     `${short} curta, ${tall} alta de ${tiles.length}, estrada ${road}` + (e ? " " + e : "")); }
 
+// Arcade: Eva asleep in the farmhouse bed is drawn laid down (rotated), with or without infected at her, in both looks.
+{ const a = Sim.createControl("waves", "carer", "shelter"); View.prepare(a.world); let e = null;
+  a.player.x = a.world.npc.x + 1; a.player.y = a.world.npc.y;
+  const before = rotations.length;
+  for (const look of ["dark", "classic"]) for (const threat of [0, 2]) {
+    a.look = look; a.waves = {wave:1, phase:"active", timer:0, budget:1, spawnTimer:9, points:0, kills:0, evaThreat:threat};
+    try { for (let i = 0; i < 3; i++) View.render(a, i / 60, 1 / 60); } catch (x) { e = x.stack.split("\n").slice(0, 2).join(" | "); }
+  }
+  check("arcade: Eva asleep in the bed draws without errors, laid down", e === null && a.world.npc.mode === "asleep" && rotations.length > before, e ?? "");
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

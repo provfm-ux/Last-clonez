@@ -3484,15 +3484,15 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
 }
 // Waves curve and power-ups: CoD-like count and health growth, runner rush every 5th wave, clear bonus, drops, nuke and words.
 {
-  check("waves: count curve", Sim.waveCount(1) === 7 && Sim.waveCount(4) === 15 && Sim.waveCount(5) === 11 && Sim.waveCount(9) === 33 && Sim.waveCount(10) === 22,
+  check("waves: count curve", Sim.waveCount(1) === 7 && Sim.waveCount(4) === 15 && Sim.waveCount(5) === 18 && Sim.waveCount(9) === 33 && Sim.waveCount(10) === 37,
     [1, 4, 5, 9, 10].map(Sim.waveCount).join(","));
   check("waves: health curve", Sim.waveHealth(1) === 1 && Math.abs(Sim.waveHealth(9) - 1.8) < 1e-9 && Math.abs(Sim.waveHealth(11) - 1.8 * 1.21) < 1e-9);
   const s = fresh("waves");
   s.waves = {wave:4, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
   run(s, 200);
   const rush = s.world.enemies.filter(z => z.origin === "wave");
-  check("waves: wave 5 is a runner rush with wave health", s.waves.wave === 5 && rush.length > 0 &&
-    rush.every(z => z.kind === "runner" && z.hp === Math.round(Data.infected.runner.hp * Sim.waveHealth(5))), rush.map(z => z.kind + ":" + z.hp).join(" "));
+  check("waves: wave 5 has no runners, wave health applies", s.waves.wave === 5 && rush.length > 0 &&
+    rush.every(z => z.kind !== "runner" && z.hp === Math.round(Data.infected[z.kind].hp * Sim.waveHealth(5))), rush.map(z => z.kind + ":" + z.hp).join(" "));
   const ammo = Sim.quantity(s.player.bag, "ammo");
   check("waves: max ammo fills the bag", Sim.collectDrop(s, "maxammo") && Sim.quantity(s.player.bag, "ammo") === ammo + Data.waves.drops.ammo.ammo);
   const template = rush[0];
@@ -3557,16 +3557,94 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   strong.enemies = [{...JSON.parse(JSON.stringify(atWave("waveshard", 17, 3).world.enemies.find(z => z.origin === "wave"))), x:story.player.x + 4, y:story.player.y, stats:undefined}];
   check("arcade continue: Story/Survival keep the 88 HP cap", (() => { try { Sim.restore(strong); return false; } catch { return true; } })());
 }
-// Arcade arena: the farm, the bed as the loss line, infected head for the farmhouse, travel closed.
+// Endless Siege: Eva sleeps in the farmhouse bed from wave 1. Reaching her is not a loss; infected must keep at her for
+// Data.waves.eva.grace seconds. Driving them off stops the danger and a second attack starts from zero. The survivor is never hurt by it.
 {
   const s = fresh("waves");
-  const bed = Sim.arenaBed(s), house = Sim.arenaHouse(s);
+  const bed = Sim.arenaBed(s), house = Sim.arenaHouse(s), eva = s.world.npc, grace = Data.waves.eva.grace;
   check("arena: starts inside the farmhouse on Westfields", s.world.region === "fields" && bed && house && s.player.x > house.x && s.player.x < house.x + house.w);
+  check("arena: Eva sleeps in the bed from the start", eva.id === "eva" && eva.mode === "asleep" && eva.hp > 0 && Math.hypot(eva.x - bed.x, eva.y - bed.y) < .01);
   s.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
-  const z = World.infected(s.world, "arena-bed-test", bed.x + .8, bed.y, "walkers", () => .5, "wave");
+  const z = World.infected(s.world, "arena-bed-test", eva.x + .8, eva.y, "walkers", () => .5, "wave");
+  Object.assign(z, {cooldown:99});
   s.world.enemies.push(z);
+  const hold = secs => { for (let t = 0; t < secs && s.mode === "play"; t += .1) { z.x = eva.x + .8; z.y = eva.y; z.cooldown = 99; s.player.hp = 100; Sim.tick(s, .1, idle); } };
+  hold(grace * .6);
+  check("arena: an infected at the bed is not an instant loss", s.mode === "play" && eva.mode === "asleep" && s.waves.evaThreat > 0, s.waves.evaThreat);
+  z.x = eva.x + 4; z.y = eva.y; s.player.hp = 100; Sim.tick(s, .1, idle);
+  check("arena: driving it off stops the danger", s.mode === "play" && s.waves.evaThreat === 0);
+  hold(grace * .6);
+  check("arena: a second attack starts from zero", s.mode === "play" && s.waves.evaThreat < grace * .7, s.waves.evaThreat);
+  hold(grace);
+  check("arena: Eva killed in her bed ends the run, the survivor unhurt", s.mode === "dead" && eva.mode === "dead" && s.player.hp > 0 &&
+    /Eva/.test(s.deathCause), s.mode + " " + s.deathCause);
+  const old = JSON.parse(JSON.stringify(Sim.snapshot(fresh("waves"))));
+  old.npc = {...old.npc, mode:"away", hp:0};
+  const back = Sim.restore(old); back.waves = {wave:1, phase:"active", timer:0, budget:1, spawnTimer:9, points:0, kills:0}; run(back, 1);
+  check("arena: an old save without Eva puts her back in the bed", back.world.npc.mode === "asleep");
+  check("arena: Eva asleep survives a save", Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(fresh("waves"))))).world.npc.mode === "asleep");
+  const story = JSON.parse(JSON.stringify(Sim.snapshot(fresh("survival")))); story.npc.mode = "asleep";
+  check("arena: Story/Survival refuse a sleeping Eva", (() => { try { Sim.restore(story); return false; } catch { return true; } })());
+}
+// Endless Siege spawns: about five tiles out from the nearest outside wall, outside the house, never on the survivor, every
+// spot with a way in through a real entrance.
+{
+  const s = fresh("waves"), house = Sim.arenaHouse(s), door = house.door;
+  s.waves = {wave:0, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
+  const wall = z => Math.hypot(Math.max(house.x - z.x, 0, z.x - house.x - house.w), Math.max(house.y - z.y, 0, z.y - house.y - house.h));
+  const seen = [];
+  for (let i = 0; i < 600 && seen.length < 12; i++) { s.player.hp = 100; Sim.tick(s, .033, idle); for (const z of s.world.enemies) if (z.origin === "wave" && !seen.some(e => e.z === z)) seen.push({z, x:z.x, y:z.y}); }
+  check("siege spawns: about five tiles from the wall, outside the house, not on the survivor", seen.length >= 5 &&
+    seen.every(e => wall(e) >= 4.4 && wall(e) <= 5.6 && !World.tileAt(s.world, e.x, e.y).building && Math.hypot(e.x - s.player.x, e.y - s.player.y) > 2),
+    seen.map(e => wall(e).toFixed(1)).join(","));
+  check("siege spawns: each spot has a path to the door", seen.every(e => World.route(s.world, e.x, e.y, door.x, door.y, 1, true).length > 0));
+  const sides = new Set(seen.map(e => (e.x < house.x ? "w" : e.x > house.x + house.w ? "e" : "") + (e.y < house.y ? "n" : e.y > house.y + house.h ? "s" : "")));
+  check("siege spawns: not fixed to one side", sides.size >= 2, [...sides].join());
+}
+// Endless Siege: runners only from wave 50, mixed in (never a whole wave); wave 100 cleared plays the joke once, wave 101
+// starts as normal; a new wave clears the bodies but keeps their uncollected loot as a plain drop.
+{
+  const kinds = (mode, wave) => {
+    const s = fresh(mode);
+    s.waves = {wave:wave - 1, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
+    for (let i = 0; i < 1200 && s.world.enemies.filter(z => z.origin === "wave").length < 14; i++) { s.player.hp = 100; Sim.tick(s, .033, idle); }
+    return s.world.enemies.filter(z => z.origin === "wave").map(z => z.kind);
+  };
+  for (const mode of ["waveseasy", "waves", "waveshard"]) {
+    const k49 = kinds(mode, 49), k50 = kinds(mode, 50), k51 = kinds(mode, 51);
+    check("siege runners: none before 50, mixed in from 50 (" + mode + ")", kinds(mode, 5).every(k => k !== "runner") && k49.every(k => k !== "runner") &&
+      k50.includes("runner") && k50.some(k => k !== "runner") && k51.includes("runner") && k51.some(k => k !== "runner"), [k49, k50, k51].map(k => k.join("")).join(" | "));
+  }
+  const s = fresh("waves");
+  s.waves = {wave:100, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
   run(s, 1);
-  check("arena: an infected at the bed ends the run", s.player.hp <= 0 && s.deathCause === "an infected that reached the bed", s.player.hp + " " + s.deathCause);
+  const joke = Data.waves.hundred.line, count = () => s.messages.filter(m => m.text === joke).length;
+  check("siege 100: clearing wave 100 plays the joke once, Eva still asleep", count() === 1 && s.waves.snored === true && s.world.npc.mode === "asleep" && s.waves.phase === "intermission");
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("siege 100: the joke flag survives a save", back.waves.snored === true);
+  s.waves.timer = 0; run(s, 2);
+  check("siege 100: wave 101 starts as normal", s.waves.wave === 101 && s.waves.phase === "active");
+  s.waves.budget = 0; s.world.enemies = s.world.enemies.filter(z => z.origin !== "wave"); run(s, 1);
+  check("siege 100: clearing 101 does not repeat it", count() === 1 && s.waves.phase === "intermission");
+  const dead = fresh("waves");
+  dead.waves = {wave:100, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
+  dead.player.hp = 0; run(dead, 1);
+  check("siege 100: dying on wave 100 does not count", !dead.waves.snored);
+  // Bodies: an emptied corpse goes, one with loot becomes a plain drop; the dead actor goes; barricades, points and power-ups stay.
+  const b = fresh("waves");
+  b.waves = {wave:3, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:77, kills:5, doublepoints:12};
+  const deadZ = World.infected(b.world, "dead-test", b.player.x + 6, b.player.y, "walkers", () => .5, "wave"); deadZ.hp = 0;
+  b.world.enemies.push(deadZ);
+  b.world.objects.push({id:"built" + b.serial++, x:9.5, y:9.5, kind:"drop", name:"Fallen infected", active:true, solid:false, action:"loot", searched:true, corpse:true, died:0, loot:[]});
+  b.world.objects.push({id:"built" + b.serial++, x:10.5, y:9.5, kind:"drop", name:"Fallen infected", active:true, solid:false, action:"loot", searched:false, corpse:true, died:0, loot:[{id:"nails", qty:2, condition:100}]});
+  const doors = b.world.objects.filter(o => o.action === "door").map(o => o.id + o.hp + o.boards).join();
+  run(b, 1);
+  const kept = b.world.objects.find(o => o.x === 10.5 && o.y === 9.5);
+  check("siege bodies: the new wave clears bodies, keeps loot as a drop", b.waves.wave === 4 && !b.world.enemies.includes(deadZ) &&
+    !b.world.objects.some(o => o.corpse) && !b.world.objects.some(o => o.x === 9.5 && o.y === 9.5 && o.kind === "drop") &&
+    kept && !kept.corpse && kept.loot[0].id === "nails" && kept.loot[0].qty === 2);
+  check("siege bodies: points, power-ups and barricades untouched", b.waves.points === 77 && b.waves.doublepoints > 11 &&
+    b.world.objects.filter(o => o.action === "door").map(o => o.id + o.hp + o.boards).join() === doors);
 }
 // Arena obstacles: broken fence round the house, a tractor, a car and hay bales, all solid; the infected still reach the bed;
 // the same farm comes back after a reload; the main game gets none of it.

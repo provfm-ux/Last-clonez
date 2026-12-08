@@ -3432,14 +3432,12 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const old = JSON.parse(JSON.stringify(Sim.snapshot(t))); delete old.incoming;
   let legacy = null; try { legacy = Sim.restore(old); } catch (e) { legacy = e.message; }
   check("perseguição: saves antigos sem a lista carregam", Array.isArray(legacy?.world?.incoming) && legacy.world.incoming.length === 0, typeof legacy === "string" ? legacy : "");
-  const share = Object.keys(Data.pursuit.lockShare).map(level => { const r = fresh("survival"); r.difficultyOptions = {pressure: level};
-    return r.world.enemies.filter(z => z.hp > 0).map(z => Sim.locksOn(r, z)).filter(Boolean).length / Math.max(1, r.world.enemies.length); });
-  check("perseguição: mais pressão, mais infetados que agarram o rasto (pelo menos um terço)", share[0] < share[3] && share.every(n => n >= .33) && share[3] < .65, share.map(n => n.toFixed(2)).join(" "));
+  { const r = fresh("survival"), ok = r.world.enemies.filter(z => z.hp > 0 && !z.dormant && !z.docile && !z.guard && !Data.infected[z.kind]?.boss && !z.feedOn && !z.chained && !(z.lured > 0) && !Data.pursuit.unfollowed.includes(z.origin));
+    check("perseguição: todos os infetados comuns fazem lock a 2 tiles (100 %)", ok.length > 10 && ok.every(z => Sim.locksOn(r, z)), ok.length + ""); }
   { // o lock só pega a 2 tiles (com linha de vista) e depois nunca larga; no cerco arcade nunca pega
     const r = fresh("training"), q = r.player;
     for (const z of r.world.enemies) z.hp = 0;
-    let z = null;
-    for (let i = 0; i < 80 && !z; i++) { const c = World.infected(r.world, "lk" + i, q.x + 4, q.y, "walkers", () => .5); c.kind = "walker"; c.stats = Data.infected.walker; c.hp = c.stats.hp; if (Sim.locksOn(r, c)) z = c; }
+    const z = World.infected(r.world, "lk0", q.x + 4, q.y, "walkers", () => .5); z.kind = "walker"; z.stats = Data.infected.walker; z.hp = z.stats.hp;
     Object.assign(z, {dormant:false, docile:false}); r.world.enemies.push(z);
     for (let i = 0; i < 3; i++) { Object.assign(z, {x:q.x + 4, y:q.y}); q.hp = 100; Sim.tick(r, .05, idle); }
     const far = z.locked === true;

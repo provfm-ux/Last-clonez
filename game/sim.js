@@ -2728,13 +2728,10 @@ const Sim = (() => {
       !(z.lured > 0) && !Data.pursuit.unfollowed.includes(z.origin);
   }
 
-  // Whether this infected locks on when it sees you: a fixed share per pressure level, from a hash (no shared rng()).
+  // Whether this infected locks on once it gets within Data.pursuit.lockRange: every one that can pursue does (100%),
+  // except in the arcade siege, where they go for the house.
   function locksOn(s, z) {
-    if (!canPursue(z)) return false;
-    const share = Data.pursuit.lockShare[s.difficultyOptions?.pressure] ?? Data.pursuit.lockShare.standard;
-    let h = [...s.seed + ":lock:" + z.id].reduce((h,c) => Math.imul(h ^ c.charCodeAt(0),16777619) >>> 0,2166136261);
-    h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); h = (h ^ h >>> 16) >>> 0;   // mix: similar ids, spread values
-    return h / 4294967296 < share;
+    return canPursue(z) && !s.waves && !Data.modes[s.difficulty]?.waves;
   }
 
   // Chasers close behind you (and every locked one) take the same crossing and arrive after their walk.
@@ -5072,7 +5069,7 @@ const Sim = (() => {
         z.alert = 8; z.chaseX = victim.x; z.chaseY = victim.y;
       }
       const lockClose = d <= Data.pursuit.lockRange && lineOfSight(s, z, p);   // only up close (2 tiles); not in the arcade siege
-      if (lockClose && !z.locked && !s.waves && locksOn(s, z)) {   // locked on: it follows your trail from now on (Data.pursuit)
+      if (lockClose && !z.locked && locksOn(s, z)) {   // locked on: it follows your trail from now on (Data.pursuit)
         z.locked = true;
         if (!s.flags.lockWarned) { s.flags.lockWarned = true; notify(s, Data.pursuit.locked, true); }
       }

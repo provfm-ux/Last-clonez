@@ -706,10 +706,9 @@ const Data = (() => {
   // Riot infected: armour shrugs off light hits; shove it over and hit it while it is down (x `exposed`), or use a heavy weapon.
   // Pursuit across zones and "locked" infected (mestre, Dec 2026): you cannot simply outrun everyone through a crossing.
   // Chasers near you when you cross arrive at the same crossing later, after the time their walk would take.
-  // A share of ordinary infected, set by pressure, lock on once they see you: they follow your trail and never give up.
+  // Every ordinary infected that gets within lockRange tiles of you (in sight) locks on: it follows your trail and never gives up.
   const pursuit = {followRange:12, maxFollowers:6, minDelay:3, maxDelay:30, carDelay:25, staleAfter:90, chaseNear:5,
-    // At least a third of the infected lock on, and only once they get within lockRange tiles (in sight); then never let go.
-    lockShare:{low:.38, standard:.4, high:.45, extreme:.52}, lockRange:2, lockTrail:2.5,
+    lockRange:2, lockTrail:2.5,
     followed:"Footsteps on the trail behind you. Something followed you across.",
     locked:"That one has your scent. It will not give up: kill it or keep moving.",
     unfollowed:["cinema-winner","cinema-sleeper","violin"]};

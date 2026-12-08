@@ -143,6 +143,7 @@
 
   function save(showNotice = false) {
     if (state.mode === "menu" || lesson) return false;
+    if (arcade()) { $("save-status").textContent = "ARCADE · NOT SAVED"; nextSave = state.elapsed + 12; return true; }   // never over the main save
     try {
       const text = JSON.stringify(Sim.snapshot(state));
       const previous = read(storageKey);
@@ -412,7 +413,7 @@
   }
   // Taken once per day when the survivor is not in a fight: alive, not badly hurt, no alerted infected close by.
   function takeDayCheckpoint() {
-    if (!dayCheckpointDue || lesson || !active() || state.player.hp < 35) return;
+    if (!dayCheckpointDue || lesson || !active() || arcade() || state.player.hp < 35) return;
     if (state.world.enemies.some(z => z.hp > 0 && z.alert > 0 && Sim.distance(z, state.player) < 12)) return;
     dayCheckpointDue = false;
     try { write(dayKey, JSON.stringify({seed: state.seed, day: state.daily.day, text: JSON.stringify(Sim.snapshot(state))})); } catch {}
@@ -435,17 +436,30 @@
     return best;
   }
   // "I just want to kill zombies": its own title button. The setup form keeps the player's own preset afterwards.
+  // Arcade picker: the same cards as the Story and Survival levels (heart for Easy, skulls for Moderate and Hard), last pick
+  // focused. Arcade runs never touch the main save, so there is no saved-run warning to answer first.
+  const arcadeLevels = {waveseasy:{name:"Easy", detail:"Fewer, weaker infected. They hit softly.", colour:"#6fd36a", skulls:0},
+    waves:{name:"Moderate", detail:"Clear each wave, spend points at the stash.", colour:"#f0c94a", skulls:1},
+    waveshard:{name:"Hard", detail:"More infected, tougher, and they hit hard.", colour:"#f08a3a", skulls:2}};
+  const arcadeKey = "clonez-waves-last";
   function wavesMenu() {
+    if (!traitsReady()) return;
+    const last = Object.hasOwn(arcadeLevels, read(arcadeKey)) ? read(arcadeKey) : "waves";
     show("I just want to kill zombies", "<p>Arcade waves at the farm. Kill, collect points, buy at the stash, survive.</p><p>Enjoy the bloody country life.</p>" +
-      '<div class="item-actions">' + button("Easy", "waves-mode-waveseasy") + button("Moderate", "waves-mode-waves", false, "primary") +
-      button("Hard", "waves-mode-waveshard") + "</div>", "waves-level");
-    body.querySelector('[data-action="waves-mode-waves"]').focus();
+      '<div class="level-grid arcade-levels">' + Object.entries(arcadeLevels).map(([id, level]) =>
+        '<button type="button" class="level-button' + (id === last ? " chosen" : "") + '" data-action="waves-mode-' + id +
+        '" style="--level:' + level.colour + '"' + (id === last ? ' aria-current="true"' : "") + ">" + levelIcon(level) +
+        '<span class="level-name">' + level.name + '</span><span class="level-detail">' + level.detail + "</span></button>").join("") +
+      '</div><p class="level-note">Arcade runs are not saved. Your main game stays as it is.</p>', "waves-level");
+    body.querySelector('[data-action="waves-mode-' + last + '"]')?.focus({preventScroll: true});
   }
+  const arcade = () => Boolean(Data.modes[state?.difficulty]?.parallel);
   function startWaves(mode) {
+    write(arcadeKey, mode);
     const previous = $("difficulty").value;
     runLevel = null;
     $("difficulty").value = mode; $("start-point").value = "shelter";
-    start();
+    start(false, true);
     $("difficulty").value = previous;
     rememberSetup();
   }
@@ -2470,8 +2484,8 @@
     // Short like most pause menus: Resume, Save and exit, then one door each for settings and the save file. Rarely used
     // switches live on the Settings screen, so the pause menu fits a phone without scrolling.
     show(auto ? "Paused (auto)" : "Paused", intro + '<div class="item-actions pause-resume">' + resume + (auto ? button("Turn off parent mode", "auto-pause-off") : "") + "</div>" +
-      '<div class="item-actions pause-group">' + button("Save and exit", "menu") + button("Settings", "settings") + button("Save file", "save-file") +
-      (lesson ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + "</div>", "pause");
+      '<div class="item-actions pause-group">' + button(arcade() ? "Return to main menu" : "Save and return to main menu", "menu") + button("Settings", "settings") + (arcade() ? "" : button("Save file", "save-file")) +
+      (lesson || arcade() ? "" : button("Start a new run", "new-run")) + button("Stuck? Free me", "unstick") + "</div>", "pause");
     focusIn("pause", focus);
   }
 

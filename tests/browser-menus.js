@@ -58,7 +58,7 @@ async function main() {
     assert.equal(await page.locator("#dialog-title").textContent(), "Paused");
     assert.equal(await focused(page), "resume", "pause: focus on Resume");
     const pauseButtons = await page.locator("#dialog-body [data-action]").allTextContents();
-    assert.deepEqual(pauseButtons, ["Resume", "Save and exit", "Settings", "Save file", "Start a new run", "Stuck? Free me"], "short pause menu");
+    assert.deepEqual(pauseButtons, ["Resume", "Save and return to main menu", "Settings", "Save file", "Start a new run", "Stuck? Free me"], "short pause menu");
     // Settings: rarely used switches, in two groups; a toggle redraws the screen with its new value and keeps focus
     await page.click('[data-action="settings"]');
     assert.equal(await page.locator("#dialog-title").textContent(), "Settings");
@@ -78,7 +78,7 @@ async function main() {
     await page.click('[data-action="save-file"]');
     assert.deepEqual(await page.locator("#dialog-body [data-action]").allTextContents(), ["Back", "Save now", "Export", "Import"]);
     await page.click('[data-action="pause-back"]');
-    // Save and exit: Continue has focus, the learn buttons are still there
+    // Save and return to main menu: Continue has focus, the learn buttons are still there
     await page.click('[data-action="menu"]');
     await page.waitForTimeout(300);
     assert.equal(await focused(page), "continue-btn");

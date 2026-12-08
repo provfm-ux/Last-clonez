@@ -807,7 +807,22 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       check("coxear: o infetado a andar sobe e desce no passo", tops.size >= 3, tops.size + " alturas");
       Object.assign(walkerZ, {kind: "crawler", moving: false, alert: 20, x: keep.x, y: keep.y}); charDraws.length = 0; View.render(cs, 2, 1 / 60);
       const cr = charDraws.find(a => a[0]._s.includes("crawler"));
-      check("rastejante: desenhado achatado (altura < célula)", cr && cr[8] < cr[4] * 1.0 * (cr[7] / cr[3]) - .5, cr ? cr[8] + " vs " + (cr[4] * cr[7] / cr[3]) : "sem desenho");
+      walkerZ.moving = true; charDraws.length = 0; View.render(cs, 2.1, 1 / 60); View.render(cs, 2.2, 1 / 60);
+      const crawl = charDraws.filter(a => a[0]._s.includes("crawler_walk_")).at(-1);
+      walkerZ.moving = false;
+      check("rastejante: de gatas com a folha desenhada (rastejar a mexer), sem o achatamento antigo",
+        cr && Math.abs(cr[8] - cr[4] * cr[7] / cr[3]) < .6 && Boolean(crawl), cr ? cr[8] + " vs " + (cr[4] * cr[7] / cr[3]) + ", crawl " + Boolean(crawl) : "sem desenho");
+      // armored shoved over: the drawn fall-and-get-up (no rotation); the runner chasing: the drawn sprint
+      const atl = (name, t) => { charDraws.length = 0; rotations.length = 0; View.render(cs, t, 1 / 60);
+        const d = charDraws.filter(x => x[0]._s.includes(name)).at(-1); return d ? [d[2] / d[4], rotations.some(r => Math.abs(r) > .5)] : null; };
+      Object.assign(walkerZ, {kind: "armored", stats: context.Data.infected.armored, hp: 70, moving: false, alert: 20, x: keep.x, y: keep.y,
+        downUntil: cs.elapsed + context.Data.specialInfected.armored.down * .5});
+      atl("police_knocked_", 2.4); const knock = atl("police_knocked_", 2.5);
+      walkerZ.downUntil = 0;
+      Object.assign(walkerZ, {kind: "runner", stats: context.Data.infected.runner, hp: 40, moving: true, alert: 20});
+      atl("runner_run_", 2.6); const sprint = atl("runner_run_", 2.7);
+      check("derrubado e corrida: o blindado usa a folha knocked a meio (sem rodar), o corredor em perseguição a folha run",
+        knock && knock[0] === 4 && !knock[1] && Boolean(sprint), JSON.stringify([knock, sprint]));
       Object.assign(walkerZ, keep);
     }
     { // bosses (pixelforge bosses): coat or vest off once the guard breaks, Vic's helmet locked, a little taller, guard bar over the health bar

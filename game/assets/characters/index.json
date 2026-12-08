@@ -25,7 +25,7 @@
  "characters": [
   {
    "id": "woman",
-   "name": "Mulher do Pont\u00e3o",
+   "name": "Mulher do Pontão",
    "category": "boss",
    "order": [
     "N",
@@ -143,7 +143,103 @@
      "woman_walk_game.png": "woman_bare_walk_game.png",
      "woman_walk_mini.png": "woman_bare_walk_mini.png",
      "woman_reach_game.png": "woman_bare_reach_game.png",
-     "woman_reach_mini.png": "woman_bare_reach_mini.png"
+     "woman_reach_mini.png": "woman_bare_reach_mini.png",
+     "woman_strike_game.png": "woman_bare_strike_game.png",
+     "woman_strike_mini.png": "woman_bare_strike_mini.png",
+     "woman_death_game.png": "woman_bare_death_game.png",
+     "woman_death_mini.png": "woman_bare_death_mini.png",
+     "woman_grab_game.png": "woman_bare_grab_game.png",
+     "woman_grab_mini.png": "woman_bare_grab_mini.png"
+    }
+   },
+   "strike": {
+    "game": {
+     "file": "woman_strike_game.png",
+     "cell": [
+      90,
+      84
+     ],
+     "anchor": [
+      45,
+      82
+     ],
+     "frames": 4,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "woman_strike_mini.png",
+     "cell": [
+      45,
+      42
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "death": {
+    "game": {
+     "file": "woman_death_game.png",
+     "cell": [
+      90,
+      86
+     ],
+     "anchor": [
+      45,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "woman_death_mini.png",
+     "cell": [
+      45,
+      43
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "grab": {
+    "game": {
+     "file": "woman_grab_game.png",
+     "cell": [
+      62,
+      84
+     ],
+     "anchor": [
+      31,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "woman_grab_mini.png",
+     "cell": [
+      31,
+      42
+     ],
+     "anchor": [
+      15,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
     }
    }
   },
@@ -267,7 +363,103 @@
      "david_walk_game.png": "david_bare_walk_game.png",
      "david_walk_mini.png": "david_bare_walk_mini.png",
      "david_reach_game.png": "david_bare_reach_game.png",
-     "david_reach_mini.png": "david_bare_reach_mini.png"
+     "david_reach_mini.png": "david_bare_reach_mini.png",
+     "david_strike_game.png": "david_bare_strike_game.png",
+     "david_strike_mini.png": "david_bare_strike_mini.png",
+     "david_death_game.png": "david_bare_death_game.png",
+     "david_death_mini.png": "david_bare_death_mini.png",
+     "david_grab_game.png": "david_bare_grab_game.png",
+     "david_grab_mini.png": "david_bare_grab_mini.png"
+    }
+   },
+   "strike": {
+    "game": {
+     "file": "david_strike_game.png",
+     "cell": [
+      79,
+      83
+     ],
+     "anchor": [
+      39,
+      81
+     ],
+     "frames": 4,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "david_strike_mini.png",
+     "cell": [
+      40,
+      42
+     ],
+     "anchor": [
+      20,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "death": {
+    "game": {
+     "file": "david_death_game.png",
+     "cell": [
+      86,
+      85
+     ],
+     "anchor": [
+      43,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "david_death_mini.png",
+     "cell": [
+      43,
+      43
+     ],
+     "anchor": [
+      21,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "grab": {
+    "game": {
+     "file": "david_grab_game.png",
+     "cell": [
+      62,
+      85
+     ],
+     "anchor": [
+      31,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "david_grab_mini.png",
+     "cell": [
+      31,
+      43
+     ],
+     "anchor": [
+      15,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
     }
    }
   },
@@ -391,7 +583,103 @@
      "friend_walk_game.png": "friend_locked_walk_game.png",
      "friend_walk_mini.png": "friend_locked_walk_mini.png",
      "friend_reach_game.png": "friend_locked_reach_game.png",
-     "friend_reach_mini.png": "friend_locked_reach_mini.png"
+     "friend_reach_mini.png": "friend_locked_reach_mini.png",
+     "friend_strike_game.png": "friend_locked_strike_game.png",
+     "friend_strike_mini.png": "friend_locked_strike_mini.png",
+     "friend_death_game.png": "friend_locked_death_game.png",
+     "friend_death_mini.png": "friend_locked_death_mini.png",
+     "friend_grab_game.png": "friend_locked_grab_game.png",
+     "friend_grab_mini.png": "friend_locked_grab_mini.png"
+    }
+   },
+   "strike": {
+    "game": {
+     "file": "friend_strike_game.png",
+     "cell": [
+      86,
+      84
+     ],
+     "anchor": [
+      43,
+      82
+     ],
+     "frames": 4,
+     "scale": 0.20942,
+     "outline": 2
+    },
+    "mini": {
+     "file": "friend_strike_mini.png",
+     "cell": [
+      43,
+      42
+     ],
+     "anchor": [
+      21,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.10471,
+     "outline": 1
+    }
+   },
+   "death": {
+    "game": {
+     "file": "friend_death_game.png",
+     "cell": [
+      87,
+      85
+     ],
+     "anchor": [
+      43,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20942,
+     "outline": 2
+    },
+    "mini": {
+     "file": "friend_death_mini.png",
+     "cell": [
+      44,
+      43
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10471,
+     "outline": 1
+    }
+   },
+   "grab": {
+    "game": {
+     "file": "friend_grab_game.png",
+     "cell": [
+      62,
+      84
+     ],
+     "anchor": [
+      31,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20942,
+     "outline": 2
+    },
+    "mini": {
+     "file": "friend_grab_mini.png",
+     "cell": [
+      31,
+      42
+     ],
+     "anchor": [
+      15,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10471,
+     "outline": 1
     }
    }
   },
@@ -515,7 +803,103 @@
      "pip_walk_game.png": "pip_bare_walk_game.png",
      "pip_walk_mini.png": "pip_bare_walk_mini.png",
      "pip_reach_game.png": "pip_bare_reach_game.png",
-     "pip_reach_mini.png": "pip_bare_reach_mini.png"
+     "pip_reach_mini.png": "pip_bare_reach_mini.png",
+     "pip_strike_game.png": "pip_bare_strike_game.png",
+     "pip_strike_mini.png": "pip_bare_strike_mini.png",
+     "pip_death_game.png": "pip_bare_death_game.png",
+     "pip_death_mini.png": "pip_bare_death_mini.png",
+     "pip_grab_game.png": "pip_bare_grab_game.png",
+     "pip_grab_mini.png": "pip_bare_grab_mini.png"
+    }
+   },
+   "strike": {
+    "game": {
+     "file": "pip_strike_game.png",
+     "cell": [
+      86,
+      84
+     ],
+     "anchor": [
+      43,
+      82
+     ],
+     "frames": 4,
+     "scale": 0.20672,
+     "outline": 2
+    },
+    "mini": {
+     "file": "pip_strike_mini.png",
+     "cell": [
+      43,
+      42
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.10336,
+     "outline": 1
+    }
+   },
+   "death": {
+    "game": {
+     "file": "pip_death_game.png",
+     "cell": [
+      86,
+      86
+     ],
+     "anchor": [
+      43,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20672,
+     "outline": 2
+    },
+    "mini": {
+     "file": "pip_death_mini.png",
+     "cell": [
+      43,
+      43
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10336,
+     "outline": 1
+    }
+   },
+   "grab": {
+    "game": {
+     "file": "pip_grab_game.png",
+     "cell": [
+      66,
+      85
+     ],
+     "anchor": [
+      33,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.20672,
+     "outline": 2
+    },
+    "mini": {
+     "file": "pip_grab_mini.png",
+     "cell": [
+      33,
+      42
+     ],
+     "anchor": [
+      16,
+      42
+     ],
+     "frames": 8,
+     "scale": 0.10336,
+     "outline": 1
     }
    }
   },
@@ -1292,6 +1676,36 @@
      "scale": 0.09973,
      "outline": 1
     }
+   },
+   "run": {
+    "game": {
+     "file": "runner_run_game.png",
+     "cell": [
+      90,
+      87
+     ],
+     "anchor": [
+      45,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.19947,
+     "outline": 2
+    },
+    "mini": {
+     "file": "runner_run_mini.png",
+     "cell": [
+      45,
+      43
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.09973,
+     "outline": 1
+    }
    }
   },
   {
@@ -1530,7 +1944,7 @@
   },
   {
    "id": "construction",
-   "name": "Infetado da constru\u00e7\u00e3o",
+   "name": "Infetado da construção",
    "category": "infected",
    "order": [
     "N",
@@ -1910,7 +2324,7 @@
   },
   {
    "id": "paramedic",
-   "name": "Infetado param\u00e9dico",
+   "name": "Infetado paramédico",
    "category": "infected",
    "order": [
     "N",
@@ -2676,7 +3090,7 @@
   },
   {
    "id": "police",
-   "name": "Infetado pol\u00edcia",
+   "name": "Infetado polícia",
    "category": "infected",
    "order": [
     "N",
@@ -3060,6 +3474,36 @@
      "anchor": [
       20,
       34
+     ],
+     "frames": 8,
+     "scale": 0.10204,
+     "outline": 1
+    }
+   },
+   "knocked": {
+    "game": {
+     "file": "police_knocked_game.png",
+     "cell": [
+      88,
+      84
+     ],
+     "anchor": [
+      44,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20408,
+     "outline": 2
+    },
+    "mini": {
+     "file": "police_knocked_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      41
      ],
      "frames": 8,
      "scale": 0.10204,
@@ -12071,7 +12515,7 @@
   },
   {
    "id": "missing_left_arm",
-   "name": "Zombie sem um bra\u00e7o",
+   "name": "Zombie sem um braço",
    "category": "infected",
    "order": [
     "N",
@@ -13294,7 +13738,91 @@
      "outline": 1
     }
    },
-   "shade_pivot": 82.1
+   "shade_pivot": 82.1,
+   "walk": {
+    "game": {
+     "file": "crawler_walk_game.png",
+     "cell": [
+      90,
+      71
+     ],
+     "anchor": [
+      45,
+      66
+     ],
+     "frames": 8,
+     "scale": 0.20779
+    },
+    "mini": {
+     "file": "crawler_walk_mini.png",
+     "cell": [
+      45,
+      36
+     ],
+     "anchor": [
+      23,
+      33
+     ],
+     "frames": 8,
+     "scale": 0.1039
+    }
+   },
+   "strike": {
+    "game": {
+     "file": "crawler_strike_game.png",
+     "cell": [
+      90,
+      86
+     ],
+     "anchor": [
+      44,
+      82
+     ],
+     "frames": 4,
+     "scale": 0.20779
+    },
+    "mini": {
+     "file": "crawler_strike_mini.png",
+     "cell": [
+      45,
+      43
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 4,
+     "scale": 0.1039
+    }
+   },
+   "death": {
+    "game": {
+     "file": "crawler_death_game.png",
+     "cell": [
+      90,
+      86
+     ],
+     "anchor": [
+      45,
+      81
+     ],
+     "frames": 8,
+     "scale": 0.20779
+    },
+    "mini": {
+     "file": "crawler_death_mini.png",
+     "cell": [
+      45,
+      43
+     ],
+     "anchor": [
+      23,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1039
+    }
+   }
   },
   {
    "id": "elderly_female",

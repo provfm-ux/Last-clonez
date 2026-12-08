@@ -68,7 +68,7 @@ def main(argv=None):
     zw = sub.add_parser("zwalk", help="infected walk atlases from Pixel Lab frames in sources/ai/<id>/walk (then looks)")
     zw.add_argument("-o", "--out", default="out/chars")
     zw.add_argument("--only", nargs="*")
-    zw.add_argument("--name", default="walk", choices=["walk", "strike", "death", "death_headless", "grab"],
+    zw.add_argument("--name", default="walk", choices=list(__import__("pixelforge.anim", fromlist=["x"]).INFECTED_DRAWN),
                     help="which Pixel Lab frames in sources/ai/<id>/<name>: walk, strike (attack), death, death_headless, grab")
     gr = sub.add_parser("ground", help="ground texture atlas from the Pixel Lab tiles in sources/ai/ground")
     gr.add_argument("-o", "--out", default="../../game/assets/ground/ground.png")

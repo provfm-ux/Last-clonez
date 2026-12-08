@@ -75,7 +75,6 @@ for cid in ("walker", "runner"):
         idle_cols = {tuple(c) for c in ia[..., :3][ia[..., 3] > 0]}
         check(walk_cols <= idle_cols, f"{cid} {tier}: walk colours all in the idle palette ({len(walk_cols - idle_cols)} extra)")
         check(w["frames"] == 8 and w.get("outline") and wa.shape[:2] == (w["cell"][1] * 8, w["cell"][0] * 8), f"{cid} {tier}: 8-frame outlined atlas")
-print("Tudo OK")
 
 # A drawn blood splash beside the body (bright red, not in the idle palette) is dropped; the body keeps its colours.
 body_col = np.array([[90, 80, 60], [40, 35, 30]], np.int32)
@@ -87,3 +86,9 @@ out = anim._despeckle(f.copy(), body_col)
 check((out[10:20, 22:32, 3] == 0).all() and (out[12:14, 14:16, 3] == 0).all(), "despeckle drops a drawn blood splash")
 check((out[5:35, 5:14, 3] == 255).all() and (out[5:35, 5:14, :3] == (90, 80, 60)).all(), "despeckle keeps the body")
 print("splash OK")
+f = np.zeros((40, 40, 4), np.uint8)
+f[5:35, 5:25] = (90, 80, 60, 255)
+f[15:20, 12:18] = (230, 20, 30, 255)                     # a red shirt showing inside the body: repainted, never a hole
+out = anim._despeckle(f.copy(), body_col)
+check((out[15:20, 12:18, 3] == 255).all() and not (out[15:20, 12:18, 0] > 200).any(), "despeckle repaints a red patch inside the body")
+print("Tudo OK")

@@ -323,10 +323,13 @@ MIRROR = {"W": "E", "SW": "SE", "NW": "NE"}
 # often carries a drawn swoosh, so it is skipped. Infected (a claw): arms rising, raised high, lunge, claw down.
 STRIKE_PICK = (0, 1, 3, 5)
 ZOMBIE_STRIKE_PICK = (1, 3, 4, 5)
-DRAWN = ("walk", "run", "sneak", "strike", "climb")
+DRAWN = ("walk", "run", "sneak", "strike", "climb", "death", "struggle", "shove", "search")
 # Infected Pixel Lab animations (all 8 frames): death falls flat (death_headless: the same, head already off, first frame cut
-# at the neck line of the look table), grab holds on and bites (loops back to the first frame).
-INFECTED_DRAWN = ("walk", "strike", "death", "death_headless", "grab")
+# at the neck line of the look table), grab holds on and bites (loops back to the first frame), hurt recoils from a blow,
+# run (runner) sprints, knocked (armored) falls on its back and gets up, scream (screamer), feed kneels and eats (frames
+# 4-8 loop). The crawler's walk / strike / death are drawn on all fours. Player characters: climb, death (falls on the back),
+# struggle (held by an infected), shove (both hands), search (crouch and rummage).
+INFECTED_DRAWN = ("walk", "strike", "death", "death_headless", "grab", "hurt", "run", "knocked", "scream", "feed")
 
 
 def ai_available(cid, name):
@@ -358,7 +361,15 @@ def _despeckle(a, colours, far=70):
     from .hands import _label
     labels, sizes = _label(op)
     if splash.any():                                    # a drawn blood splash or spray (bright red, not in the idle palette)
-        a[splash] = 0
+        body = op & ~splash                             # ...but a red patch inside the body (a shirt showing) is repainted
+        near_body = np.zeros_like(body)
+        near_body[1:] |= body[:-1]; near_body[:-1] |= body[1:]; near_body[:, 1:] |= body[:, :-1]; near_body[:, :-1] |= body[:, 1:]
+        slab, ssz = _label(splash)
+        for i in range(1, len(ssz)):
+            blob = slab == i
+            edge = blob & ~(np.roll(blob, 1, 0) & np.roll(blob, -1, 0) & np.roll(blob, 1, 1) & np.roll(blob, -1, 1))
+            if (near_body & edge).sum() < .6 * edge.sum():
+                a[blob] = 0
         labels, sizes = _label(a[..., 3] > 0)
     if len(sizes) > 2:
         keep = np.isin(labels, [i for i in range(1, len(sizes)) if sizes[i] >= 6])
@@ -433,12 +444,12 @@ def build_character(out_dir, ch, rig):
         side_arms[d] = (piece, pc) if piece is not None else None
     built = {}
     hd_colours = np.unique(np.concatenate([c[..., :3][c[..., 3] > 0] for c in hd]), axis=0).astype(np.int32)
-    for name in ("walk", "strike", "run", "sneak", "hurt", "climb"):
+    for name in ("walk", "strike", "run", "sneak", "hurt", "climb", "death", "struggle", "shove", "search"):
         if name in DRAWN and ai_available(cid, name):
             built[name] = ai_cycle(cid, name, hd_colours)   # drawn motion beats puppetry
             continue
-        if name in ("walk", "climb"):
-            continue                                        # no drawn walk: keep the rig walk from `sheets`; climb only drawn
+        if name in ("walk", "climb", "death", "struggle", "shove", "search"):
+            continue                                        # no drawn walk: keep the rig walk from `sheets`; the rest only drawn
         per_dir = []
         for d, dname in enumerate(DIRS):
             if name == "strike":

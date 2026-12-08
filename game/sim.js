@@ -1105,6 +1105,7 @@ const Sim = (() => {
     if (!lootReachable(s, object)) return 0;
     const item = object.loot[index];
     if (!item) return 0;
+    if (!s.effects.some(e => e.search)) s.effects.push({x: s.player.x, y: s.player.y, text: "", life: .8, span: .8, search: true});   // view: crouch and rummage
     const amount = Math.min(item.qty, roomFor(s, item.id), all ? Infinity : 1);
     if (amount <= 0) {
       if (!silent) notify(s, "Inventory full. Store or drop some items.", true);
@@ -4485,7 +4486,7 @@ const Sim = (() => {
     recordPlaytest(s, "fight");
     if (s.target) endPursuit(s);
     faceTowards(p, near);
-    s.swingVisual = {weapon:"fists", dx:near.x - p.x, dy:near.y - p.y};
+    s.swingVisual = {weapon:"fists", dx:near.x - p.x, dy:near.y - p.y, shove:true};   // view: the drawn two-handed shove
     p.stamina -= effort; p.cooldown = .7; p.swing = .18;
     if (near.stats.boss && near.guard) {
       if (near.guardBroken) removeGuard(s, near);

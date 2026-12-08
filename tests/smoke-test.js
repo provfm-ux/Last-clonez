@@ -397,6 +397,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const shoved = {id: "shove-test", kind: "walker", hp: 50, x: p.x + .9, y: p.y, stats: Data.infected.walker, stagger: 0, windup: 0, swing: 0, path: []};
   s.world.enemies = [shoved]; Object.assign(p, {stamina: 100, cooldown: 0, flash: 0}); Sim.shove(s);
   check("áudio.eventos empurrar faz o som de esforço", cues().includes("effort"));
+  check("empurrar: marca o golpe como empurrão (animação desenhada com as duas mãos)", s.swingVisual?.shove === true && s.swingVisual.weapon === "fists");
   s.world.enemies = [];
   Sim.addXp(s, Object.keys(Data.skills)[0], 1e6);
   check("áudio.eventos subir de nível toca o som de nível", cues().includes("uiLevelUp"));
@@ -609,7 +610,9 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("mundo: gravar e restaurar em Pine Ridge (geração 4)", back && back.world.region === "ridge" && back.world.objects.filter(o => o.id.startsWith("wild-")).length === 7, why); }
 { const s = fresh("survival"), p = s.player, z = s.world.enemies.find(e => e.hp > 0);
   const pile = s.world.objects.find(o => o.kind === "drop" && o.loot.some(i => i.id === "bat"));
-  Sim.collect(s,pile,0);
+  s.effects.length = 0; Sim.collect(s,pile,0); Sim.collect(s,pile,0);
+  check("apanhar: deixa um efeito 'search' (o sobrevivente baixa-se e remexe), um só de cada vez",
+    s.effects.filter(e => e.search).length === 1 && s.effects.find(e => e.search).span === .8);
   const index = p.bag.findIndex(i => i.id === "bat");
   Sim.use(s,index);
   const bat = p.bag[index];

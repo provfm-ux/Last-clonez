@@ -9,7 +9,7 @@ const files = [...html.matchAll(/<script src="([a-z-]+)\.js/g)].map(m => m[1]).f
 const pascal = f => f.split("-").map(w => w[0].toUpperCase() + w.slice(1)).join("");
 const counts = {};
 let heldWeapon = null, heldWeaponAt = null;
-const infectedFrames = [], survivorFrames = [], charDraws = [], charRequests = [];
+const infectedFrames = [], survivorFrames = [], charDraws = [], charRequests = [], fxDraws = [];
 const lookDraws = [];                                                       // zombie looks: recoloured sheets drawn (canvas.look = "file|look")
 const putLog = [];                                                          // every putImageData (recoloured atlases)
 let fakePixels = null;                                                      // (image, w, h) -> pixel data for getImageData, or null: no pixels
@@ -65,6 +65,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
         infectedFrames.push(args.slice(1, 7));
       }
       if (k === "drawImage" && args.length === 9 && typeof args[0]?._s === "string" && args[0]._s.includes("assets/characters/")) charDraws.push(args);
+      if (k === "drawImage" && args.length === 9 && args[3] === 64 && args[4] === 48) fxDraws.push(args);   // a cell of the fx atlas
       if (k === "drawImage" && args.length === 9 && typeof args[0]?.look === "string") lookDraws.push(args);
       if (k === "drawImage" && args.length === 9 && args[3] === 36 && args[4] === 48) {
         counts.actorBlit = (counts.actorBlit || 0) + 1;
@@ -571,8 +572,8 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   const plain = per1(() => View.render(r, 0, 1/60));
   const Data = context.Data; for (let i = 0; i < Data.splats.cap; i++) Sim.splat(r, r.player.x + (i % 9 - 4) * .4, r.player.y + (Math.floor(i / 9) - 4) * .4, i % 2 ? 1 : 1.4);
   const bloody = per1(() => View.render(r, 0, 1/60));
-  const rects = (bloody.fillRect || 0) - (plain.fillRect || 0);
-  check("sangue no chão: 80 manchas desenham-se com ≤ 5 rects cada, sem polígonos nem gradientes extra",
+  const rects = (bloody.fillRect || 0) - (plain.fillRect || 0) + (bloody.drawImage || 0) - (plain.drawImage || 0);   // rects, or a pool sprite
+  check("sangue no chão: 80 manchas desenham-se com ≤ 5 rects (ou 1 sprite de poça) cada, sem polígonos nem gradientes extra",
     rects > 0 && rects <= 5 * Data.splats.cap && (bloody.fill || 0) === (plain.fill || 0) && (bloody.createRadialGradient || 0) === (plain.createRadialGradient || 0), rects + " rects");
 }
 { // infetados especiais: desenham-se (rastejante, gritador, inchado, blindado no chão) e o gás do inchado é barato
@@ -723,6 +724,42 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const held = charDraws.filter(a => a[0]._s.includes("_reach_mini")).at(-1), cell = held ? held[1] / held[3] : -1;
       cs.grab = null; cs.player.grabbed = 0;
       check("agarrar: o infetado que agarra usa os braços esticados, virado para o jogador (NW=7), não de costas", cell === 7, "célula " + cell);
+    }
+    { // atacar: o infetado com ataque desenhado (Pixel Lab) usa a folha strike, virado para o jogador: braços no ar no aviso
+      // (linha 1 na última fração), garra no golpe (linha 2); sem folha fica o reach
+      const strikeOf = () => charDraws.filter(a => a[0]._s.includes("_strike_mini") && !a[0]._s.includes("protagonist")).at(-1);
+      Object.assign(z, {headingX: 1, headingY: 0, moving: false, windup: .1, swing: 0});
+      charDraws.length = 0; View.render(cs, .4, 1 / 60); const wind = strikeOf();
+      Object.assign(z, {windup: 0, swing: .15}); charDraws.length = 0; View.render(cs, .5, 1 / 60); const claw = strikeOf();
+      Object.assign(z, {swing: 0});
+      const at = d => d ? [d[2] / d[4], d[1] / d[3]] : null;
+      check("atacar: o infetado levanta os braços e arranha com a folha strike, virado para o jogador (NW=7)",
+        JSON.stringify(at(wind)) === "[1,7]" && JSON.stringify(at(claw)) === "[2,7]", "aviso " + at(wind) + ", golpe " + at(claw));
+    }
+    { // gore (Data.gore, atlas fx): disparo com clarão e fumo, sangue a saltar, cabeça a voar e depois no chão numa poça,
+      // e o cadáver sem cabeça recortado acima do pescoço
+      const row = r => fxDraws.filter(d => d[2] === r * 48).length;
+      const keepFx = cs.effects.slice(), keepSplats = cs.world.splats;
+      View.render(cs, .2, 1 / 60);                                            // the fx atlas starts loading on first use
+      cs.effects.push({x: cs.player.x, y: cs.player.y, text: "", life: .88, span: .9, shot: {dx: 1, dy: 0}},
+        {x: cs.player.x, y: cs.player.y, text: "", life: .6, span: .9, shot: {dx: 1, dy: 0}},
+        {x: z.x, y: z.y, text: "", life: .3, span: .45, burst: 6, dx: -1, dy: 0, color: "#8c1a1c", seed: 1},
+        {x: z.x, y: z.y, text: "", life: .35, span: .7, head: {n: 1, tx: z.x + 1, ty: z.y, spin: 1}});
+      cs.world.splats = [{x: z.x, y: z.y, seed: 5, size: 1.4}, {x: z.x + 1, y: z.y, seed: 6, size: .8, head: 2, at: 0}];
+      fxDraws.length = 0; View.render(cs, .3, 1 / 60);
+      check("gore: clarão e fumo do tiro, sangue a saltar, cabeça a voar e no chão, poças de sangue (atlas fx)",
+        row(0) >= 1 && row(1) >= 1 && row(2) >= 1 && row(3) >= 2 && row(4) >= 2, [0, 1, 2, 3, 4].map(row).join(" "));
+      cs.effects.length = 0; cs.effects.push(...keepFx); cs.world.splats = keepSplats;
+      Object.assign(z, {windup: 0, swing: 0, moving: false});
+      const drawn = () => { charDraws.length = 0; counts.clip = 0; View.render(cs, .6, 1 / 60); return counts.clip; };
+      const whole = drawn(); z.headless = true; const cut = drawn(); delete z.headless;
+      check("gore: o infetado sem cabeça desenha-se recortado acima do pescoço", cut > whole, whole + " -> " + cut);
+      // a headless kill falls with the usual death animation (stagger, knees, topple), still cut above the neck
+      const hpWas = z.hp; z.headless = true; drawn(); z.hp = 0;
+      rotations.length = 0; counts.clip = 0; View.render(cs, .7, 1 / 60); View.render(cs, 1.2, 1 / 60); View.render(cs, 1.8, 1 / 60);
+      const tipped = Math.max(0, ...rotations.map(Math.abs)), clips = counts.clip;
+      Object.assign(z, {hp: hpWas}); delete z.headless;
+      check("gore: o cadáver sem cabeça cai com a animação de morte e continua sem cabeça", tipped > 1 && clips >= 3, tipped.toFixed(2) + " rad, " + clips + " recortes");
     }
     { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
       const walkerZ = cs.world.enemies[0], keep = {...walkerZ};
@@ -996,6 +1033,20 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     check("decoração: " + region + " tem adereços variados, iguais para a mesma semente, longe de portas e paredes, e desenham-se",
       list.length >= 8 && kinds.size >= 3 && JSON.stringify(list) === JSON.stringify(again) && !bad.length && e === null,
       list.length + " adereços, " + kinds.size + " tipos" + (bad.length ? ", mal postos: " + bad.length : "") + (e ? " " + e : "")); } }
+
+// Chão com texturas (atlas Pixel Lab): relva com a cor do próprio tile e zonas de relva alta (máscara de cantos, mesma para a mesma
+// posição), asfalto / passeio / terra a cores; os blocos em cache desenham-nos a partir do atlas.
+{ const d = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, "coldvale");
+  View.prepare(d.world); d.look = "dark";
+  const tiles = d.world.tiles.filter(t => t.surface === "grass" && !t.building), cells = tiles.map(t => View.groundCell(t));
+  const tall = cells.filter(c => c && c[1] === 15).length, short = cells.filter(c => c && c[1] === 0).length;
+  const same = JSON.stringify(cells.slice(0, 400)) === JSON.stringify(tiles.slice(0, 400).map(t => View.groundCell(t)));
+  const road = View.groundCell(d.world.tiles.find(t => t.surface === "asphalt" && !t.building)), indoor = d.world.tiles.find(t => t.room);
+  for (let y = 0; y < d.world.height; y++) for (let x = 0; x < d.world.width; x++) d.world.explored[y * d.world.width + x] = 1;
+  opLog = []; let e = null; try { View.render(d, 0, 1 / 60); } catch (x) { e = x.stack.split("\n").slice(0, 2).join(" | "); } opLog = null;
+  check("chão: relva homogénea com manchas de relva alta, asfalto do atlas, interiores sem textura",
+    e === null && short > tiles.length * .5 && tall > 10 && same && road?.[0] === 1 && View.groundCell(indoor) === null,
+    `${short} curta, ${tall} alta de ${tiles.length}, estrada ${road}` + (e ? " " + e : "")); }
 
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

@@ -26,7 +26,17 @@ for name, frames in (("strike", 4), ("run", 8), ("sneak", 8), ("hurt", 2)):
 
 s = ch["strike"]["mini"]
 S = anim.DIRS.index("S")
-check(s["hands"][1][S][1] < s["hands"][0][S][1] - 4, "strike: the raised hand is well above the guard hand")
+if anim.ai_available("protagonist", "strike"):   # drawn jab (Pixel Lab): the arm reaches out in the swing frame (E and W)
+    img = np.array(Image.open(f"{tmp}/{s['file']}").convert("RGBA"))
+    cw, chh = s["cell"]
+    def width(frame, d):
+        cols = np.nonzero(img[frame * chh:(frame + 1) * chh, d * cw:(d + 1) * cw, 3].any(0))[0]
+        return cols.max() - cols.min()
+    for d in ("E", "W"):
+        i = anim.DIRS.index(d)
+        check(width(2, i) > width(0, i) + 4, f"strike {d}: the arm reaches out in the swing frame")
+else:
+    check(s["hands"][1][S][1] < s["hands"][0][S][1] - 4, "strike: the raised hand is well above the guard hand")
 check(s["hands"][3][S][1] > s["hands"][1][S][1], "strike: the follow-through brings the hand down again")
 m = np.array(Image.open(f"{tmp}/{ch['recolor']['mini']['strikeMask']}"))
 cw, chh = s["cell"]

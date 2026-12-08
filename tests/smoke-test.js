@@ -79,6 +79,28 @@ const fresh = mode => Sim.createControl(mode, "carer", "shelter");
   const beforeShot = p.skills.marksmanship;
   check("disparar contra um infetado atribui experiência de pontaria",
     Sim.attack(s,enemy) && p.skills.marksmanship > beforeShot && Sim.quantity(p.bag,"ammo") === 0);
+  check("disparar deixa um efeito de tiro (clarão e fumo) virado para o alvo",
+    s.effects.some(e => e.shot && Math.sign(e.shot.dx) === Math.sign(enemy.x - p.x) && e.x === p.x && e.y === p.y));
+  // gore (Data.gore): a kill can take the head off; the same serial and spot give the same answer (no world rng);
+  // a firearm takes more heads than a quick blade, a boss keeps its head, the head lands as a splat after the flight
+  const heads = (combat, n = 200) => { let got = 0, first = null;
+    for (let i = 0; i < n; i++) {
+      const t = {x: p.x + i * .37, y: p.y + (i % 7) * .51, stats: {}};
+      s.world.splats = []; Sim.gore(s, t, 1, 0, {combat});
+      if (t.headless) { got++; first ??= {t, splats: s.world.splats.slice()}; }
+    }
+    return {got, first}; };
+  const rngBefore = s.world.rng.state ?? null, fire = heads("firearm"), quick = heads("quick"), again = heads("firearm");
+  const bosses = Array.from({length: 50}, (_, i) => ({x: p.x + i * .37, y: p.y, stats: {boss: true}}));
+  for (const b of bosses) Sim.gore(s, b, 1, 0, {combat: "firearm"});
+  const fly = s.effects.filter(e => e.head).at(-1), land = fire.first?.splats.at(-1);
+  check("gore: armas de fogo arrancam mais cabeças do que lâminas rápidas, sempre igual, e a cabeça voa e cai numa poça",
+    fire.got > quick.got && quick.got > 0 && fire.got === again.got && fire.first.splats.length === Data.gore.trail + 1 &&
+    land.head >= 0 && land.head <= 2 && land.at > s.elapsed && fly && fly.head.tx > fly.x && (s.world.rng.state ?? null) === rngBefore,
+    fire.got + " vs " + quick.got);
+  const capped = {x: p.x, y: p.y, stats: {}, headless: true}, count = (s.world.splats ?? []).length;
+  Sim.gore(s, capped, 1, 0, {combat: "firearm"});
+  check("gore: sem cabeça duas vezes não; o chefe nunca perde a cabeça", (s.world.splats ?? []).length === count && bosses.every(b => !b.headless));
 }
 
 {

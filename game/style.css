@@ -1051,6 +1051,6 @@ body.arcade .briefing, body.arcade #hint-btn, body.arcade #hint-hide { display: 
 body.arcade .world-clock, body.arcade .vital.fatigue { display: none !important; }
 body.arcade #destination-btn, body.arcade .map-card .legend span:nth-child(n+2) { display: none !important; }
 /* Arcade entry on the title screen: a different colour so it reads as its own mode. */
-.start-button.arcade-start { background: #3f7d2b; border-color: #8fd36a; color: #f2ffe8; }
-.start-button.arcade-start:hover { background: #4f9a36; }
-.start-button.arcade-start .target-icon { width: 26px; height: 26px; color: #f2ffe8; }
+.start-button.arcade-start { background: #6e2a1c; border-color: #c4643e; color: #fbe9dc; }
+.start-button.arcade-start:hover { background: #87341f; }
+.start-button.arcade-start .target-icon { width: 26px; height: 26px; color: #fbe9dc; }

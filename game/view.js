@@ -3239,18 +3239,24 @@ const View = (() => {
 
   // Arcade: Eva asleep in the farmhouse bed (no lying sprite of her own yet): her standing sprite laid along the bed, a soft
   // shadow, a dashed ring (red while infected are at her) and a slow "z".
-  function sleepingEva(a, state, x, y, scale, clock) {
-    shadow(a.x, a.y, 15 * scale, 6, "#080e0988");
+  // She lies along the bed's long axis: her head at the pillow end (world -y), centred on the mattress, sized to it.
+  function sleepingEva(a, state, x, y, scale, clock) {   // x, y: her own screen point (unused now the bed sets the frame)
+    const bed = state.world.objects.find(o => o.name === "Farmhouse bed") ?? a;
+    const [hx, hy] = p(bed.x, bed.y - .5), [fx, fy] = p(bed.x, bed.y + .5), [cx, cy] = p(bed.x, bed.y, 16);
+    const ux = hx - fx, uy = hy - fy, length = Math.hypot(ux, uy) || 1;
+    shadow(bed.x, bed.y, 15 * scale, 6, "#080e0988");
     ctx.save();
-    ctx.translate(x, y - 10);
-    ctx.rotate(-1.2);
-    microActor(Object.assign(Object.create(a), {moving:false, swing:0, resting:false, mode:"wait"}), false, state, true, 0, 0, scale, clock);
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.atan2(uy, ux) + Math.PI / 2);   // her up-vector onto the head-to-foot axis
+    ctx.translate(0, 9 * scale);                    // the sprite stands on its feet: move its middle to the bed's middle
+    microActor(Object.assign(Object.create(a), {moving:false, swing:0, resting:false, mode:"wait"}), false, state, true, 0, 0, scale * 1.1, clock);
     ctx.restore();
     const danger = (state.waves?.evaThreat ?? 0) > 0;
-    ctx.save(); ctx.strokeStyle = danger ? "#ff4b3a" : "#b8d8b1"; ctx.globalAlpha = danger ? 1 : .55; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
-    ctx.beginPath(); ctx.ellipse(x, y - 4, 26 * scale, 12 * scale, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();   // always a pale dashed ring: she is the one to guard
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(uy, ux));   // always a pale dashed ring round the bed: she is the one to guard
+    ctx.strokeStyle = danger ? "#ff4b3a" : "#b8d8b1"; ctx.globalAlpha = danger ? 1 : .55; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.ellipse(0, 0, length * .75, length * .38, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     if (!danger && Math.floor(clock * 1.5) % 3 !== 0) {
-      ctx.save(); ctx.font = "bold 10px monospace"; ctx.fillStyle = "#b8c7e0"; ctx.fillText("z", x + 10, y - 26 - (clock * 6 % 8)); ctx.restore();
+      ctx.save(); ctx.font = "bold 10px monospace"; ctx.fillStyle = "#b8c7e0"; ctx.fillText("z", hx + 6, hy - 14 - (clock * 6 % 8)); ctx.restore();
     }
   }
   function actorBody(a, isPlayer, state, clock, inReach) {

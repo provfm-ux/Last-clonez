@@ -3444,5 +3444,135 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     Sim.quantity(box?.loot ?? [], "vinyl") === 4 && thrown && cd && Sim.quantity(p.bag, "vinyl") === 1 && !Sim.quantity(p.bag, "cd") &&
     z.hp === hp && /thought that would work/.test(said), said);
 }
+// Waves: the house siege runs a wave after the intermission, kills pay points, the stash sells only between waves, and the wave survives a save.
+{
+  const s = fresh("waves");
+  run(s, 1000);
+  check("waves: first wave starts after the intermission", s.waves?.wave === 1 && s.waves.phase === "active", JSON.stringify(s.waves));
+  check("waves: wave infected spawn", s.world.enemies.some(z => z.origin === "wave" && z.hp > 0));
+  { const house = Sim.arenaHouse(s), cx = house.x + house.w / 2, cy = house.y + house.h / 2;
+    check("waves: infected head for the farmhouse", s.world.enemies.filter(z => z.origin === "wave").every(z => z.chaseX === cx && z.chaseY === cy)); }
+  s.waves.points = 100;
+  check("waves: medical items are for sale", ["bandage", "painkiller", "disinfectant", "splint"].every(id => Data.waves.stash.some(e => e.id === id)));
+  check("waves: stash refuses during a wave", !Sim.buyWave(s, "ammo") && s.waves.points === 100);
+  s.waves.phase = "intermission"; s.waves.timer = 25;
+  check("waves: stash buys with points", Sim.buyWave(s, "ammo") && s.waves.points === 85 && Sim.quantity(s.player.bag, "ammo") >= 10);
+  check("waves: stash refuses without points", !Sim.buyWave(s, "leverrifle") && s.waves.points === 85);
+  const loaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("waves: state survives a save", loaded.waves?.wave === 1 && loaded.waves.points === 85 && loaded.waves.phase === "intermission", JSON.stringify(loaded.waves));
+  const older = JSON.parse(JSON.stringify(Sim.snapshot(fresh("survival"))));
+  delete older.waves;
+  check("waves: old saves without waves still load", Sim.restore(older).waves === undefined);
+}
+// Waves stash v2: the mystery box pays a random weapon from its pool, Pack-a-Punch upgrades the held weapon once and keeps the upgrade through a save.
+{
+  const s = fresh("waves");
+  s.waves = {wave:1, phase:"intermission", timer:25, budget:0, spawnTimer:0, points:500, kills:0};
+  s.player.bag.push({id:"axe", qty:1, uid:"test-axe", condition:100});
+  s.player.weapon = "axe"; s.player.weaponUid = "test-axe";
+  const before = s.player.bag.length;
+  check("waves: box gives a pool weapon", Sim.openBox(s) && s.player.bag.length === before + 1 && Data.waves.box.pool.includes(s.player.bag.at(-1).id) && s.waves.points === 420);
+  check("waves: pack-a-punch upgrades the held weapon once", Sim.upgradeWeapon(s) && s.waves.points === 270 && s.player.bag.find(i => i.uid === s.player.weaponUid).pap === true);
+  check("waves: pack-a-punch refuses a second upgrade", !Sim.upgradeWeapon(s) && s.waves.points === 270);
+  const loaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("waves: pack-a-punch survives a save", loaded.player.bag.find(i => i.uid === loaded.player.weaponUid)?.pap === true);
+  s.waves.phase = "active";
+  check("waves: box refuses during a wave", !Sim.openBox(s));
+}
+// Waves curve and power-ups: CoD-like count and health growth, runner rush every 5th wave, clear bonus, drops, nuke and words.
+{
+  check("waves: count curve", Sim.waveCount(1) === 7 && Sim.waveCount(4) === 15 && Sim.waveCount(5) === 11 && Sim.waveCount(9) === 33 && Sim.waveCount(10) === 22,
+    [1, 4, 5, 9, 10].map(Sim.waveCount).join(","));
+  check("waves: health curve", Sim.waveHealth(1) === 1 && Math.abs(Sim.waveHealth(9) - 1.8) < 1e-9 && Math.abs(Sim.waveHealth(11) - 1.8 * 1.21) < 1e-9);
+  const s = fresh("waves");
+  s.waves = {wave:4, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
+  run(s, 200);
+  const rush = s.world.enemies.filter(z => z.origin === "wave");
+  check("waves: wave 5 is a runner rush with wave health", s.waves.wave === 5 && rush.length > 0 &&
+    rush.every(z => z.kind === "runner" && z.hp === Math.round(Data.infected.runner.hp * Sim.waveHealth(5))), rush.map(z => z.kind + ":" + z.hp).join(" "));
+  const ammo = Sim.quantity(s.player.bag, "ammo");
+  check("waves: max ammo fills the bag", Sim.collectDrop(s, "maxammo") && Sim.quantity(s.player.bag, "ammo") === ammo + Data.waves.drops.ammo.ammo);
+  const template = rush[0];
+  for (let i = 0; i < 40; i++) s.world.enemies.push({...template, id:"nuke" + i, kind:"walker", stats:Data.infected.walker, hp:10, path:[]});
+  Sim.collectDrop(s, "doublepoints");
+  const before = s.waves.points, kills = s.waves.kills, living = s.world.enemies.filter(z => z.origin === "wave" && z.hp > 0).length;
+  const effects = s.effects.length;
+  Sim.collectDrop(s, "nuke");
+  const words = s.effects.slice(effects).filter(e => Object.values(Data.waves.words).flat().includes(e.text)).length;
+  check("waves: nuke kills every wave infected", s.world.enemies.every(z => z.origin !== "wave" || z.hp <= 0) && s.waves.kills === kills + living);
+  check("waves: double points and nuke bonus", s.waves.points >= before + 40 * 20 + Data.waves.drops.nukePoints, s.waves.points - before);
+  check("waves: words on about a quarter of kills", words >= 4 && words <= 20, words + " of " + living);
+  s.waves.phase = "active"; s.waves.budget = 0;
+  const points = s.waves.points;
+  run(s, 1);
+  check("waves: clear bonus grows with the wave", s.waves.phase === "intermission" && s.waves.points === points + 50 + 10 * 5, s.waves.points - points);
+  const loaded = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("waves: power-up timers are not saved", loaded.waves.doublepoints === undefined && loaded.waves.drops === undefined);
+}
+// Arcade arena: the farm, the bed as the loss line, infected head for the farmhouse, travel closed.
+{
+  const s = fresh("waves");
+  const bed = Sim.arenaBed(s), house = Sim.arenaHouse(s);
+  check("arena: starts inside the farmhouse on Westfields", s.world.region === "fields" && bed && house && s.player.x > house.x && s.player.x < house.x + house.w);
+  s.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
+  const z = World.infected(s.world, "arena-bed-test", bed.x + .8, bed.y, "walkers", () => .5, "wave");
+  s.world.enemies.push(z);
+  run(s, 1);
+  check("arena: an infected at the bed ends the run", s.player.hp <= 0 && s.deathCause === "an infected that reached the bed", s.player.hp + " " + s.deathCause);
+}
+// Arena obstacles: broken fence round the house, a tractor, a car and hay bales, all solid; the infected still reach the bed;
+// the same farm comes back after a reload; the main game gets none of it.
+{
+  const s = fresh("waves"), tiles = s.world.tiles, props = k => tiles.filter(t => t.prop === k);
+  check("arena props: fence, tractor, car and hay bales are placed", props("fence").length > 20 && props("tractor").length === 4 && props("car").length === 2 && props("hay").length >= 24,
+    ["fence", "tractor", "car", "hay"].map(k => k + " " + props(k).length).join(", "));
+  check("arena props: every obstacle tile is solid", tiles.filter(t => t.prop).every(t => t.solid));
+  const bed = Sim.arenaBed(s), w = s.world;
+  check("arena props: the infected can still reach the bed from every corner", [[3, 3], [w.width - 4, 3], [3, w.height - 4], [w.width - 4, w.height - 4]]
+    .every(([x, y]) => World.route(w, x, y, bed.x, bed.y, 1, true).length > 0));
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("arena props: a reload keeps the same obstacles", back.world.tiles.every((t, i) => t.prop === tiles[i].prop && t.solid === tiles[i].solid));
+  check("arena props: none in the main game", !fresh("normal").world.tiles.some(t => t.prop));
+}
+// Arena map: a small square round the farmhouse, the only building; no exits, no other houses; infected spawn close by.
+{
+  const s = fresh("waves"), w = s.world, house = Sim.arenaHouse(s);
+  check("arena map: small, one house, no exits", w.width === 44 && w.height === 44 && w.buildings.length === 1 && !w.homes.length &&
+    !w.objects.some(o => o.action === "travel" || o.kind === "car" || String(o.action).startsWith("ledger")) && w.tiles.every(t => !t.building || t.building === house.id), w.width + " " + w.buildings.length);
+  check("arena map: fenced at the edge", w.tiles.filter(t => t.x === 0 || t.y === 0 || t.x === w.width - 1 || t.y === w.height - 1).every(t => t.solid));
+  s.waves = {wave:1, phase:"active", timer:0, budget:6, spawnTimer:0, points:0, kills:0};
+  run(s, 300);
+  const c = {x:house.x + house.w / 2, y:house.y + house.h / 2}, spawned = w.enemies.filter(z => z.origin === "wave");
+  check("arena map: infected spawn close to the house", spawned.length > 0 && spawned.every(z => Math.hypot(z.x - c.x, z.y - c.y) < 18), spawned.length + "");
+}
+// Critical kills: now and then a wave kill throws ribs, guts and chunks that land, then fade away; never in the main game.
+{
+  const s = fresh("waves"), house = Sim.arenaHouse(s), at = {x:house.x - 6, y:house.y + 2};
+  s.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:99, points:0, kills:0};
+  Sim.critical(s, at);
+  const parts = s.world.gore ?? [];
+  check("critical: the body bursts into ribs and guts", parts.length === Data.waves.gore.pieces.length && parts.some(b => b.kind === "ribs") && parts.some(b => b.kind === "guts"));
+  check("critical: the label shows in red", s.effects.some(e => e.text === Data.waves.gore.label));
+  run(s, 60);
+  check("critical: the parts land and stay near the body", parts.every(b => b.z === 0 && Math.hypot(b.x - at.x, b.y - at.y) < 6));
+  run(s, Math.ceil(Data.waves.gore.life / .033) + 5);
+  check("critical: the parts fade away", !(s.world.gore ?? []).length);
+  let crits = 0; for (let k = 0; k < 400; k++) { s.waves.kills = k; if ((Math.imul(k * 31 + 5, 2654435761) >>> 0) / 4294967296 < Data.waves.gore.chance) crits++; }
+  check("critical: only some kills", crits > 20 && crits < 90, crits + "/400");
+  const n = fresh("normal"); run(n, 30);
+  check("critical: none in the main game", !n.world.gore);
+}
+// Arcade levels: Easy, Moderate and Hard scale the infected per wave; all three are parallel modes with waves on.
+{
+  const budget = mode => { const s = fresh(mode); s.waves = {wave:0, phase:"intermission", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; run(s, 1); return s.waves.budget; };
+  check("waves: easy, moderate and hard wave sizes", budget("waveseasy") === 5 && budget("waves") === 7 && budget("waveshard") === 9,
+    ["waveseasy", "waves", "waveshard"].map(budget).join(","));
+  const said = s => JSON.stringify(s.messages).includes(Data.campaignText.rumour.slice(0, 30));
+  check("waves: arcade has no story rumour, survival still does", !said(fresh("waves")) && said(fresh("survival")));
+  { const arc = fresh("waves"); const before = arc.player.hunger; run(arc, 600);
+    check("arcade: needs do not drain", arc.player.hunger === before && arc.player.fatigue === 0, arc.player.hunger + " " + arc.player.fatigue); }
+  check("waves: arcade has no radio broadcast at the start", !JSON.stringify(fresh("waves").messages).includes("87.6 FM") && JSON.stringify(fresh("survival").messages).includes("87.6 FM"));
+  check("waves: arcade levels are parallel modes", ["waveseasy", "waves", "waveshard"].every(id => Data.modes[id].parallel && Data.modes[id].waves));
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

@@ -194,7 +194,43 @@ const Data = (() => {
     scavenger:{name:"Scavenger", desc:"Sparse supplies and few infected. Every trip counts.", count:38, mix:"walkers", loot:55, needs:115, powerDays:1, waterDays:1},
     blackout:{name:"Blackout", desc:"Power and water are already off. Rain and fuel become priorities.", count:55, weather:"showers", loot:90, powerDays:0, waterDays:0},
     nightshift:{name:"Night Shift", desc:"Start at 22:00 in steady rain with fast infected in town.", count:75, mix:"runners", startHour:22, weather:"rain", powerDays:0, waterDays:1},
-    laststand:{name:"Last Stand", desc:"Dense crowds, frequent hordes, limited supplies and infection from bites or other wounds.", count:140, hordes:"frequent", mix:"runners", damage:145, needs:140, loot:50, startHour:18, powerDays:0, waterDays:0, infection:"wounds"}
+    laststand:{name:"Last Stand", desc:"Dense crowds, frequent hordes, limited supplies and infection from bites or other wounds.", count:140, hordes:"frequent", mix:"runners", damage:145, needs:140, loot:50, startHour:18, powerDays:0, waterDays:0, infection:"wounds"},
+    // Arcade (parallel) mode, "I just want to kill zombies": three levels, no journal, no campaign. waveScale multiplies
+    // the infected per wave and their health (sim.js updateWaves).
+    waveseasy:{arena:true, name:"Kill zombies · Easy", desc:"Arcade waves at the house. Fewer, weaker infected; they hit softly.", parallel:true, waves:true, waveScale:.75,
+      afterlifeChance:0, count:0, hordes:"off", damage:50, loot:140, needs:30, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
+    waves:{arena:true, name:"Kill zombies · Moderate", desc:"Arcade waves at the house. Clear each wave, spend points at the stash, survive.", parallel:true, waves:true, waveScale:1,
+      afterlifeChance:0, count:0, hordes:"off", damage:80, loot:140, needs:50, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
+    waveshard:{arena:true, name:"Kill zombies · Hard", desc:"Arcade waves at the house. More infected, tougher, and they hit hard.", parallel:true, waves:true, waveScale:1.3,
+      afterlifeChance:0, count:0, hordes:"off", damage:120, loot:140, needs:70, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true}
+  };
+  // Waves mode (sim.js updateWaves): budget grows each wave; kills pay points; the stash sells between waves, CoD Zombies style.
+  const waveRules = {
+    // Infected per wave: base + linear*R + square*R^2, a house-sized take on the community fit of CoD round counts
+    // (about 0.084R^2 + 0.2R + 22). Every `special` wave is a runner rush (CoD dog rounds): 60% of the count, all runners.
+    count:{base:5, linear:2, square:.12}, special:5, spawnEvery:1.4, cap:14, intermission:25, surviveWave:5,
+    // Health like CoD: +10% a wave up to wave 9, then x1.1 a wave.
+    hp:{step:.1, until:9, growth:1.1},
+    // Late income rewards survival: a clear bonus that grows with the wave.
+    clearBonus:{base:50, perWave:10},
+    points:{walker:10, runner:15, crawler:15, screamer:20, brute:30, armored:35, bloater:25, default:10},
+    // Power-ups (CoD): a kill sometimes drops one; walk over it before it fades. Timers in seconds.
+    drops:{chance:.06, life:20, reach:.9, kinds:["maxammo", "doublepoints", "instakill", "nuke"], doublepoints:20, instakill:15, nukePoints:400,
+      ammo:{ammo:20, rifleammo:10}, labels:{maxammo:"MAX AMMO", doublepoints:"DOUBLE POINTS", instakill:"INSTA-KILL", nuke:"KABOOM"}},
+    // Onomatopoeia on a quarter of wave kills, by weapon family.
+    // Critical kills, now and then: the body bursts into ribs, guts and chunks that fly out, land and fade (view only, never saved).
+    gore:{chance:.12, label:"CRITICAL", pieces:["ribs", "guts", "guts", "chunk", "chunk", "chunk"], life:20, fade:5, cap:36},
+    wordChance:.25, words:{firearm:["BAM", "BLAM"], heavy:["THUNK", "CHOP"], blunt:["KRAK", "BONK"], quick:["SHLK"], reach:["SHNK"], unarmed:["POW"]},
+    stash:[
+      {id:"ammo", price:15, qty:10}, {id:"machete", price:40}, {id:"axe", price:60},
+      {id:"rifleammo", price:25, qty:10}, {id:"pistol", price:120}, {id:"leverrifle", price:250},
+      {id:"wood", price:20, qty:2}, {id:"nails", price:10, qty:4},
+      {id:"bandage", price:15, qty:2}, {id:"painkiller", price:20, qty:2}, {id:"disinfectant", price:25}, {id:"splint", price:30}
+    ],
+    // Mystery box: fixed price, random weapon from the pool (seeded from the run's rng, not the shared one).
+    box:{price:80, pool:["machete", "axe", "pistol", "leverrifle", "pipe", "hatchet", "foundrymaul", "shovel"]},
+    // Pack-a-Punch: upgrades the equipped weapon once (sim.js attack damage x multiplier).
+    pap:{price:150, multiplier:1.5}
   };
   const sandboxTuning = {
     speed:{label:"Infected movement speed (%)",min:50,max:150,step:5,default:100},
@@ -233,7 +269,10 @@ const Data = (() => {
     scavenger:"For planning supply trips with little margin.",
     blackout:"For managing light, water and fuel from day one.",
     nightshift:"For players comfortable navigating in darkness and rain.",
-    laststand:"For experienced players seeking sustained pressure."
+    laststand:"For experienced players seeking sustained pressure.",
+    waveseasy:"Arcade, gentle.",
+    waves:"Arcade, standard.",
+    waveshard:"Arcade, punishing."
   };
   const assistFields = {
     windup:"Longer warning before infected attacks",
@@ -946,5 +985,5 @@ const Data = (() => {
     }
   };
   return {pursuit,levelTuning,prologue,assist,setPieces,autoPause,specialInfected,randomFinds,hitFeel,splats,gore,nightSight,sleepRisk,sleepSpeed,cure,opening,grab,radioNeeds,camping,epilogue,optionalAreas,fireRules,pipFight,aiChat,campaignTips,fatHill,items,recipes,skillBooks,combatStyles,modes,modeAdvice,assistFields,pressureLevels,difficultyLevels,ruleFields,sandboxTuning,occupations,traits,traitLoadout,worldRules,legacyRules,zombieCarry,campaignText,campaignGoals,routeBudget,cinemaPatrol,cinemaTrap,pineRidge,evaDeparture,ironworks,utilities,flashlight,beltDefaults,pinKinds,maxMapPins,roles,appearances,survivorStyle,character,characterNameLimit,control,infected,outfits,skills,skillMax,skillXp,skillGroups,weaponSkills,seasons,seasonDays,fracture,
-    rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,saveVersion:1};
+    rainCollector,waterBatch,fireRecipes,wildResources,fishingMinutes,fishingStock,garden,crops,supplyCache,story,waves:waveRules,saveVersion:1};
 })();

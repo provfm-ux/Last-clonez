@@ -539,7 +539,8 @@ const Sim = (() => {
     // Story progress exists in every mode (one game); calendar, hints, Eva's departure, Pine Ridge and goals are campaign rules.
     s.campaign = newCampaign();
     if (region === "ironworks") placeIronworks(world);
-    if (town) {
+    const arcade = Boolean(Data.modes[difficulty]?.parallel);   // arcade (parallel) modes carry no story: no pages, no rumour
+    if (town && !arcade) {
       placeCampaignPages(world, seed);
       s.campaign.completed.push("radio.rumour");
     }
@@ -574,9 +575,9 @@ const Sim = (() => {
     explore(s);
     if (town) {
       stockGardenSeeds(s);
-      notify(s, "87.6 FM · Keep your doors shut. The dead are getting up.");
+      if (!arcade) notify(s, "87.6 FM · Keep your doors shut. The dead are getting up.");
       notify(s, "The shelter crate holds supplies. Open your inventory to collect them.");
-      if (s.campaign) notify(s, Data.campaignText.rumour);
+      if (s.campaign && !arcade) notify(s, Data.campaignText.rumour);
     }
     return s;
   }
@@ -584,8 +585,10 @@ const Sim = (() => {
   function createControl(difficulty, role, startId, options, profile) {
     if (!Object.hasOwn(Data.control.starts, startId)) throw new Error("Choose a starting point on the control map.");
     const seed = Number.isInteger(profile?.seed) && profile.seed >= 0 && profile.seed <= 999999999 ? profile.seed : Data.control.seed;
-    const s = create(seed, difficulty, role, Expedition.generator, options, Regions.home, profile);
+    const arena = Boolean(Data.modes[difficulty]?.arena);
+    const s = create(seed, difficulty, role, Expedition.generator, options, arena ? "fields" : Regions.home, profile);
     s.controlStart = startId;
+    if (arena) return placeArena(s);
     if (startId === "shelter") {
       placeStartingBat(s);
       return s;
@@ -2695,6 +2698,7 @@ const Sim = (() => {
   }
 
   function travelProblem(s, exit) {
+    if (Data.modes[s.difficulty]?.arena) return "The farm is closed for this run. Stay in the arena.";
     const connection = exit?.action === "travel" && Regions.connection(s.world.region, exit.id.slice(5));
     if (s.mode !== "play" || !connection || !s.world.objects.includes(exit) || !reachableObject(s, exit)) return "Move closer to the crossing.";
     const closed = campaignProblem(s, exit.id.slice(5));
@@ -2996,6 +3000,247 @@ const Sim = (() => {
       if (World.clear(s.world,point.x,point.y) && !World.tileAt(s.world,point.x,point.y)?.building && freeEncounterSpot(s,point,12)) spots.push(point);
     }
     return spots.sort((a,b) => distance(a,center)-distance(b,center));
+  }
+
+  // Arcade arena: Westfields farm, open field with hay bales. The player starts in the farmhouse by the bed; infected head for
+  // the house and the run is lost as soon as one reaches the bed. Travel is closed.
+  const arenaHouse = s => s.world.buildings.find(b => b.name === "Orchard farmhouse");
+  const arenaBed = s => s.world.objects.find(o => o.name === "Farmhouse bed");
+  function placeArena(s) {
+    const house = arenaHouse(s);
+    if (!house) throw new Error("The arena farmhouse is missing.");
+    arenaWorld(s);
+    s.player.x = arenaHouse(s).x + 5.5; s.player.y = arenaHouse(s).y + 4.5;
+    return s;
+  }
+  // The arena map: a square of Westfields cut round the farmhouse. Only the farmhouse stands; the other houses become grass,
+  // exits, cars, stores, story notes and the fungal nest go, trees stay. Done the same way on a reload, before the save is laid over it.
+  const arenaSize = 44;
+  function arenaWorld(s) {
+    const world = s.world, house = arenaHouse(s);
+    if (!house || world.arenaProps) return;
+    const size = Math.min(arenaSize, world.width, world.height);
+    const x0 = clamp(Math.round(house.x + house.w / 2 - size / 2), 0, world.width - size), y0 = clamp(Math.round(house.y + house.h / 2 - size / 2), 0, world.height - size);
+    const tiles = [];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const t = world.tiles[(y + y0) * world.width + x + x0];
+      tiles.push(t.building && t.building !== house.id
+        ? {x, y, surface:"grass", kind:"floor", zone:"wild", building:null, tint:t.tint, marks:t.marks, solid:false, baseKind:"floor", baseSolid:false}
+        : Object.assign(t, {x, y}));
+      const edgeX = x === 0 || x === size - 1, edgeY = y === 0 || y === size - 1;   // a farm fence closes the map
+      if (edgeX || edgeY) Object.assign(tiles.at(-1), {solid:true, baseSolid:true, prop:"fence", propAnchor:edgeY ? "fence-x" : "fence-y"});
+    }
+    const inside = o => o.x >= x0 && o.y >= y0 && o.x < x0 + size && o.y < y0 + size;
+    const objects = world.objects.filter(o => inside(o) && (o.building === house.id || o.kind === "tree") && !String(o.action).startsWith("ledger"));
+    for (const o of objects) { o.x -= x0; o.y -= y0; }
+    if (house.door && !objects.includes(house.door)) { house.door.x -= x0; house.door.y -= y0; }
+    house.x -= x0; house.y -= y0;
+    Object.assign(world, {width:size, height:size, tiles, objects, buildings:[house], homes:[], nest:null, routing:undefined, enemies:[],
+      hotspots:world.hotspots.filter(inside).map(h => ({x:h.x - x0, y:h.y - y0})), start:{x:house.x + 5.5, y:house.y + 4.5},
+      explored:new Uint8Array(size * size), initialPopulation:0, basePopulation:0});
+    world.npc.x = world.start.x; world.npc.y = world.start.y;
+    s.waypoint = "";
+    World.sync(world);
+    arenaProps(s);
+  }
+  // Arena spawns: a ring of open ground 12 to 17 tiles from the house, away from the survivor.
+  function arenaSpots(s) {
+    const house = arenaHouse(s), c = {x:house.x + house.w / 2, y:house.y + house.h / 2}, spots = [];
+    for (const t of s.world.tiles) {
+      const point = {x:t.x + .5, y:t.y + .5}, d = distance(point, c);
+      if (d >= 12 && d <= 17 && !t.solid && !t.building && t.surface !== "water" && distance(point, s.player) > 7 && World.clear(s.world, point.x, point.y)) spots.push(point);
+    }
+    return spots;
+  }
+  // Farm obstacles to run the infected around: a broken fence round the house, a dead tractor, a parked car and hay bales in
+  // two-row stacks. Solid tiles with a `prop` the view draws; the anchor tile of each piece carries `propAnchor`. Laid out from
+  // the house, so the same farm comes back on a reload.
+  function arenaProps(s) {
+    const house = arenaHouse(s), world = s.world;
+    if (!house || world.arenaProps) return;
+    world.arenaProps = true;
+    const near = (x, y, r) => world.objects.some(o => Math.abs(o.x - x - .5) < r && Math.abs(o.y - y - .5) < r);
+    const free = (x, y) => { const t = World.tileAt(world, x + .5, y + .5); return t && !t.solid && !t.building && !t.prop && !near(x, y, 1.5) ? t : null; };
+    const put = (cells, prop, anchor) => {
+      if (!cells.every(([x, y]) => free(x, y))) return false;
+      cells.forEach(([x, y], i) => Object.assign(World.tileAt(world, x + .5, y + .5), {solid:true, baseSolid:true, prop, ...(i === 0 ? {propAnchor:anchor} : {})}));
+      return true;
+    };
+    const left = house.x - 4, right = house.x + house.w + 3, top = house.y - 4, bottom = house.y + house.h + 3;
+    const midX = Math.round(house.x + house.w / 2), midY = Math.round(house.y + house.h / 2);
+    // Fence: a ring four tiles out, broken in places, always open in the middle of each side.
+    for (let x = left; x <= right; x++) for (const y of [top, bottom]) {
+      const broken = Math.abs(x - midX) <= 1 || (x * 7 + y * 3) % 5 === 0;
+      if (!broken) put([[x, y]], "fence", "fence-x");
+    }
+    for (let y = top + 1; y < bottom; y++) for (const x of [left, right]) {
+      const broken = Math.abs(y - midY) <= 1 || (y * 7 + x * 3) % 5 === 0;
+      if (!broken) put([[x, y]], "fence", "fence-y");
+    }
+    // A broken-down tractor, a parked car and hay bales (two rows of three yellow blocks), each nudged to the nearest free ground.
+    const place = ([x, y], cells, prop, anchor) => {
+      for (let r = 0; r <= 6; r++) for (let v = -r; v <= r; v++) for (let u = -r; u <= r; u++)
+        if (Math.max(Math.abs(u), Math.abs(v)) === r && put(cells.map(([a, b]) => [x + u + a, y + v + b]), prop, anchor)) return;
+    };
+    place([right + 6, top + 2], [[0, 0], [1, 0], [0, 1], [1, 1]], "tractor", "tractor");
+    place([left - 7, bottom + 2], [[0, 0], [1, 0]], "car", "car");
+    const bales = [[0, 0], [1, 0], [2, 0], [0, 2], [1, 2], [2, 2]];
+    for (const spot of [[midX - 3, top - 8], [midX + 2, bottom + 7], [right + 8, bottom + 3], [left - 11, top - 4], [right + 10, top - 8], [left - 8, bottom + 8]])
+      place(spot, bales, "hay", "hay");
+    World.sync(world);
+  }
+  // Waves mode: rounds of infected that come at the house, kills pay points, the stash opens between waves.
+  function newWaves() { return {wave:0, phase:"intermission", timer:Data.waves.intermission, budget:0, spawnTimer:0, points:0, kills:0}; }
+  const rushWave = wave => wave > 0 && wave % Data.waves.special === 0;
+  function waveCount(wave) {
+    const c = Data.waves.count, n = Math.round(c.base + c.linear * wave + c.square * wave * wave);
+    return rushWave(wave) ? Math.round(n * .6) : n;
+  }
+  function waveHealth(wave) {
+    const h = Data.waves.hp;
+    return (1 + h.step * (Math.min(wave, h.until) - 1)) * h.growth ** Math.max(0, wave - h.until);
+  }
+  // A position-free hash per kill, so drops and words never touch the world rng.
+  const waveRoll = (s, salt) => (Math.imul(s.waves.kills * 31 + salt, 2654435761) >>> 0) / 4294967296;
+  const waveScale = s => Data.modes[s.difficulty]?.waveScale ?? 1;   // Easy / Moderate / Hard
+  const waveLiving = s => s.world.enemies.filter(z => z.hp > 0 && z.origin === "wave");
+  function spawnWaveInfected(s) {
+    const w = s.waves, spots = arenaHouse(s) && s.world.arenaProps ? arenaSpots(s) : (Atmosphere.arrivals[s.world.region] ?? []).flatMap(route => waveSpots(s, route));
+    if (!spots.length) return false;
+    const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)], rush = rushWave(w.wave);
+    const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, rush ? "runners" : w.wave < 3 ? "walkers" : "mixed", rng, "wave");
+    if (rush && z.kind !== "runner") { z.kind = "runner"; z.stats = Data.infected.runner; }
+    z.hp = Math.round(z.stats.hp * waveHealth(w.wave) * waveScale(s));
+    const house = arenaHouse(s), target = house ? {x:house.x + house.w / 2, y:house.y + house.h / 2} : s.world.base?.door ?? s.player;   // straight into the farmhouse
+    Object.assign(z, {alert:72, chaseX:target.x, chaseY:target.y, replan:0});
+    s.world.enemies.push(z);
+    s.atmosphere.rng = rng.state();
+    return true;
+  }
+  // Wave kill: points (doubled by Double Points), sometimes a power-up on the ground, sometimes a word over the body.
+  function waveKill(s, enemy) {
+    const w = s.waves, cfg = Data.waves;
+    w.kills++;
+    w.points += (cfg.points[enemy.kind] ?? cfg.points.default) * ((w.doublepoints ?? 0) > 0 ? 2 : 1);
+    if (waveRoll(s, 1) < cfg.drops.chance) {
+      (w.drops ??= []).push({x:enemy.x, y:enemy.y, kind:cfg.drops.kinds[Math.floor(waveRoll(s, 2) * cfg.drops.kinds.length)], life:cfg.drops.life});
+    }
+    if (waveRoll(s, 5) < cfg.gore.chance) critical(s, enemy);
+    else if (waveRoll(s, 3) < cfg.wordChance) {
+      const words = cfg.words[Data.items[weapon(s).id]?.combat] ?? cfg.words.unarmed;
+      s.effects.push({x:enemy.x, y:enemy.y, text:words[Math.floor(waveRoll(s, 4) * words.length)], life:.9, span:.9, color:"#ffd23a"});
+    }
+  }
+  // A critical kill: blood all round, the label in red and the body parts thrown out from the hit.
+  function critical(s, enemy) {
+    const g = Data.waves.gore, list = s.world.gore ??= [];
+    for (let k = 0; k < 3; k++) splat(s, enemy.x, enemy.y, 1.6);
+    s.effects.push({x:enemy.x, y:enemy.y, text:g.label, life:1.1, span:1.1, color:"#ff3b2a"});
+    g.pieces.forEach((kind, i) => {
+      const a = waveRoll(s, 10 + i) * Math.PI * 2, v = 1.2 + waveRoll(s, 20 + i) * 2.2;
+      list.push({kind, x:enemy.x, y:enemy.y, vx:Math.cos(a) * v, vy:Math.sin(a) * v, z:.4, vz:2 + waveRoll(s, 30 + i) * 2.5,
+        spin:Math.floor(waveRoll(s, 40 + i) * 4), age:0});
+    });
+    if (list.length > g.cap) list.splice(0, list.length - g.cap);
+  }
+  function updateGore(s, dt) {
+    const list = s.world.gore, g = Data.waves.gore;
+    if (!list?.length) return;
+    for (const b of list) {
+      b.age += dt;
+      if (b.z > 0 || b.vz > 0) {
+        b.vz -= 9 * dt; b.z = Math.max(0, b.z + b.vz * dt);
+        const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt, t = World.tileAt(s.world, nx, ny);
+        if (t && !t.solid) { b.x = nx; b.y = ny; } else { b.vx = b.vy = 0; }
+        if (b.z === 0) { b.vz = 0; b.vx = b.vy = 0; }
+      }
+    }
+    s.world.gore = list.filter(b => b.age < g.life);
+  }
+  function collectDrop(s, kind) {
+    const w = s.waves, cfg = Data.waves.drops;
+    if (!w || !cfg.kinds.includes(kind)) return false;
+    if (kind === "maxammo") for (const [id, qty] of Object.entries(cfg.ammo)) add(s.player.bag, id, qty);
+    else if (kind === "doublepoints") w.doublepoints = cfg.doublepoints;
+    else if (kind === "instakill") w.instakill = cfg.instakill;
+    else if (kind === "nuke") {
+      for (const z of waveLiving(s)) { z.hp = 0; defeat(s, z); }
+      w.points += cfg.nukePoints;
+    }
+    s.effects.push({x:s.player.x, y:s.player.y, text:cfg.labels[kind], life:1, span:1, color:"#7dff6a"});
+    notify(s, cfg.labels[kind] + "!", true);
+    return true;
+  }
+  function updateWaves(s, dt) {
+    if (!Data.modes[s.difficulty]?.waves || s.mode !== "play") return;
+    const w = s.waves ??= newWaves(), cfg = Data.waves;
+    updateGore(s, dt);
+    w.doublepoints = Math.max(0, (w.doublepoints ?? 0) - dt);
+    w.instakill = Math.max(0, (w.instakill ?? 0) - dt);
+    if (w.drops?.length) {
+      for (const d of w.drops) d.life -= dt;
+      for (const d of w.drops) if (d.life > 0 && distance(d, s.player) <= cfg.drops.reach) { d.life = 0; collectDrop(s, d.kind); }
+      w.drops = w.drops.filter(d => d.life > 0);
+    }
+    if (w.phase === "intermission") {
+      w.timer -= dt;
+      if (w.timer > 0) return;
+      w.wave++; w.phase = "active"; w.budget = Math.max(1, Math.round(waveCount(w.wave) * waveScale(s))); w.spawnTimer = 0;
+      notify(s, rushWave(w.wave) ? "Wave " + w.wave + ". Runners. Hold the doors." : "Wave " + w.wave + ". They are coming.", true);
+      return;
+    }
+    const bed = arenaBed(s);
+    if (bed && s.player.hp > 0 && s.world.enemies.some(z => z.hp > 0 && z.origin === "wave" && distance(z, bed) < 1.5)) {
+      s.player.hp = 0; s.deathCause = "an infected that reached the bed";
+      notify(s, "They reached the bed.", true);
+      return;
+    }
+    const living = waveLiving(s).length;
+    if (w.budget > 0) {
+      w.spawnTimer -= dt;
+      if (w.spawnTimer <= 0 && living < cfg.cap && encounterSlots(s) > 0) {
+        w.spawnTimer = cfg.spawnEvery;
+        if (spawnWaveInfected(s)) w.budget--;
+      }
+    } else if (living === 0) {
+      const bonus = cfg.clearBonus.base + cfg.clearBonus.perWave * w.wave;
+      w.phase = "intermission"; w.timer = cfg.intermission; w.points += bonus;
+      notify(s, "Wave " + w.wave + " cleared. +" + bonus + " points. Stash open.", true);
+    }
+  }
+  function startWave(s) {
+    if (!s.waves || s.waves.phase !== "intermission") return false;
+    s.waves.timer = 0;
+    return true;
+  }
+  function buyWave(s, id) {
+    const w = s.waves, item = Data.waves.stash.find(entry => entry.id === id);
+    if (!w || !item || w.phase !== "intermission") return false;
+    if (w.points < item.price) { notify(s, "Not enough points."); return false; }
+    w.points -= item.price;
+    add(s.player.bag, item.id, item.qty ?? 1);
+    notify(s, "Bought " + Data.items[item.id].name + ".");
+    return true;
+  }
+  function openBox(s) {
+    const w = s.waves, cfg = Data.waves.box;
+    if (!w || w.phase !== "intermission") return false;
+    if (w.points < cfg.price) { notify(s, "Not enough points."); return false; }
+    w.points -= cfg.price;
+    const rng = Level.seeded(s.atmosphere.rng), id = cfg.pool[Math.floor(rng() * cfg.pool.length)];
+    s.atmosphere.rng = rng.state();
+    add(s.player.bag, id, 1);
+    notify(s, "The box gives up a " + Data.items[id].name + ".");
+    return true;
+  }
+  function upgradeWeapon(s) {
+    const w = s.waves, item = weapon(s), cfg = Data.waves.pap;
+    if (!w || w.phase !== "intermission" || !item || !s.player.bag.includes(item) || !Data.items[item.id]?.damage || item.pap) return false;
+    if (w.points < cfg.price) { notify(s, "Not enough points."); return false; }
+    w.points -= cfg.price;
+    item.pap = true;
+    notify(s, "Pack-a-Punched: " + Data.items[item.id].name + " hits harder.");
+    return true;
   }
 
   function updateHordes(s) {
@@ -4107,6 +4352,7 @@ const Sim = (() => {
 
   function defeat(s, enemy) {
     s.kills++;
+    if (s.waves && enemy.origin === "wave") waveKill(s, enemy);
     recordDaily(s,enemy.kind);
     fathillFear(s, enemy);
     if (enemy.kind === "david") fathillFinale(s, enemy);
@@ -4189,7 +4435,7 @@ const Sim = (() => {
     if (w.firearm) s.effects.push({x: p.x, y: p.y, text: "", life: .9, span: .9, shot: {dx: z.x - p.x, dy: z.y - p.y}});   // flash + smoke
     const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
     const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
-    const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1)) : 0;
+    const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1) * ((s.waves?.instakill ?? 0) > 0 && z.origin === "wave" ? 100 : 1)) : 0;
     const counter = hit && (z.exposed ?? 0) > s.elapsed;  // a freshly shaken-off infected takes a counter hit
     if (hit && !w.firearm) hear(s, cutting.has(item.id) ? "hitBlade" : "hitBlunt", z, z.hp - amount <= 0 ? 1.15 : 1, .03);
     const dealt = bossDamage(s, z, counter ? Math.round(amount * Data.grab.counterMult) : amount);
@@ -4878,6 +5124,7 @@ const Sim = (() => {
   }
 
   function updateNeeds(s, dt) {
+    if (Data.modes[s.difficulty]?.parallel) { s.player.fatigue = 0; return; }   // arcade: no hunger, thirst or tiredness drain
     // Needs follow game time on clocks slower than the default 2 (1.6 campaign, 0.4 Realistic), so a day costs the same food,
     // water and sleep at any of those paces. Clocks 2-4 are unchanged. Slow processes (healing, starving, the virus) use
     // the same pace, so an hour asleep or waiting heals or harms the same at every clock up to 2.
@@ -4965,6 +5212,7 @@ const Sim = (() => {
     }
     const interval = Data.garden.dutyInterval;
     if (!raining && Math.floor(previousMinutes / interval) !== Math.floor(s.minutes / interval)) tendShelterGarden(s);
+    updateWaves(s, dt);
     for (const effect of s.effects) effect.life -= dt;
     s.effects = s.effects.filter(effect => effect.life > 0);
     s.exploredAt -= dt;
@@ -5284,6 +5532,8 @@ const Sim = (() => {
       guideStep:s.guideStep, opening:s.opening ? {...s.opening} : null, firstSleep:s.firstSleep, pinStory:s.pinStory, assist:s.assist, playtest:s.playtest,
       fungalAlert:s.fungalAlert ? {...s.fungalAlert} : null, nextFungalAlert:s.nextFungalAlert,
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
+      waves:s.waves ? {wave:s.waves.wave, phase:s.waves.phase, timer:s.waves.timer, budget:s.waves.budget, spawnTimer:s.waves.spawnTimer,
+        points:s.waves.points, kills:s.waves.kills} : undefined,   // power-ups and their timers are not saved
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
         ridge:{nights:s.campaign.ridge.nights, night:s.campaign.ridge.night && {...s.campaign.ridge.night}}, eva:s.campaign.eva, grotto:s.campaign.grotto, fields:{...s.campaign.fields}, fathill:{...s.campaign.fathill}, chat:{...s.campaign.chat, log:s.campaign.chat.log.map(l => ({...l}))}, opt:[...s.campaign.opt], tide:{...s.campaign.tide}, epilogue:s.campaign.epilogue} : undefined,
       difficultyOptions:s.difficultyOptions, difficultyChanges:s.difficultyChanges,
@@ -5298,7 +5548,7 @@ const Sim = (() => {
 
   function zoneShape(data, region) {
     const map = Regions.definitions[region];
-    const mapSize = data?.mapRevision === undefined ? Regions.oldWidth(region)**2 : map?.width * map?.height;
+    const mapSize = Data.modes[data?.difficulty]?.arena ? arenaSize ** 2 : data?.mapRevision === undefined ? Regions.oldWidth(region)**2 : map?.width * map?.height;
     const supportedMap = data?.mapRevision === Regions.mapRevision ||
       region !== Regions.cavern && (data?.mapRevision === undefined || data.mapRevision === 2);
     return data && Object.hasOwn(Regions.definitions, region) && supportedMap &&
@@ -5341,6 +5591,7 @@ const Sim = (() => {
       try { built = create(data.seed, data.difficulty, data.role, data.generator, rules, region); } finally { legacyFieldLayout = false; }
     }
     const s = built, p = data.player;
+    if (Data.modes[data.difficulty]?.arena) arenaWorld(s);
     s.regionStates = {...regionStates};
     s.ledger = Chronicle.restore(data.ledger,data.minutes);
     s.world.coverage = data.coverage === true;
@@ -5362,6 +5613,7 @@ const Sim = (() => {
       (i.id !== "flashlight" || typeof i.uid === "string" && i.uid.length > 0 && i.uid.length <= 64 &&
         Number.isFinite(i.charge) && i.charge >= 0 && i.charge <= Data.flashlight.capacity) &&
       (i.condition === undefined || Number.isFinite(i.condition) && i.condition >= 0 && i.condition <= 100) &&
+      (i.pap === undefined || i.pap === true) &&
       (i.born === undefined || Number.isFinite(i.born)) && (i.cold === undefined || Number.isFinite(i.cold) && i.cold >= 0));
     if (!validPosition(p) || !validBag(p.bag) || !wounds ||
         ["hp", "stamina", "hunger", "hydration", "fatigue", "panic", "pain", "exposure"].some(k => !Number.isFinite(p[k]) || p[k] < 0 || p[k] > 100) ||
@@ -5609,6 +5861,12 @@ const Sim = (() => {
             longHaulFields.some(key => !run[key]))) throw new Error("Invalid 30-day challenge progress.");
       s.longHaul = {days:run.days,...Object.fromEntries(longHaulFields.map(key => [key,run[key]]))};
     }
+    if (data.waves !== undefined) {
+      const w = data.waves;
+      if (!w || !["intermission", "active"].includes(w.phase) || ![w.wave, w.budget, w.points, w.kills].every(v => Number.isInteger(v) && v >= 0) ||
+          !Number.isFinite(w.timer) || !Number.isFinite(w.spawnTimer)) throw new Error("Invalid waves state.");
+      s.waves = {wave:w.wave, phase:w.phase, timer:w.timer, budget:w.budget, spawnTimer:w.spawnTimer, points:w.points, kills:w.kills};
+    }
     if (s.campaign) s.campaign = restoreCampaign(data.campaign);
     if (data.guideStep !== undefined) {
       if (!Number.isInteger(data.guideStep) || data.guideStep < 0 || data.guideStep > 6) throw new Error("Invalid beginner guide step.");
@@ -5672,7 +5930,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {startWave, buyWave, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

@@ -798,6 +798,23 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
         early && late && early[2] / early[4] === 0 && late[2] / late[4] === 6 && late[5] > early[5],
         early && late ? [early[2] / early[4], late[2] / late[4], early[5], late[5]].join(" ") : "sem folha climb");
     }
+    { // o sobrevivente: preso luta (struggle), empurra (shove), revista (search) e, morto, cai com a folha death
+      const pl = cs.player, keepZ = cs.world.enemies, keepP = {...pl}; cs.world.enemies = [];
+      const sheet = (name, t) => { charDraws.length = 0; rotations.length = 0; View.render(cs, t, 1 / 60);
+        const d = charDraws.filter(x => x[0]._s.includes(name)).at(-1); return d ? d[2] / d[4] : null; };
+      Object.assign(pl, {grabbed: 1}); cs.grab = {id: "nobody", t: 0};
+      const struggle = sheet("_struggle_", 5);
+      pl.grabbed = 0; delete cs.grab;
+      Object.assign(pl, {swing: .09}); const keepSV = cs.swingVisual; cs.swingVisual = {weapon: "fists", dx: 1, dy: 0, shove: true};
+      const shove = sheet("_shove_", 5.1);
+      pl.swing = 0; cs.swingVisual = keepSV;
+      cs.effects.length = 0; cs.effects.push({x: pl.x, y: pl.y, text: "", search: true, life: .4, span: .8});
+      const search = sheet("_search_", 5.2); cs.effects.length = 0;
+      pl.hp = 0; sheet("_death_", 6); const fallStart = sheet("_death_", 6), fallEnd = sheet("_death_", 8);
+      Object.assign(pl, keepP); cs.world.enemies = keepZ;
+      check("sobrevivente: luta presa com a folha struggle, empurra com shove (a meio), revista com search (a meio) e morto cai com death até ficar deitado",
+        struggle !== null && shove === 4 && search === 4 && fallStart === 0 && fallEnd === 7, JSON.stringify([struggle, shove, search, fallStart, fallEnd]));
+    }
     { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
       const walkerZ = cs.world.enemies[0], keep = {...walkerZ};
       Object.assign(walkerZ, {kind: "walker", moving: true, alert: 0, x: cs.player.x + 2, y: cs.player.y, stats: context.Data.infected?.walker ?? walkerZ.stats});
@@ -823,6 +840,19 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       atl("runner_run_", 2.6); const sprint = atl("runner_run_", 2.7);
       check("derrubado e corrida: o blindado usa a folha knocked a meio (sem rodar), o corredor em perseguição a folha run",
         knock && knock[0] === 4 && !knock[1] && Boolean(sprint), JSON.stringify([knock, sprint]));
+      // a blow: the drawn recoil (hurt, 8 frames in .32 s); a screamer screaming; an infected kneeling to eat (feed frames 3-7)
+      Object.assign(walkerZ, {kind: "runner", stats: context.Data.infected.runner, hp: 30, moving: false, alert: 20, flash: .3, x: keep.x, y: keep.y});   // not the walker: its plain sheet is the looks test below
+      const recoil = atl("_hurt_", 90), recoilLate = atl("_hurt_", 90.2);
+      walkerZ.flash = 0; const recovered = atl("_hurt_", 90.6);
+      Object.assign(walkerZ, {kind: "screamer", stats: context.Data.infected.screamer ?? walkerZ.stats, screamAt: cs.elapsed + context.Data.specialInfected.scream.every - .35});
+      const scream = atl("_scream_", 4);
+      delete walkerZ.screamAt;
+      Object.assign(walkerZ, {kind: "runner", stats: context.Data.infected.runner, alert: 0, feedOn: {x: walkerZ.x + 1, y: walkerZ.y}});
+      const feed = atl("_feed_", 4.5);
+      delete walkerZ.feedOn;
+      check("dor, grito e comer: o golpe usa a folha hurt (frame 0 e depois mais à frente), o gritador a folha scream e o que come a folha feed (ajoelhado)",
+        recoil && recoil[0] === 0 && recoilLate && recoilLate[0] > 0 && !recovered && scream && scream[0] === 3 && feed && feed[0] >= 3 && feed[0] <= 7,
+        JSON.stringify([recoil, recoilLate, recovered, scream, feed]));
       Object.assign(walkerZ, keep);
     }
     { // bosses (pixelforge bosses): coat or vest off once the guard breaks, Vic's helmet locked, a little taller, guard bar over the health bar

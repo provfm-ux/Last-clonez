@@ -2871,7 +2871,7 @@ const View = (() => {
   // figure, or to another pose, the first time an animation plays (seconds on a slow connection).
   function preloadCharacters() {
     for (const c of charEntries.values()) {
-      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "hurt", "reach", "climb", "death", "death_headless", "grab", "hurt", "knocked", "scream", "feed", "struggle", "shove", "search"]) if (c[anim]?.[charTier]) charImage(c[anim][charTier].file);
+      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "hurt", "reach", "climb", "death", "death_headless", "grab", "knocked", "scream", "feed", "struggle", "shove", "search"]) if (c[anim]?.[charTier]) charImage(c[anim][charTier].file);
       for (const file of Object.values(c.recolor?.[charTier] ?? {})) if (typeof file === "string" && file.endsWith(".png")) charImage(file);
     }
   }

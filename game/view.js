@@ -2864,16 +2864,44 @@ const View = (() => {
       } catch { failed(); }
       return false;
     }
+    if (restSheets) preloadRest();
     return charState === 2;
   }
 
   // Start decoding every atlas (and the player's recolour masks) of the tier now, so a sprite never drops to the procedural
   // figure, or to another pose, the first time an animation plays (seconds on a slow connection).
+  // The idle and walk sheets (and their masks) come first; the other animations only once those are in (or after 4 s), so the
+  // sheets every actor needs are not queued behind a hundred others.
+  let restSheets = null, restAt = 0, veilUntil = 0;
   function preloadCharacters() {
+    const rest = [];
     for (const c of charEntries.values()) {
-      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "hurt", "reach", "climb", "death", "death_headless", "grab", "knocked", "scream", "feed", "struggle", "shove", "search"]) if (c[anim]?.[charTier]) charImage(c[anim][charTier].file);
-      for (const file of Object.values(c.recolor?.[charTier] ?? {})) if (typeof file === "string" && file.endsWith(".png")) charImage(file);
+      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "hurt", "reach", "climb", "death", "death_headless", "grab", "knocked", "scream", "feed", "struggle", "shove", "search"])
+        if (c[anim]?.[charTier]) (anim === "tiers" || anim === "walk" ? charImage : f => rest.push(f))(c[anim][charTier].file);
+      for (const [key, file] of Object.entries(c.recolor?.[charTier] ?? {}))
+        if (typeof file === "string" && file.endsWith(".png")) (key === "mask" || key === "walkMask" ? charImage : f => rest.push(f))(file);
     }
+    restSheets = rest; restAt = Date.now() + 4000;
+    preloadRest();
+  }
+  function preloadRest() {
+    if (!restSheets) return;
+    for (const img of charImages.values()) if (!img.complete && Date.now() < restAt) return;
+    const rest = restSheets; restSheets = null;
+    for (const file of rest) charImage(file);
+  }
+  // Starting to play before the idle and walk sheets are in: a dark veil (at most 4 s, once a page) instead of the stand-in figures.
+  function loadingVeil(state) {
+    if (state.mode !== "play" || veilUntil < 0 || charTier === "off" || charState < 0 || typeof fetch !== "function") return;
+    if (charState === 2 && restSheets) preloadRest();
+    if (charState === 2 && !restSheets) { veilUntil = -1; return; }
+    if (!veilUntil) veilUntil = Date.now() + 4000;
+    if (Date.now() > veilUntil) { veilUntil = -1; return; }
+    const {width, height, dpr} = size;
+    mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    mainCtx.fillStyle = "#0c0f0c"; mainCtx.fillRect(0, 0, width, height);
+    mainCtx.fillStyle = "#b8c7b0"; mainCtx.font = "14px sans-serif"; mainCtx.textAlign = "center";
+    mainCtx.fillText("Loading…", width / 2, height / 2);
   }
   const decoded = (img, cell, frames = 1) => Boolean(img && img.naturalWidth === cell[0] * 8 && img.naturalHeight === cell[1] * frames);
 
@@ -3012,7 +3040,7 @@ const View = (() => {
     const holding = !isPlayer && alive && state.grab?.id === a.id && drawnAnim(a, false, "grab");
     const anim = a.dying ? a.dying : a.climbing !== undefined ? ["climb", a.climbing] : !alive ? null :
       !isPlayer ? (clawing ? ["strike", a.windup > .16 ? 0 : a.windup > 0 ? 1 : a.swing > .08 ? 2 : 3] :
-        holding ? ["grab", Math.floor((state.grab.t ?? 0) * 10) % 8] : infectedAnim(a, state, clock, feeding, running)) :
+        holding ? ["grab", Math.floor((state.grab.t ?? 0) * 10) % 8] : infectedAnim(a, state, clock, feeding, sprinting(a, state, moving, running))) :
       a.grabbed > 0 && state.grab ? ["struggle", Math.floor(clock * 10) % 8] :
       swing?.shove ? ["shove", Math.min(7, Math.floor((1 - a.swing / .18) * 8))] :
       searchFrame(state) !== null ? ["search", searchFrame(state)] :
@@ -3111,7 +3139,7 @@ const View = (() => {
     return f >= 0 && f < 8 ? f : null;
   }
   // Drawn infected states, most urgent first: a recoil from a blow, shoved over (armored), a scream (screamer), kneeling to
-  // eat (frames 3-7 loop: down on its knees), running (the runner; the frame follows the stride).
+  // climbing through an open window, kneeling to eat (frames 3-7 loop: down on its knees), running (the frame follows the stride).
   function infectedAnim(a, state, clock, feeding, running) {
     const hurt = a.flash > 0 || hurtSeen.has(a) ? hurtFrame(a, clock) : null;
     if (hurt !== null && drawnAnim(a, false, "hurt")) return ["hurt", hurt];
@@ -3121,8 +3149,32 @@ const View = (() => {
       const t = state.elapsed - (a.screamAt - Data.specialInfected.scream.every);
       if (t >= 0 && t < .8 && drawnAnim(a, false, "scream")) return ["scream", Math.floor(t / .1)];
     }
+    const vault = drawnAnim(a, false, "climb") ? windowVault(a, state) : null;
+    if (vault !== null) return ["climb", vault];
     if (feeding && drawnAnim(a, false, "feed")) return ["feed", 3 + Math.floor(clock * 8 + (a.phase ?? 0) * 8) % 5];
     if (running && drawnAnim(a, false, "run")) return ["run"];
+    return null;
+  }
+  // The drawn run: the runner, any infected chasing at a walker's pace or faster (not the brute), Eva keeping up with a running survivor.
+  function sprinting(a, state, moving, running) {
+    if (!moving) return false;
+    if (a.id === "eva" && !a.stats) return Boolean(state.running && !state.quiet);
+    return running || Boolean(a.stats && a.alert > 0 && a.stats.speed * (state.rules?.speed ?? 100) / 100 >= .85);
+  }
+  // An infected crossing an open window (a portal tile, World.sync): the drawn vault, its frame from how far across it is.
+  const windowLists = new WeakMap();
+  function windowVault(a, state) {
+    const objects = state.world?.objects;
+    if (!objects || !a.moving) return null;
+    let list = windowLists.get(objects);
+    if (!list || list.n !== objects.length) { list = objects.filter(o => o.kind === "window" && o.action === "door"); list.n = objects.length; windowLists.set(objects, list); }
+    for (const o of list) {
+      if (!o.active || !o.open || o.boards > 0) continue;
+      const across = o.axis === "x" ? a.y - o.y : a.x - o.x, along = o.axis === "x" ? a.x - o.x : a.y - o.y;
+      if (Math.abs(across) >= .5 || Math.abs(along) >= .6) continue;
+      const way = Math.sign(o.axis === "x" ? a.headingY ?? 0 : a.headingX ?? 0) || 1;
+      return Math.min(7, Math.max(0, Math.floor((across * way + .5) * 8)));
+    }
     return null;
   }
   // Searching (Sim.collect leaves a `search` effect): the survivor crouches and rummages while it runs.
@@ -3161,15 +3213,16 @@ const View = (() => {
     }
     if (darkLook) {
       // Animation polish (game-feel): infected fall over when they die and squash on a hit; drawing only, pivot at the feet.
-      if (alive && a.stats || isPlayer && a.hp > 0) { seenAlive.add(a); deathTimes.delete(a); }   // alive again (reused): the next death falls anew
-      // The survivor killed in the world (before the death screen): the drawn fall of their character, then lying still.
-      if (isPlayer && a.hp <= 0 && drawnAnim(a, true, "death")) {
+      const eva = !isPlayer && !a.stats && a.id === "eva";
+      if (alive && (a.stats || eva) || isPlayer && a.hp > 0) { seenAlive.add(a); deathTimes.delete(a); }   // alive again (reused): the next death falls anew
+      // The survivor killed in the world (before the death screen), or Eva dying of her wounds: the drawn fall, then lying still.
+      if ((isPlayer || eva && a.mode === "dead") && a.hp <= 0 && drawnAnim(a, isPlayer, "death")) {
         microActor(Object.assign(Object.create(a), {hp: 1, flash: 0, moving: false, swing: 0, grabbed: 0, resting: false,
-          dying: ["death", Math.min(7, Math.floor(deathFall(a, clock) * 8))]}), true, state, true, x, y, scale, clock);
+          dying: ["death", Math.min(7, Math.floor(deathFall(a, clock) * 8))]}), isPlayer, state, true, x, y, scale, clock);
         return;
       }
       const fallen = !alive && a.stats ? deathFall(a, clock) : 1;
-      const drawnHurt = alive && a.stats && drawnAnim(a, false, "hurt") && hurtFrame(a, clock) !== null;   // the drawn recoil replaces the squash
+      const drawnHurt = alive && (a.stats || eva) && drawnAnim(a, false, "hurt") && hurtFrame(a, clock) !== null;   // the drawn recoil replaces the squash
       const hit = alive && a.stats && a.flash > 0 && !drawnHurt ? Math.min(1, a.flash / .25) : 0;
       const down = !alive && a.stats; // infected corpses keep the same sprite they fell with, so there is no pop at the end
       const drawnDeath = down && deathAnim(a);   // Pixel Lab fall (8 frames over the fall), else the rotation below
@@ -4104,6 +4157,10 @@ const View = (() => {
   }
 
   function render(state, clock, dt) {
+    renderWorld(state, clock, dt);
+    if (veilUntil >= 0) loadingVeil(state);
+  }
+  function renderWorld(state, clock, dt) {
     if ((state.look === "dark") !== darkLook) { darkLook = state.look === "dark"; size.width = 0; }   // density depends on the look
     if (Math.min(darkLook ? 3 : 1.7, window.devicePixelRatio || 1) !== size.dpr) size.width = 0;      // or the window changed screen
     if (!size.width) resize();

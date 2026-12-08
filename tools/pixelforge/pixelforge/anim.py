@@ -329,7 +329,7 @@ DRAWN = ("walk", "run", "sneak", "strike", "climb", "death", "struggle", "shove"
 # run (runner) sprints, knocked (armored) falls on its back and gets up, scream (screamer), feed kneels and eats (frames
 # 4-8 loop). The crawler's walk / strike / death are drawn on all fours. Player characters: climb, death (falls on the back),
 # struggle (held by an infected), shove (both hands), search (crouch and rummage).
-INFECTED_DRAWN = ("walk", "strike", "death", "death_headless", "grab", "hurt", "run", "knocked", "scream", "feed")
+INFECTED_DRAWN = ("walk", "strike", "death", "death_headless", "grab", "hurt", "run", "knocked", "scream", "feed", "climb")
 
 
 def ai_available(cid, name):
@@ -340,7 +340,7 @@ def ai_available(cid, name):
 
 def _despeckle(a, colours, far=70):
     """Pixels whose colour is far from every idle colour (stray reds, tints) take the commonest near colour around them;
-    loose specks (under 6 px, off the body) are dropped."""
+    loose specks off the body (under 6 px, or under 1.5 % of the body: a spray of drops) are dropped."""
     op = a[..., 3] >= 128
     a[..., 3] = np.where(op, 255, 0)
     uniq, inv = np.unique(a[..., :3].reshape(-1, 3).astype(np.int32), axis=0, return_inverse=True)
@@ -371,8 +371,9 @@ def _despeckle(a, colours, far=70):
             if (near_body & edge).sum() < .6 * edge.sum():
                 a[blob] = 0
         labels, sizes = _label(a[..., 3] > 0)
-    if len(sizes) > 2:
-        keep = np.isin(labels, [i for i in range(1, len(sizes)) if sizes[i] >= 6])
+    if len(sizes) > 2:                                  # loose bits: under 6 px, or a spray of drops (under 1.5 % of the body)
+        floor = max(6, .015 * max(sizes[1:]))
+        keep = np.isin(labels, [i for i in range(1, len(sizes)) if sizes[i] >= floor])
         a[~keep] = 0
     return a
 
@@ -510,7 +511,7 @@ def build(out_dir, only=None):
 
 
 def build_infected_walk(out_dir, only=None, name="walk"):
-    """Infected with Pixel Lab frames in sources/ai/<id>/<walk|strike> (first frame = the finished, outlined HD idle cell):
+    """Infected, bosses and Eva (the companion: no masks, drawn like them) with Pixel Lab frames in sources/ai/<id>/<walk|strike> (first frame = the finished, outlined HD idle cell):
     the walk (8 frames) or strike (4: wind-up, raised, claw, follow-through) atlases are rebuilt from them in the final idle
     palette of each tier (already outlined, so `readable` skips them). Run `looks --only <id>` afterwards: the look tables
     are measured on the idle palette, which these atlases use."""
@@ -518,7 +519,7 @@ def build_infected_walk(out_dir, only=None, name="walk"):
     index = json.load(open(path))
     for ch in index["characters"]:
         cid = ch["id"]
-        if ch.get("category") not in ("infected", "boss") or (only and cid not in only) or not ai_available(cid, name):
+        if (ch.get("category") not in ("infected", "boss") and cid != "eva") or (only and cid not in only) or not ai_available(cid, name):
             continue
         def tier_cells(tier):
             t = ch["tiers"][tier]
@@ -546,4 +547,5 @@ def build_infected_walk(out_dir, only=None, name="walk"):
             ch.setdefault(name, {})[tier] = {"file": fn, "cell": list(cell), "anchor": [round(ax * f), round(ay * f)], "frames": n,
                                              "scale": t["scale"], **({"outline": old["outline"]} if "outline" in old else {})}
         print(cid.ljust(16), name, "(Pixel Lab)")
-    json.dump(index, open(path, "w"), indent=1)
+    with open(path, "w") as f:
+        json.dump(index, f, indent=1, ensure_ascii=False)

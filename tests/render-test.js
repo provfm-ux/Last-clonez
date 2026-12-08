@@ -674,6 +674,17 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       View.renderAfterlife(ghost); View.renderAfterlife(ghost);
       const backedOff = asks === 1;
       context.fetch = realFetch; context.Date = class extends RealDate { static now() { return RealDate.now() + 60000; } };
+      // first the idle and walk sheets (and masks), the other animations once those are in; playing meanwhile: the veil
+      sheetsLoading = true; View.renderAfterlife(ghost);                    // the index arrives, the sheets are still downloading
+      const asked = part => charRequests.some(r => r.includes(part));
+      const early = [asked("_walk_"), asked("_mini_mask"), asked("_strike_"), asked("_death_")];
+      const play = Sim.createControl("survival", "carer", "shelter"); play.mode = "play"; View.prepare(play.world);
+      labelTexts.length = 0; View.render(play, 1, 1 / 60);
+      const veiled = labelTexts.some(t => t.text === "Loading…");
+      sheetsLoading = false; labelTexts.length = 0; View.render(play, 1.1, 1 / 60);
+      const later = [asked("_strike_"), asked("_death_")], clear = !labelTexts.some(t => t.text === "Loading…");
+      check("arranque: as folhas paradas e de andar pedem-se primeiro, as outras quando essas chegam; a jogar entretanto, o ecrã 'Loading…'",
+        early.join() === "true,true,false,false" && veiled && later.join() === "true,true" && clear, JSON.stringify([early, veiled, later, clear]));
       charDraws.length = 0; View.renderAfterlife(ghost); View.renderAfterlife(ghost); context.Date = RealDate;
       const sheet = charDraws.at(-1)?.[0]?.src ?? "";
       check("sprites: sem índice (deploy a meio) tenta de novo mais tarde em vez de desistir; as folhas levam a impressão do índice",
@@ -814,6 +825,58 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       Object.assign(pl, keepP); cs.world.enemies = keepZ;
       check("sobrevivente: luta presa com a folha struggle, empurra com shove (a meio), revista com search (a meio) e morto cai com death até ficar deitado",
         struggle !== null && shove === 4 && search === 4 && fallStart === 0 && fallEnd === 7, JSON.stringify([struggle, shove, search, fallStart, fallEnd]));
+    }
+    { // Eva: corre quando o sobrevivente corre, recua num golpe (folha hurt) e, morta, cai com a folha death
+      const eva = cs.world.npc, keepE = {...eva}, keepZ = cs.world.enemies, keepRun = cs.running; cs.world.enemies = [];
+      const sheet = (name, t) => { charDraws.length = 0; rotations.length = 0; View.render(cs, t, 1 / 60);
+        const d = charDraws.filter(x => x[0]._s.includes("eva_" + name + "_")).at(-1); return d ? d[2] / d[4] : null; };
+      Object.assign(eva, {hp: 100, mode: "follow", ridingVehicle: null, x: cs.player.x + 1, y: cs.player.y + .5, moving: true, flash: 0});
+      cs.running = true; sheet("run", 130); eva.x += .05; const run = sheet("run", 130.05);
+      cs.running = false; eva.moving = false; eva.flash = .3; const hurt = sheet("hurt", 131);
+      eva.flash = 0; sheet("hurt", 132);
+      Object.assign(eva, {hp: 0, mode: "dead"}); const fall = sheet("death", 133), lying = sheet("death", 135);
+      Object.assign(eva, keepE); cs.world.enemies = keepZ; cs.running = keepRun;
+      check("Eva: corre com a folha run, recua com hurt e, morta dos ferimentos, cai com death até ficar deitada",
+        run !== null && hurt === 0 && fall === 0 && lying === 7, JSON.stringify([run, hurt, fall, lying]));
+    }
+    { // rastejante: recua de gatas (hurt), agarra o tornozelo (grab) e, sem cabeça, cai com a folha death_headless
+      const z = cs.world.enemies[0], keep = {...z}, keepGrab = cs.grab;
+      const sheet = (name, t) => { charDraws.length = 0; rotations.length = 0; View.render(cs, t, 1 / 60);
+        const d = charDraws.filter(x => x[0]._s.includes("crawler_" + name + "_")).at(-1); return d ? d[2] / d[4] : null; };
+      Object.assign(z, {kind: "crawler", stats: context.Data.infected.crawler ?? z.stats, hp: 30, alert: 20, moving: false, windup: 0, swing: 0,
+        flash: .3, x: cs.player.x + 1, y: cs.player.y + 1});
+      const hurt = sheet("hurt", 140);
+      z.flash = 0; sheet("hurt", 141); cs.grab = {id: z.id, t: .3}; const grab = sheet("grab", 142);
+      cs.grab = keepGrab; Object.assign(z, {hp: 0, headless: true}); sheet("death_headless", 143); const dead = sheet("death_headless", 146);
+      delete z.headless; Object.assign(z, keep);
+      check("rastejante: recua de gatas com hurt, agarra com grab e, sem cabeça, cai com death_headless",
+        hurt === 0 && grab === 3 && dead === 7, JSON.stringify([hurt, grab, dead]));
+    }
+    { // bosses: recuam num golpe (hurt) e, sem cabeça, caem com death_headless; infetados a perseguir correm; numa janela aberta trepam
+      const z = cs.world.enemies[0], keep = {...z}, inf = context.Data.infected;
+      const sheet = (name, t) => { charDraws.length = 0; rotations.length = 0; View.render(cs, t, 1 / 60);
+        const d = charDraws.filter(x => x[0]._s.includes("_" + name + "_")).at(-1); return d ? [d[0]._s.split("/").pop(), d[2] / d[4]] : null; };
+      Object.assign(z, {kind: "david", stats: inf.david, hp: inf.david.hp, guard: true, guardDmg: 0, alert: 20, moving: false, windup: 0, swing: 0,
+        flash: .3, x: cs.player.x + 2, y: cs.player.y + 2});
+      const hurt = sheet("hurt", 150);
+      Object.assign(z, {flash: 0, hp: 0, headless: true}); sheet("death_headless", 151); const headless = sheet("death_headless", 154);
+      delete z.headless;
+      Object.assign(z, {kind: "walker", stats: inf.walker, hp: inf.walker.hp, guard: undefined, alert: 20, moving: true});
+      z.x += .05; sheet("run", 155); z.x += .05; const chase = sheet("run", 155.05);
+      Object.assign(z, {kind: "brute", stats: inf.brute, hp: inf.brute.hp}); z.x += .05; const bruteRun = sheet("run", 155.1);
+      const win = cs.world.objects.find(o => o.kind === "window" && o.action === "door");
+      let vault = null;
+      if (win) {
+        const keepW = {...win}; Object.assign(win, {active: true, open: true, boards: 0});
+        const across = win.axis === "x" ? {x: win.x, y: win.y - .1, headingX: 0, headingY: 1} : {x: win.x - .1, y: win.y, headingX: 1, headingY: 0};
+        Object.assign(z, {kind: "walker", stats: inf.walker, hp: inf.walker.hp, moving: true, alert: 0, ...across});
+        vault = sheet("climb", 156);
+        Object.assign(win, keepW);
+      }
+      Object.assign(z, keep);
+      check("bosses e perseguição: o boss recua com hurt e cai sem cabeça com death_headless; o andante a perseguir corre (o brute não); numa janela aberta trepa",
+        hurt?.[0].startsWith("david_hurt") && hurt[1] === 0 && headless?.[1] === 7 && chase !== null && bruteRun === null && vault?.[1] === 3,
+        JSON.stringify([hurt, headless, chase, bruteRun, vault, Boolean(win)]));
     }
     { // todos os infetados coxeiam (a altura do corpo oscila a andar) e o rastejante fica achatado e avança aos arrancos
       const walkerZ = cs.world.enemies[0], keep = {...walkerZ};

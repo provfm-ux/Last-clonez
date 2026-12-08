@@ -91,4 +91,10 @@ f[5:35, 5:25] = (90, 80, 60, 255)
 f[15:20, 12:18] = (230, 20, 30, 255)                     # a red shirt showing inside the body: repainted, never a hole
 out = anim._despeckle(f.copy(), body_col)
 check((out[15:20, 12:18, 3] == 255).all() and not (out[15:20, 12:18, 0] > 200).any(), "despeckle repaints a red patch inside the body")
+f = np.zeros((200, 200, 4), np.uint8)
+f[20:180, 60:140] = (90, 80, 60, 255)                    # a big body, a detached hand and a spray of drops in its colour
+f[100:118, 150:166] = (90, 80, 60, 255)
+for x in range(10, 50, 8): f[30:33, x:x + 3] = (90, 80, 60, 255)
+out = anim._despeckle(f.copy(), body_col)
+check(out[100:118, 150:166, 3].all() and not out[30:33, 10:50, 3].any(), "despeckle drops a spray of drops, keeps a detached hand")
 print("Tudo OK")

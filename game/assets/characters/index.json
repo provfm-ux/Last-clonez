@@ -149,7 +149,11 @@
      "woman_death_game.png": "woman_bare_death_game.png",
      "woman_death_mini.png": "woman_bare_death_mini.png",
      "woman_grab_game.png": "woman_bare_grab_game.png",
-     "woman_grab_mini.png": "woman_bare_grab_mini.png"
+     "woman_grab_mini.png": "woman_bare_grab_mini.png",
+     "woman_hurt_game.png": "woman_bare_hurt_game.png",
+     "woman_hurt_mini.png": "woman_bare_hurt_mini.png",
+     "woman_death_headless_game.png": "woman_bare_death_headless_game.png",
+     "woman_death_headless_mini.png": "woman_bare_death_headless_mini.png"
     }
    },
    "strike": {
@@ -235,6 +239,66 @@
      ],
      "anchor": [
       15,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "hurt": {
+    "game": {
+     "file": "woman_hurt_game.png",
+     "cell": [
+      88,
+      85
+     ],
+     "anchor": [
+      44,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "woman_hurt_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "woman_death_headless_game.png",
+     "cell": [
+      85,
+      85
+     ],
+     "anchor": [
+      42,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "woman_death_headless_mini.png",
+     "cell": [
+      43,
+      43
+     ],
+     "anchor": [
+      21,
       41
      ],
      "frames": 8,
@@ -369,7 +433,11 @@
      "david_death_game.png": "david_bare_death_game.png",
      "david_death_mini.png": "david_bare_death_mini.png",
      "david_grab_game.png": "david_bare_grab_game.png",
-     "david_grab_mini.png": "david_bare_grab_mini.png"
+     "david_grab_mini.png": "david_bare_grab_mini.png",
+     "david_hurt_game.png": "david_bare_hurt_game.png",
+     "david_hurt_mini.png": "david_bare_hurt_mini.png",
+     "david_death_headless_game.png": "david_bare_death_headless_game.png",
+     "david_death_headless_mini.png": "david_bare_death_headless_mini.png"
     }
    },
    "strike": {
@@ -455,6 +523,66 @@
      ],
      "anchor": [
       15,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "hurt": {
+    "game": {
+     "file": "david_hurt_game.png",
+     "cell": [
+      70,
+      85
+     ],
+     "anchor": [
+      35,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "david_hurt_mini.png",
+     "cell": [
+      35,
+      42
+     ],
+     "anchor": [
+      17,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "david_death_headless_game.png",
+     "cell": [
+      79,
+      84
+     ],
+     "anchor": [
+      39,
+      81
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "david_death_headless_mini.png",
+     "cell": [
+      40,
+      42
+     ],
+     "anchor": [
+      20,
       41
      ],
      "frames": 8,
@@ -589,7 +717,11 @@
      "friend_death_game.png": "friend_locked_death_game.png",
      "friend_death_mini.png": "friend_locked_death_mini.png",
      "friend_grab_game.png": "friend_locked_grab_game.png",
-     "friend_grab_mini.png": "friend_locked_grab_mini.png"
+     "friend_grab_mini.png": "friend_locked_grab_mini.png",
+     "friend_hurt_game.png": "friend_locked_hurt_game.png",
+     "friend_hurt_mini.png": "friend_locked_hurt_mini.png",
+     "friend_death_headless_game.png": "friend_locked_death_headless_game.png",
+     "friend_death_headless_mini.png": "friend_locked_death_headless_mini.png"
     }
    },
    "strike": {
@@ -675,6 +807,66 @@
      ],
      "anchor": [
       15,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10471,
+     "outline": 1
+    }
+   },
+   "hurt": {
+    "game": {
+     "file": "friend_hurt_game.png",
+     "cell": [
+      80,
+      85
+     ],
+     "anchor": [
+      40,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20942,
+     "outline": 2
+    },
+    "mini": {
+     "file": "friend_hurt_mini.png",
+     "cell": [
+      40,
+      42
+     ],
+     "anchor": [
+      20,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10471,
+     "outline": 1
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "friend_death_headless_game.png",
+     "cell": [
+      79,
+      85
+     ],
+     "anchor": [
+      39,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20942,
+     "outline": 2
+    },
+    "mini": {
+     "file": "friend_death_headless_mini.png",
+     "cell": [
+      40,
+      42
+     ],
+     "anchor": [
+      20,
       41
      ],
      "frames": 8,
@@ -809,7 +1001,11 @@
      "pip_death_game.png": "pip_bare_death_game.png",
      "pip_death_mini.png": "pip_bare_death_mini.png",
      "pip_grab_game.png": "pip_bare_grab_game.png",
-     "pip_grab_mini.png": "pip_bare_grab_mini.png"
+     "pip_grab_mini.png": "pip_bare_grab_mini.png",
+     "pip_hurt_game.png": "pip_bare_hurt_game.png",
+     "pip_hurt_mini.png": "pip_bare_hurt_mini.png",
+     "pip_death_headless_game.png": "pip_bare_death_headless_game.png",
+     "pip_death_headless_mini.png": "pip_bare_death_headless_mini.png"
     }
    },
    "strike": {
@@ -896,6 +1092,66 @@
      "anchor": [
       16,
       42
+     ],
+     "frames": 8,
+     "scale": 0.10336,
+     "outline": 1
+    }
+   },
+   "hurt": {
+    "game": {
+     "file": "pip_hurt_game.png",
+     "cell": [
+      70,
+      86
+     ],
+     "anchor": [
+      35,
+      84
+     ],
+     "frames": 8,
+     "scale": 0.20672,
+     "outline": 2
+    },
+    "mini": {
+     "file": "pip_hurt_mini.png",
+     "cell": [
+      35,
+      43
+     ],
+     "anchor": [
+      18,
+      42
+     ],
+     "frames": 8,
+     "scale": 0.10336,
+     "outline": 1
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "pip_death_headless_game.png",
+     "cell": [
+      90,
+      84
+     ],
+     "anchor": [
+      44,
+      80
+     ],
+     "frames": 8,
+     "scale": 0.20672,
+     "outline": 2
+    },
+    "mini": {
+     "file": "pip_death_headless_mini.png",
+     "cell": [
+      45,
+      42
+     ],
+     "anchor": [
+      22,
+      40
      ],
      "frames": 8,
      "scale": 0.10336,
@@ -1299,11 +1555,11 @@
     "game": {
      "file": "walker_hurt_game.png",
      "cell": [
-      76,
+      71,
       85
      ],
      "anchor": [
-      38,
+      35,
       83
      ],
      "frames": 8,
@@ -1313,11 +1569,11 @@
     "mini": {
      "file": "walker_hurt_mini.png",
      "cell": [
-      38,
+      35,
       43
      ],
      "anchor": [
-      19,
+      18,
       42
      ],
      "frames": 8,
@@ -1345,6 +1601,66 @@
      "cell": [
       36,
       43
+     ],
+     "anchor": [
+      18,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10283,
+     "outline": 1
+    }
+   },
+   "climb": {
+    "game": {
+     "file": "walker_climb_game.png",
+     "cell": [
+      72,
+      87
+     ],
+     "anchor": [
+      36,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.20566,
+     "outline": 2
+    },
+    "mini": {
+     "file": "walker_climb_mini.png",
+     "cell": [
+      36,
+      43
+     ],
+     "anchor": [
+      18,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10283,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "walker_run_game.png",
+     "cell": [
+      74,
+      85
+     ],
+     "anchor": [
+      37,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20566,
+     "outline": 2
+    },
+    "mini": {
+     "file": "walker_run_mini.png",
+     "cell": [
+      37,
+      42
      ],
      "anchor": [
       18,
@@ -1771,11 +2087,11 @@
     "game": {
      "file": "runner_hurt_game.png",
      "cell": [
-      78,
+      76,
       87
      ],
      "anchor": [
-      39,
+      38,
       84
      ],
      "frames": 8,
@@ -1785,7 +2101,7 @@
     "mini": {
      "file": "runner_hurt_mini.png",
      "cell": [
-      39,
+      38,
       43
      ],
      "anchor": [
@@ -1821,6 +2137,36 @@
      "anchor": [
       19,
       39
+     ],
+     "frames": 8,
+     "scale": 0.09973,
+     "outline": 1
+    }
+   },
+   "climb": {
+    "game": {
+     "file": "runner_climb_game.png",
+     "cell": [
+      84,
+      87
+     ],
+     "anchor": [
+      42,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.19947,
+     "outline": 2
+    },
+    "mini": {
+     "file": "runner_climb_mini.png",
+     "cell": [
+      42,
+      43
+     ],
+     "anchor": [
+      21,
+      41
      ],
      "frames": 8,
      "scale": 0.09973,
@@ -2108,6 +2454,66 @@
     },
     "mini": {
      "file": "brute_feed_mini.png",
+     "cell": [
+      59,
+      57
+     ],
+     "anchor": [
+      29,
+      55
+     ],
+     "frames": 8,
+     "scale": 0.13264,
+     "outline": 1
+    }
+   },
+   "climb": {
+    "game": {
+     "file": "brute_climb_game.png",
+     "cell": [
+      118,
+      114
+     ],
+     "anchor": [
+      59,
+      110
+     ],
+     "frames": 8,
+     "scale": 0.26528,
+     "outline": 2
+    },
+    "mini": {
+     "file": "brute_climb_mini.png",
+     "cell": [
+      59,
+      57
+     ],
+     "anchor": [
+      29,
+      55
+     ],
+     "frames": 8,
+     "scale": 0.13264,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "brute_run_game.png",
+     "cell": [
+      117,
+      115
+     ],
+     "anchor": [
+      58,
+      110
+     ],
+     "frames": 8,
+     "scale": 0.26528,
+     "outline": 2
+    },
+    "mini": {
+     "file": "brute_run_mini.png",
      "cell": [
       59,
       57
@@ -2560,6 +2966,66 @@
      "scale": 0.10178,
      "outline": 1
     }
+   },
+   "climb": {
+    "game": {
+     "file": "construction_climb_game.png",
+     "cell": [
+      76,
+      86
+     ],
+     "anchor": [
+      38,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20356,
+     "outline": 2
+    },
+    "mini": {
+     "file": "construction_climb_mini.png",
+     "cell": [
+      38,
+      43
+     ],
+     "anchor": [
+      19,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10178,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "construction_run_game.png",
+     "cell": [
+      72,
+      86
+     ],
+     "anchor": [
+      36,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20356,
+     "outline": 2
+    },
+    "mini": {
+     "file": "construction_run_mini.png",
+     "cell": [
+      36,
+      43
+     ],
+     "anchor": [
+      18,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10178,
+     "outline": 1
+    }
    }
   },
   {
@@ -2953,11 +3419,11 @@
     "game": {
      "file": "paramedic_hurt_game.png",
      "cell": [
-      75,
+      73,
       84
      ],
      "anchor": [
-      37,
+      36,
       82
      ],
      "frames": 8,
@@ -2967,11 +3433,11 @@
     "mini": {
      "file": "paramedic_hurt_mini.png",
      "cell": [
-      38,
+      37,
       42
      ],
      "anchor": [
-      19,
+      18,
       41
      ],
      "frames": 8,
@@ -3002,6 +3468,66 @@
      ],
      "anchor": [
       22,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "climb": {
+    "game": {
+     "file": "paramedic_climb_game.png",
+     "cell": [
+      79,
+      86
+     ],
+     "anchor": [
+      39,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "paramedic_climb_mini.png",
+     "cell": [
+      40,
+      43
+     ],
+     "anchor": [
+      20,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "paramedic_run_game.png",
+     "cell": [
+      78,
+      84
+     ],
+     "anchor": [
+      39,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "paramedic_run_mini.png",
+     "cell": [
+      39,
+      42
+     ],
+     "anchor": [
+      19,
       41
      ],
      "frames": 8,
@@ -3391,11 +3917,11 @@
     "game": {
      "file": "hiker_hurt_game.png",
      "cell": [
-      71,
+      69,
       85
      ],
      "anchor": [
-      35,
+      34,
       83
      ],
      "frames": 8,
@@ -3405,11 +3931,11 @@
     "mini": {
      "file": "hiker_hurt_mini.png",
      "cell": [
-      36,
+      35,
       43
      ],
      "anchor": [
-      18,
+      17,
       41
      ],
      "frames": 8,
@@ -3437,6 +3963,66 @@
      "cell": [
       37,
       43
+     ],
+     "anchor": [
+      18,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10471,
+     "outline": 1
+    }
+   },
+   "climb": {
+    "game": {
+     "file": "hiker_climb_game.png",
+     "cell": [
+      86,
+      85
+     ],
+     "anchor": [
+      43,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20942,
+     "outline": 2
+    },
+    "mini": {
+     "file": "hiker_climb_mini.png",
+     "cell": [
+      43,
+      43
+     ],
+     "anchor": [
+      21,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10471,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "hiker_run_game.png",
+     "cell": [
+      72,
+      85
+     ],
+     "anchor": [
+      36,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20942,
+     "outline": 2
+    },
+    "mini": {
+     "file": "hiker_run_mini.png",
+     "cell": [
+      36,
+      42
      ],
      "anchor": [
       18,
@@ -3874,11 +4460,11 @@
     "game": {
      "file": "police_hurt_game.png",
      "cell": [
-      82,
+      72,
       86
      ],
      "anchor": [
-      41,
+      36,
       83
      ],
      "frames": 8,
@@ -3888,11 +4474,11 @@
     "mini": {
      "file": "police_hurt_mini.png",
      "cell": [
-      41,
+      36,
       43
      ],
      "anchor": [
-      20,
+      18,
       42
      ],
      "frames": 8,
@@ -3924,6 +4510,66 @@
      "anchor": [
       18,
       42
+     ],
+     "frames": 8,
+     "scale": 0.10204,
+     "outline": 1
+    }
+   },
+   "climb": {
+    "game": {
+     "file": "police_climb_game.png",
+     "cell": [
+      78,
+      85
+     ],
+     "anchor": [
+      39,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20408,
+     "outline": 2
+    },
+    "mini": {
+     "file": "police_climb_mini.png",
+     "cell": [
+      39,
+      42
+     ],
+     "anchor": [
+      20,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10204,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "police_run_game.png",
+     "cell": [
+      78,
+      85
+     ],
+     "anchor": [
+      39,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20408,
+     "outline": 2
+    },
+    "mini": {
+     "file": "police_run_mini.png",
+     "cell": [
+      39,
+      42
+     ],
+     "anchor": [
+      20,
+      41
      ],
      "frames": 8,
      "scale": 0.10204,
@@ -14593,7 +15239,97 @@
      "outline": 1
     }
    },
-   "shade_pivot": 77.1
+   "shade_pivot": 77.1,
+   "run": {
+    "game": {
+     "file": "eva_run_game.png",
+     "cell": [
+      68,
+      86
+     ],
+     "anchor": [
+      34,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.21277,
+     "outline": 2
+    },
+    "mini": {
+     "file": "eva_run_mini.png",
+     "cell": [
+      34,
+      43
+     ],
+     "anchor": [
+      17,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10638,
+     "outline": 1
+    }
+   },
+   "hurt": {
+    "game": {
+     "file": "eva_hurt_game.png",
+     "cell": [
+      88,
+      85
+     ],
+     "anchor": [
+      44,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.21277,
+     "outline": 2
+    },
+    "mini": {
+     "file": "eva_hurt_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10638,
+     "outline": 1
+    }
+   },
+   "death": {
+    "game": {
+     "file": "eva_death_game.png",
+     "cell": [
+      87,
+      86
+     ],
+     "anchor": [
+      43,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.21277,
+     "outline": 2
+    },
+    "mini": {
+     "file": "eva_death_mini.png",
+     "cell": [
+      43,
+      43
+     ],
+     "anchor": [
+      21,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10638,
+     "outline": 1
+    }
+   }
   },
   {
    "id": "protagonist",
@@ -20289,11 +21025,11 @@
     "game": {
      "file": "missing_left_arm_hurt_game.png",
      "cell": [
-      72,
+      62,
       84
      ],
      "anchor": [
-      36,
+      31,
       82
      ],
      "frames": 8,
@@ -20303,11 +21039,11 @@
     "mini": {
      "file": "missing_left_arm_hurt_mini.png",
      "cell": [
-      36,
+      31,
       42
      ],
      "anchor": [
-      18,
+      16,
       41
      ],
      "frames": 8,
@@ -20339,6 +21075,66 @@
      "anchor": [
       18,
       41
+     ],
+     "frames": 8,
+     "scale": 0.10178,
+     "outline": 1
+    }
+   },
+   "climb": {
+    "game": {
+     "file": "missing_left_arm_climb_game.png",
+     "cell": [
+      80,
+      86
+     ],
+     "anchor": [
+      40,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20356,
+     "outline": 2
+    },
+    "mini": {
+     "file": "missing_left_arm_climb_mini.png",
+     "cell": [
+      40,
+      43
+     ],
+     "anchor": [
+      20,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10178,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "missing_left_arm_run_game.png",
+     "cell": [
+      70,
+      86
+     ],
+     "anchor": [
+      35,
+      83
+     ],
+     "frames": 8,
+     "scale": 0.20356,
+     "outline": 2
+    },
+    "mini": {
+     "file": "missing_left_arm_run_mini.png",
+     "cell": [
+      35,
+      43
+     ],
+     "anchor": [
+      18,
+      42
      ],
      "frames": 8,
      "scale": 0.10178,
@@ -20786,6 +21582,66 @@
      ],
      "anchor": [
       22,
+      42
+     ],
+     "frames": 8,
+     "scale": 0.10309,
+     "outline": 1
+    }
+   },
+   "climb": {
+    "game": {
+     "file": "missing_right_forearm_climb_game.png",
+     "cell": [
+      71,
+      85
+     ],
+     "anchor": [
+      35,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20619,
+     "outline": 2
+    },
+    "mini": {
+     "file": "missing_right_forearm_climb_mini.png",
+     "cell": [
+      35,
+      42
+     ],
+     "anchor": [
+      17,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10309,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "missing_right_forearm_run_game.png",
+     "cell": [
+      72,
+      86
+     ],
+     "anchor": [
+      36,
+      84
+     ],
+     "frames": 8,
+     "scale": 0.20619,
+     "outline": 2
+    },
+    "mini": {
+     "file": "missing_right_forearm_run_mini.png",
+     "cell": [
+      36,
+      43
+     ],
+     "anchor": [
+      18,
       42
      ],
      "frames": 8,
@@ -21240,6 +22096,66 @@
      "scale": 0.1023,
      "outline": 1
     }
+   },
+   "climb": {
+    "game": {
+     "file": "limping_climb_game.png",
+     "cell": [
+      77,
+      85
+     ],
+     "anchor": [
+      38,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "limping_climb_mini.png",
+     "cell": [
+      39,
+      43
+     ],
+     "anchor": [
+      19,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "limping_run_game.png",
+     "cell": [
+      83,
+      85
+     ],
+     "anchor": [
+      41,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.2046,
+     "outline": 2
+    },
+    "mini": {
+     "file": "limping_run_mini.png",
+     "cell": [
+      42,
+      43
+     ],
+     "anchor": [
+      21,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1023,
+     "outline": 1
+    }
    }
   },
   {
@@ -21378,6 +22294,90 @@
      "anchor": [
       23,
       41
+     ],
+     "frames": 8,
+     "scale": 0.1039
+    }
+   },
+   "hurt": {
+    "game": {
+     "file": "crawler_hurt_game.png",
+     "cell": [
+      88,
+      81
+     ],
+     "anchor": [
+      44,
+      79
+     ],
+     "frames": 8,
+     "scale": 0.20779
+    },
+    "mini": {
+     "file": "crawler_hurt_mini.png",
+     "cell": [
+      44,
+      41
+     ],
+     "anchor": [
+      22,
+      40
+     ],
+     "frames": 8,
+     "scale": 0.1039
+    }
+   },
+   "grab": {
+    "game": {
+     "file": "crawler_grab_game.png",
+     "cell": [
+      88,
+      84
+     ],
+     "anchor": [
+      44,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20779
+    },
+    "mini": {
+     "file": "crawler_grab_mini.png",
+     "cell": [
+      44,
+      42
+     ],
+     "anchor": [
+      22,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.1039
+    }
+   },
+   "death_headless": {
+    "game": {
+     "file": "crawler_death_headless_game.png",
+     "cell": [
+      90,
+      59
+     ],
+     "anchor": [
+      45,
+      56
+     ],
+     "frames": 8,
+     "scale": 0.20779
+    },
+    "mini": {
+     "file": "crawler_death_headless_mini.png",
+     "cell": [
+      45,
+      30
+     ],
+     "anchor": [
+      23,
+      28
      ],
      "frames": 8,
      "scale": 0.1039
@@ -21814,11 +22814,11 @@
     "game": {
      "file": "elderly_female_hurt_game.png",
      "cell": [
-      88,
+      86,
       86
      ],
      "anchor": [
-      44,
+      43,
       84
      ],
      "frames": 8,
@@ -21828,7 +22828,7 @@
     "mini": {
      "file": "elderly_female_hurt_mini.png",
      "cell": [
-      44,
+      43,
       43
      ],
      "anchor": [
@@ -21863,6 +22863,66 @@
      ],
      "anchor": [
       22,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10204,
+     "outline": 1
+    }
+   },
+   "climb": {
+    "game": {
+     "file": "elderly_female_climb_game.png",
+     "cell": [
+      80,
+      86
+     ],
+     "anchor": [
+      40,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20408,
+     "outline": 2
+    },
+    "mini": {
+     "file": "elderly_female_climb_mini.png",
+     "cell": [
+      40,
+      43
+     ],
+     "anchor": [
+      20,
+      41
+     ],
+     "frames": 8,
+     "scale": 0.10204,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "elderly_female_run_game.png",
+     "cell": [
+      86,
+      86
+     ],
+     "anchor": [
+      42,
+      82
+     ],
+     "frames": 8,
+     "scale": 0.20408,
+     "outline": 2
+    },
+    "mini": {
+     "file": "elderly_female_run_mini.png",
+     "cell": [
+      43,
+      43
+     ],
+     "anchor": [
+      21,
       41
      ],
      "frames": 8,
@@ -22313,6 +23373,66 @@
      "scale": 0.37705,
      "outline": 1
     }
+   },
+   "climb": {
+    "game": {
+     "file": "obese_male_climb_game.png",
+     "cell": [
+      108,
+      106
+     ],
+     "anchor": [
+      54,
+      101
+     ],
+     "frames": 8,
+     "scale": 0.7541,
+     "outline": 2
+    },
+    "mini": {
+     "file": "obese_male_climb_mini.png",
+     "cell": [
+      54,
+      53
+     ],
+     "anchor": [
+      27,
+      50
+     ],
+     "frames": 8,
+     "scale": 0.37705,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "obese_male_run_game.png",
+     "cell": [
+      108,
+      108
+     ],
+     "anchor": [
+      54,
+      103
+     ],
+     "frames": 8,
+     "scale": 0.7541,
+     "outline": 2
+    },
+    "mini": {
+     "file": "obese_male_run_mini.png",
+     "cell": [
+      54,
+      54
+     ],
+     "anchor": [
+      27,
+      52
+     ],
+     "frames": 8,
+     "scale": 0.37705,
+     "outline": 1
+    }
    }
   },
   {
@@ -22693,11 +23813,11 @@
     "game": {
      "file": "obese_female_hurt_game.png",
      "cell": [
-      111,
+      109,
       106
      ],
      "anchor": [
-      55,
+      54,
       103
      ],
      "frames": 8,
@@ -22707,7 +23827,7 @@
     "mini": {
      "file": "obese_female_hurt_mini.png",
      "cell": [
-      55,
+      54,
       53
      ],
      "anchor": [
@@ -22743,6 +23863,66 @@
      "anchor": [
       27,
       51
+     ],
+     "frames": 8,
+     "scale": 0.37398,
+     "outline": 1
+    }
+   },
+   "climb": {
+    "game": {
+     "file": "obese_female_climb_game.png",
+     "cell": [
+      103,
+      104
+     ],
+     "anchor": [
+      51,
+      101
+     ],
+     "frames": 8,
+     "scale": 0.74797,
+     "outline": 2
+    },
+    "mini": {
+     "file": "obese_female_climb_mini.png",
+     "cell": [
+      51,
+      52
+     ],
+     "anchor": [
+      25,
+      50
+     ],
+     "frames": 8,
+     "scale": 0.37398,
+     "outline": 1
+    }
+   },
+   "run": {
+    "game": {
+     "file": "obese_female_run_game.png",
+     "cell": [
+      101,
+      103
+     ],
+     "anchor": [
+      50,
+      99
+     ],
+     "frames": 8,
+     "scale": 0.74797,
+     "outline": 2
+    },
+    "mini": {
+     "file": "obese_female_run_mini.png",
+     "cell": [
+      50,
+      51
+     ],
+     "anchor": [
+      25,
+      49
      ],
      "frames": 8,
      "scale": 0.37398,

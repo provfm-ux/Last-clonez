@@ -20,4 +20,4 @@ At a campfire, recipes you have ingredients for appear first. Check the shelter 
 
 Open **Journal → Logbook** to revisit linked outbreak evidence. **Daily summary** keeps a running tally and files the completed day at midnight, including infected defeated, hits taken, loot, crafting, meals and travel.
 
-**Pause → Save and exit** returns to the title screen. Use **Continue** to resume. Export a save from the journal to keep a separate copy.
+**Pause → Save and return to main menu** returns to the title screen. Use **Continue** to resume. Export a save from the journal to keep a separate copy.

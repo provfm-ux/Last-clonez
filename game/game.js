@@ -546,6 +546,16 @@
       button(demoMode ? "Back" : "Back to main menu", demoMode ? "demo-title" : "new") + button("Share your run", "share-run") + "</div>", "dead");
     body.querySelector('[data-action="waves-mode-' + state.difficulty + '"]')?.focus();
   }
+  // First time in an arcade wave mode: Eva's bed rules, before the first wave countdown. Only at a fresh start, never on Continue.
+  function showEvaIntro(mode) {
+    const demo = Data.modes[mode]?.demo, secs = Data.waves.eva.seconds[mode] ?? Data.waves.eva.seconds.waves, range = Data.waves.eva.warn;
+    show("Eva's bed", "<p>" + (demo ? "Keep Eva safe for 20 waves." : "Eva sleeps in the farmhouse bed. Keep the infected away from her.") + "</p>" +
+      "<ul><li>An infected within " + range + " tiles of her bed sets off a warning, and the arrow points at her.</li>" +
+      "<li>Infected at her bed drain her health: " + secs + " s of attack and she dies.</li>" +
+      "<li>Drive them off to stop the drain. Her health comes back when the wave is cleared.</li></ul>" +
+      button("Start", "waves-intro", false, "primary"), "eva-intro");
+    body.querySelector('[data-action="waves-intro"]')?.focus();
+  }
   function startWaves(mode) {
     forget(slotKey(mode));
     write(arcadeKey, mode);
@@ -553,7 +563,7 @@
     runLevel = null;
     $("difficulty").value = mode; $("start-point").value = "shelter";
     start(false, true);
-    if (state.world.npc?.mode === "asleep") Sim.notify(state, Data.modes[mode]?.demo ? "Keep Eva safe for 20 waves." : "Eva is asleep in the bed. Keep the infected away from her.", true);
+    if (state.world.npc?.mode === "asleep") { Sim.notify(state, Data.modes[mode]?.demo ? "Keep Eva safe for 20 waves." : "Eva is asleep in the bed. Keep the infected away from her.", true); showEvaIntro(mode); }
     $("difficulty").value = previous;
     rememberSetup();
   }
@@ -2932,6 +2942,7 @@
     else if (action === "wave-start") { Sim.startWave(state); close(); }
     else if (action.startsWith("waves-mode-") && Data.modes[action.slice(11)]?.parallel) { close(); startWaves(action.slice(11)); }
     else if (action === "waves-continue") { close(); resumeArcade(); }
+    else if (action === "waves-intro") close();
     else if (action === "demo-continue") { close(false); resumeArcade(demoSaveKey); }
     else if (action === "demo-title") { close(false); titleScreen(); }
     else if (action === "demo-sound") { $("sound-btn")?.click(); demoTitle(); }

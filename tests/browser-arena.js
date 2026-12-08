@@ -1,0 +1,99 @@
+"use strict";
+
+// Arcade waves (Kill zombies, Endless Siege, demo): Eva's bed is introduced before the first countdown, her marker is on
+// screen from the start, and Continue never shows the intro again. The campaign has no bed rules and no intro.
+// Usage: node tests/browser-arena.js <Playwright module path> [Chromium executable]
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const fs = require("node:fs");
+const [playwrightPath, executablePath] = process.argv.slice(2);
+if (!playwrightPath) { console.error("Usage: node tests/browser-arena.js <Playwright module path> [Chromium executable]"); process.exit(1); }
+const {chromium} = require(path.resolve(playwrightPath));
+const dir = path.join(__dirname, "..", "game");
+const types = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".json": "application/json", ".svg": "image/svg+xml"};
+
+async function open(browser) {
+  const context = await browser.newContext({viewport: {width: 1280, height: 800}});
+  const page = await context.newPage(), errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("http://clonez.test/**", route => {
+    const rel = decodeURIComponent(new URL(route.request().url()).pathname).replace(/^\/+/, "") || "index.html", file = path.join(dir, rel);
+    if (!file.startsWith(dir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({status: 404, body: ""});
+    return route.fulfill({status: 200, body: fs.readFileSync(file), contentType: types[path.extname(file)] ?? "application/octet-stream"});
+  });
+  await page.goto("http://clonez.test/");
+  await page.waitForFunction(() => typeof Sim !== "undefined");
+  await page.evaluate(() => { const tick = Sim.tick; Sim.tick = (s, ...rest) => { window.__s = s; return tick(s, ...rest); }; });
+  return {page, errors, context};
+}
+const frames = page => page.waitForTimeout(250);
+
+async function main() {
+  const browser = await chromium.launch({executablePath});
+  try {
+    for (const [mode, level] of [["waves", "Moderate"], ["waveseasy", "Easy"], ["waveshard", "Hard"]]) {
+      const {page, errors, context} = await open(browser);
+      await page.locator("#waves-btn").click();
+      await page.locator('[data-action="waves-mode-' + mode + '"]').click();
+      await page.locator("#dialog-title", {hasText: "Eva's bed"}).waitFor();
+      const body = await page.locator("#dialog-body, dialog").first().textContent();
+      assert.match(body, /Eva sleeps in the farmhouse bed/, mode + " intro text");
+      assert.match(body, /within 4 tiles/, mode + " warning range");
+      const secs = {waveseasy: 12, waves: 10, waveshard: 8}[mode];
+      assert.match(body, new RegExp(secs + " s of attack"), mode + " time to react");
+      assert.equal(await page.evaluate(() => window.__s?.waves?.phase ?? null), null, "the sim is paused behind the intro");
+      await page.locator('[data-action="waves-intro"]').click();
+      await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+      await frames(page);
+      assert.equal(await page.evaluate(() => window.__s.world.npc.mode), "asleep", mode + " Eva asleep");
+      assert.deepEqual(errors, [], mode + " errors");
+      await context.close();
+    }
+    { // the player starts out of the marker's old 4-tile range, so the marker must come from the arena rule
+      const {page, errors, context} = await open(browser);
+      await page.locator("#waves-btn").click();
+      await page.locator('[data-action="waves-mode-waves"]').click();
+      await page.locator('[data-action="waves-intro"]').click();
+      await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+      await frames(page);
+      const far = await page.evaluate(() => { const s = window.__s, p = s.player, n = s.world.npc; return Math.hypot(p.x - n.x, p.y - n.y); });
+      assert.ok(far >= 4, "the player starts away from the bed: " + far.toFixed(1));
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+    { // Continue on a saved arcade run never shows the intro again
+      const {page, errors, context} = await open(browser);
+      await page.locator("#waves-btn").click();
+      await page.locator('[data-action="waves-mode-waves"]').click();
+      await page.locator('[data-action="waves-intro"]').click();
+      await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+      await page.waitForTimeout(1500);
+      await page.evaluate(() => document.getElementById("pause-btn").click());
+      await page.locator("[data-action=menu]").click();
+      await page.waitForTimeout(500);
+      await page.locator("#waves-btn").click();
+      await page.locator('[data-action="waves-continue"]').click();
+      await page.waitForTimeout(1500);
+      assert.equal(await page.locator("#dialog-title", {hasText: "Eva's bed"}).count(), 0, "no intro on Continue");
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+    { // campaign: no bed, no intro
+      const {page, errors, context} = await open(browser);
+      await page.locator("#story-btn").click();
+      await page.locator('[data-level="normal"]').click();
+      await page.locator("[data-action=story-direct]").click();
+      await page.waitForFunction(() => window.__s?.difficulty === "campaign");
+      await frames(page);
+      const intro = await page.evaluate(() => document.querySelector("dialog[open]")?.textContent.includes("Eva's bed") ?? false);
+      assert.equal(intro, false, "no Eva's bed intro in the campaign");
+      assert.equal(await page.evaluate(() => window.__s.world.npc.mode), "injured", "campaign Eva is not in a bed");
+      assert.equal(await page.evaluate(() => window.__s?.waves ?? null), null, "no waves in the campaign");
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+    console.log("arena: intro before the first countdown in Easy, Moderate and Hard; Eva's marker on screen from the start; Continue never repeats it; campaign has no bed");
+  } finally { await browser.close(); }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -3238,7 +3238,7 @@ const View = (() => {
   }
 
   // Arcade: Eva asleep in the farmhouse bed (no lying sprite of her own yet): her standing sprite laid along the bed, a soft
-  // shadow and a slow "z". A red ring while infected are at her, so the danger reads without sound.
+  // shadow, a dashed ring (red while infected are at her) and a slow "z".
   function sleepingEva(a, state, x, y, scale, clock) {
     shadow(a.x, a.y, 15 * scale, 6, "#080e0988");
     ctx.save();
@@ -3247,10 +3247,9 @@ const View = (() => {
     microActor(Object.assign(Object.create(a), {moving:false, swing:0, resting:false, mode:"wait"}), false, state, true, 0, 0, scale, clock);
     ctx.restore();
     const danger = (state.waves?.evaThreat ?? 0) > 0;
-    if (danger) {
-      ctx.save(); ctx.strokeStyle = "#ff4b3a"; ctx.lineWidth = 2; ctx.beginPath();
-      ctx.ellipse(x, y - 4, 22 * scale, 10 * scale, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-    } else if (Math.floor(clock * 1.5) % 3 !== 0) {
+    ctx.save(); ctx.strokeStyle = danger ? "#ff4b3a" : "#b8d8b1"; ctx.globalAlpha = danger ? 1 : .55; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.ellipse(x, y - 4, 26 * scale, 12 * scale, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();   // always a pale dashed ring: she is the one to guard
+    if (!danger && Math.floor(clock * 1.5) % 3 !== 0) {
       ctx.save(); ctx.font = "bold 10px monospace"; ctx.fillStyle = "#b8c7e0"; ctx.fillText("z", x + 10, y - 26 - (clock * 6 % 8)); ctx.restore();
     }
   }
@@ -4513,7 +4512,7 @@ const View = (() => {
           }
         }
       }
-      if(!npc.ridingVehicle&&visible(state,npc.x,npc.y,optics)&&npc.hp>0&&Sim.distance(player,npc)<4)marker(npc.x,npc.y,47,npc.mode==="injured"?"Eva · needs help":npc.mode==="follow"?"Eva · following":npc.mode==="asleep"?(npc.hp<100?"Eva · "+Math.ceil(npc.hp)+"%":"Eva · asleep"):"Eva · waiting","#b8d8b1");
+      if(!npc.ridingVehicle&&visible(state,npc.x,npc.y,optics)&&npc.hp>0&&(Sim.distance(player,npc)<4||state.waves&&npc.mode==="asleep"))marker(npc.x,npc.y,47,npc.mode==="injured"?"Eva · needs help":npc.mode==="follow"?"Eva · following":npc.mode==="asleep"?(npc.hp<100?"Eva · "+Math.ceil(npc.hp)+"%":"Eva · asleep"):"Eva · waiting","#b8d8b1");
       if(state.showNoise&&state.noiseRings){
         for(const ring of state.noiseRings){
           const age=(state.elapsed-ring.t)/1.2;

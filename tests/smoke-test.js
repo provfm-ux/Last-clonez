@@ -2929,7 +2929,10 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("qa: uma janela fechada não se atravessa", Boolean(win) && !Sim.climbThrough(w, win));
   win.open = true; const outside = !World.tileAt(w.world, w.player.x, w.player.y)?.building;
   check("qa: com a janela aberta, 'Climb through' passa para o outro lado", Sim.climbThrough(w, win) && outside && Boolean(World.tileAt(w.world, w.player.x, w.player.y)?.building),
-    w.player.x.toFixed(2) + "," + w.player.y.toFixed(2));
+    w.player.x.toFixed(2) + "," + w.player.y.toFixed(2));  const vault = w.effects.find(e => e.climb);
+  check("qa: trepar deixa o efeito do salto (de onde para onde) para a animação desenhada",
+    vault && vault.climb.tx === w.player.x && vault.climb.ty === w.player.y && Math.hypot(vault.climb.fx - win.x, vault.climb.fy - win.y) < 1.2);
+
 }
 
 { // QA: ligaduras na oficina (campanha) e dica quando se sangra sem ligaduras

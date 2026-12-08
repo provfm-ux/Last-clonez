@@ -3530,6 +3530,7 @@ const Sim = (() => {
     for (const step of [.85, 1, 1.2]) {
       const to = {x: o.x + axis[0] * step, y: o.y + axis[1] * step};
       if (World.clear(s.world, to.x, to.y, .18)) {
+        s.effects.push({x: p.x, y: p.y, text: "", life: .7, span: .7, climb: {fx: p.x, fy: p.y, tx: to.x, ty: to.y}});   // view: the vault
         Object.assign(p, to, {path: []}); s.target = null; s.interaction = null;
         noise(s, o.x, o.y, 4);
         notify(s, "You climb through the window.");

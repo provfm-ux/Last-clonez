@@ -94,6 +94,14 @@ Ground textures: `python3 -m pixelforge ground` builds `game/assets/ground/groun
 `create-tiles-pro`, isometric 64 px; prompts in its `manifest.json`). Grass is a short / tall corner tileset turned into a light/dark detail
 overlay so the game's own grass colour stays; the other rows are full colour. `view.js` `groundCell` picks the cell.
 
+Drawn infected death and grab: `python3 -m pixelforge zwalk --name death|death_headless|grab -o ../../game/assets/characters`
+builds `<id>_<name>_<tier>.png` (8 frames) from `sources/ai/<id>/<name>` (Pixel Lab PixMiniMax, first frame = the HD idle cell;
+`death_headless` starts from that cell cut at the neck line of the look table, or 78 % of the cell without one). Death falls flat
+(the last frame is the corpse), grab holds on and bites in a loop. Bright red splashes PixMiniMax draws beside the body are dropped
+(`_despeckle`). `view.js` plays death over the fall (`deathAnim`; the headless one for a head taken off) and grab while
+holding on. The player characters' drawn `climb` (vault through a window) comes from `anim`, like strike. Prompts and seeds:
+`sources/ai/k3_manifest.jsonl`.
+
 Combat effects: `python3 -m pixelforge fx` builds `game/assets/fx/fx.png` (64 x 48 cells, anchor at the cell centre) from
 `sources/ai/fx` (Pixel Lab `/vfx` muzzle flash, gun smoke and blood spray; pixflux severed heads and blood pools; prompts in its
 `manifest.jsonl`). Rows: muzzle 4 (points right), smoke 8, spray 8 (thrown right), head 3, pool 4. Spray and pools are recoloured to the

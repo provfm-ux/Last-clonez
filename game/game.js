@@ -20,7 +20,7 @@
   // Day checkpoint: a copy of the run taken at the first calm moment of each day, so a death can restart that day
   // instead of losing hours of campaign. "Permadeath" (pause menu) turns the offer off.
   const dayKey = storageKey + "-day", permadeathKey = "clonez-permadeath";
-  let dayCheckpointDue = false;
+  let dayCheckpointDue = false, lastWavePhase = null;
   // Tester tools (Playtest report) only show with ?playtest in the address: a paid game should not look unfinished.
   const testerTools = (() => { try { return /[?&]playtest\b/.test(location.search); } catch { return false; } })();
   const assistsKey = "clonez-new-run-assists";
@@ -143,7 +143,7 @@
 
   function save(showNotice = false) {
     if (state.mode === "menu" || lesson) return false;
-    if (arcade()) { $("save-status").textContent = "ARCADE · NOT SAVED"; nextSave = state.elapsed + 12; return true; }   // never over the main save
+    if (arcade()) return saveArcade();   // its own slot, never over the main save
     try {
       const text = JSON.stringify(Sim.snapshot(state));
       const previous = read(storageKey);
@@ -444,17 +444,62 @@
   const arcadeKey = "clonez-waves-last";
   function wavesMenu() {
     if (!traitsReady()) return;
-    const last = Object.hasOwn(arcadeLevels, read(arcadeKey)) ? read(arcadeKey) : "waves";
+    const last = Object.hasOwn(arcadeLevels, read(arcadeKey)) ? read(arcadeKey) : "waves", saved = arcadeSaved();
     show("I just want to kill zombies", "<p>Arcade waves at the farm. Kill, collect points, buy at the stash, survive.</p><p>Enjoy the bloody country life.</p>" +
+      (saved ? '<div class="item-actions pause-resume">' + button("Continue · " + arcadeLabel(saved), "waves-continue", false, "primary") + "</div>" +
+        '<p class="level-note">Or start a new run below. It replaces the saved one.</p>' : "") +
       '<div class="level-grid arcade-levels">' + Object.entries(arcadeLevels).map(([id, level]) =>
         '<button type="button" class="level-button' + (id === last ? " chosen" : "") + '" data-action="waves-mode-' + id +
         '" style="--level:' + level.colour + '"' + (id === last ? ' aria-current="true"' : "") + ">" + levelIcon(level) +
         '<span class="level-name">' + level.name + '</span><span class="level-detail">' + level.detail + "</span></button>").join("") +
-      '</div><p class="level-note">Arcade runs are not saved. Your main game stays as it is.</p>', "waves-level");
-    body.querySelector('[data-action="waves-mode-' + last + '"]')?.focus({preventScroll: true});
+      '</div><p class="level-note">Arcade runs have their own save. Your main game stays as it is.</p>', "waves-level");
+    body.querySelector(saved ? '[data-action="waves-continue"]' : '[data-action="waves-mode-' + last + '"]')?.focus({preventScroll: true});
   }
   const arcade = () => Boolean(Data.modes[state?.difficulty]?.parallel);
+  // Arcade save: one slot of its own. Written on the usual autosave, at each break between waves, on Return to main menu and
+  // when the tab is hidden; deleted when the survivor dies (no reload past a death) and when a new arcade run starts.
+  const arcadeSaveKey = "clonez-arcade-save-v1";
+  function forget(key) { try { localStorage.removeItem(key); } catch {} }
+  function arcadeSaved() {
+    try { const d = JSON.parse(read(arcadeSaveKey) || "null"); return d && Data.modes[d.difficulty]?.parallel && d.waves ? d : null; } catch { return null; }
+  }
+  const arcadeLabel = d => "Wave " + Math.max(1, d.waves.wave) + " · " + (arcadeLevels[d.difficulty]?.name ?? "") + " · " + d.waves.points + " pts";
+  function saveArcade() {
+    nextSave = state.elapsed + 12;
+    if (state.mode === "dead" || state.player.hp <= 0) { forget(arcadeSaveKey); arcadeTitle(); return true; }
+    const ok = write(arcadeSaveKey, JSON.stringify(Sim.snapshot(state)));
+    $("save-status").textContent = ok ? "ARCADE · SAVED" : "ARCADE · NOT SAVED";
+    return true;
+  }
+  // The line under the title button says when there is an arcade run to continue.
+  function arcadeTitle() {
+    const d = arcadeSaved(), detail = $("waves-detail");
+    if (detail) detail.textContent = d ? "Saved run: " + arcadeLabel(d) + " · continue or start again" :
+      "Arcade waves at the farm · Easy, Moderate or Hard · No story, no journal";
+  }
+  function resumeArcade() {
+    const d = arcadeSaved();
+    try {
+      if (!d) throw new Error("No arcade run.");
+      activate(Sim.restore(d));
+      Sim.notify(state, arcadeLabel(d) + ". Back at the farm.");
+      wakeSound();
+    } catch {
+      forget(arcadeSaveKey); arcadeTitle();
+      show("Arcade run unavailable", "<p>This arcade run was saved by an older version of the farm and cannot be loaded. Start a new one.</p>" +
+        button("Choose difficulty", "waves-menu", false, "primary"), "save");
+    }
+  }
+  function arcadeOver() {
+    const w = state.waves, best = bestWave(), level = arcadeLevels[state.difficulty];
+    show("The farm has fallen", "<p>" + esc(state.deathCause ? "Killed by " + state.deathCause : "Overrun") + ".</p>" +
+      "<p>Reached wave " + w.wave + " with " + w.kills + " kills and " + w.points + " points. Best on " + (level?.name ?? "this level") + ": wave " + best + ".</p>" +
+      '<div class="item-actions death-actions">' + button("Play again · " + (level?.name ?? ""), "waves-mode-" + state.difficulty, false, "primary") +
+      button("Back to main menu", "new") + button("Share your run", "share-run") + "</div>", "dead");
+    body.querySelector('[data-action="waves-mode-' + state.difficulty + '"]')?.focus();
+  }
   function startWaves(mode) {
+    forget(arcadeSaveKey);
     write(arcadeKey, mode);
     const previous = $("difficulty").value;
     runLevel = null;
@@ -465,6 +510,7 @@
   }
   function deathSummary() {
     deathOfferUntil = null;
+    if (arcade() && state.waves) { forget(arcadeSaveKey); arcadeTitle(); return arcadeOver(); }
     const checkpoint = read(permadeathKey) !== "1" && dayCheckpoint();
     show("Your story ends here", "<p>" + esc(state.player.name) + " survived until day " + day() + " at " + time(state.minutes) +
       " and killed " + state.kills + " infected.</p>" +
@@ -903,8 +949,9 @@
     showNewRunChoices(false);
     continueLabel();
     if (state.controlStart) $("start-point").value = state.controlStart;
-    $("difficulty").value = state.difficulty;
+    if (!arcade()) $("difficulty").value = state.difficulty;   // an arcade run never becomes the New game preset
     if (state.difficulty === "custom") customRules = state.rules;
+    arcadeTitle();
     $("role").value = state.role;
     setSetupSurvivor(state.player);
     showStartDetail();
@@ -2823,6 +2870,8 @@
     else if (action.startsWith("wave-buy-")) { Sim.buyWave(state, action.slice(9)); waveShop(); }
     else if (action === "wave-start") { Sim.startWave(state); close(); }
     else if (action.startsWith("waves-mode-") && Data.modes[action.slice(11)]?.parallel) { close(); startWaves(action.slice(11)); }
+    else if (action === "waves-continue") { close(); resumeArcade(); }
+    else if (action === "waves-menu") { close(); wavesMenu(); }
     else if (action === "wave-box") { Sim.openBox(state); waveShop(); }
     else if (action === "wave-pap") { Sim.upgradeWeapon(state); waveShop(); }
     else if (action.startsWith("mark-")) { Sim.markDestination(state, action.slice(5)); close(); updateHud(); }
@@ -3394,7 +3443,9 @@
         }
         if (state.daily.day !== previousDay) dayCheckpointDue = true;
         takeDayCheckpoint();
-        if (!lesson && (state.daily.day !== previousDay || state.elapsed >= nextSave)) save();
+        const waveBreak = arcade() && state.waves?.phase === "intermission" && lastWavePhase === "active";
+        lastWavePhase = state.waves?.phase;
+        if (!lesson && (state.daily.day !== previousDay || state.elapsed >= nextSave || waveBreak)) save();
         const holding = keys.size || stick.pointer !== null || pedal.gas || pedal.brake;
         if (holding || !idleSince) idleSince = now;
         if (autoPause && autoPauseSupported && !dialog.open && Sim.autoPauseDue(state, (now - idleSince) / 1000, autoPause)) {
@@ -3444,6 +3495,7 @@
   $("continue-btn").hidden = !canResume;
   showNewRunChoices(false);
   continueLabel();
+  arcadeTitle();
   const startPoint = $("start-point");
   startPoint.innerHTML = Object.entries(Data.control.starts).map(([id, point]) => '<option value="' + id + '">' + esc(point.name) + "</option>").join("");
   startPoint.value = "shelter";

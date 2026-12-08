@@ -1615,12 +1615,12 @@
     "game": {
      "file": "walker_climb_game.png",
      "cell": [
-      91,
-      89
+      72,
+      87
      ],
      "anchor": [
-      45,
-      84
+      36,
+      83
      ],
      "frames": 8,
      "scale": 0.20566,
@@ -1629,12 +1629,12 @@
     "mini": {
      "file": "walker_climb_mini.png",
      "cell": [
-      45,
-      44
+      36,
+      43
      ],
      "anchor": [
-      23,
-      42
+      18,
+      41
      ],
      "frames": 8,
      "scale": 0.10283,
@@ -2147,12 +2147,12 @@
     "game": {
      "file": "runner_climb_game.png",
      "cell": [
-      86,
+      84,
       87
      ],
      "anchor": [
-      43,
-      82
+      42,
+      83
      ],
      "frames": 8,
      "scale": 0.19947,
@@ -2161,7 +2161,7 @@
     "mini": {
      "file": "runner_climb_mini.png",
      "cell": [
-      43,
+      42,
       43
      ],
      "anchor": [
@@ -2472,11 +2472,11 @@
      "file": "brute_climb_game.png",
      "cell": [
       118,
-      116
+      114
      ],
      "anchor": [
       59,
-      112
+      110
      ],
      "frames": 8,
      "scale": 0.26528,
@@ -2486,11 +2486,11 @@
      "file": "brute_climb_mini.png",
      "cell": [
       59,
-      58
+      57
      ],
      "anchor": [
       29,
-      56
+      55
      ],
      "frames": 8,
      "scale": 0.13264,
@@ -2971,11 +2971,11 @@
     "game": {
      "file": "construction_climb_game.png",
      "cell": [
-      70,
-      87
+      76,
+      86
      ],
      "anchor": [
-      35,
+      38,
       82
      ],
      "frames": 8,
@@ -2985,11 +2985,11 @@
     "mini": {
      "file": "construction_climb_mini.png",
      "cell": [
-      35,
-      44
+      38,
+      43
      ],
      "anchor": [
-      18,
+      19,
       41
      ],
      "frames": 8,
@@ -3479,11 +3479,11 @@
     "game": {
      "file": "paramedic_climb_game.png",
      "cell": [
-      90,
-      87
+      79,
+      86
      ],
      "anchor": [
-      45,
+      39,
       82
      ],
      "frames": 8,
@@ -3493,11 +3493,11 @@
     "mini": {
      "file": "paramedic_climb_mini.png",
      "cell": [
-      45,
+      40,
       43
      ],
      "anchor": [
-      22,
+      20,
       41
      ],
      "frames": 8,
@@ -3977,11 +3977,11 @@
     "game": {
      "file": "hiker_climb_game.png",
      "cell": [
-      64,
-      87
+      86,
+      85
      ],
      "anchor": [
-      32,
+      43,
       82
      ],
      "frames": 8,
@@ -3991,11 +3991,11 @@
     "mini": {
      "file": "hiker_climb_mini.png",
      "cell": [
-      32,
+      43,
       43
      ],
      "anchor": [
-      16,
+      21,
       41
      ],
      "frames": 8,
@@ -4521,7 +4521,7 @@
      "file": "police_climb_game.png",
      "cell": [
       78,
-      86
+      85
      ],
      "anchor": [
       39,
@@ -4535,7 +4535,7 @@
      "file": "police_climb_mini.png",
      "cell": [
       39,
-      43
+      42
      ],
      "anchor": [
       20,
@@ -21085,11 +21085,11 @@
     "game": {
      "file": "missing_left_arm_climb_game.png",
      "cell": [
-      76,
-      87
+      80,
+      86
      ],
      "anchor": [
-      38,
+      40,
       82
      ],
      "frames": 8,
@@ -21099,11 +21099,11 @@
     "mini": {
      "file": "missing_left_arm_climb_mini.png",
      "cell": [
-      38,
-      44
+      40,
+      43
      ],
      "anchor": [
-      19,
+      20,
       41
      ],
      "frames": 8,
@@ -21593,8 +21593,8 @@
     "game": {
      "file": "missing_right_forearm_climb_game.png",
      "cell": [
-      70,
-      87
+      71,
+      85
      ],
      "anchor": [
       35,
@@ -21608,7 +21608,7 @@
      "file": "missing_right_forearm_climb_mini.png",
      "cell": [
       35,
-      43
+      42
      ],
      "anchor": [
       17,
@@ -22101,11 +22101,11 @@
     "game": {
      "file": "limping_climb_game.png",
      "cell": [
-      80,
-      87
+      77,
+      85
      ],
      "anchor": [
-      40,
+      38,
       82
      ],
      "frames": 8,
@@ -22115,11 +22115,11 @@
     "mini": {
      "file": "limping_climb_mini.png",
      "cell": [
-      40,
+      39,
       43
      ],
      "anchor": [
-      20,
+      19,
       41
      ],
      "frames": 8,
@@ -22874,11 +22874,11 @@
     "game": {
      "file": "elderly_female_climb_game.png",
      "cell": [
-      90,
-      87
+      80,
+      86
      ],
      "anchor": [
-      45,
+      40,
       82
      ],
      "frames": 8,
@@ -22888,11 +22888,11 @@
     "mini": {
      "file": "elderly_female_climb_mini.png",
      "cell": [
-      45,
-      44
+      40,
+      43
      ],
      "anchor": [
-      22,
+      20,
       41
      ],
      "frames": 8,
@@ -23378,12 +23378,12 @@
     "game": {
      "file": "obese_male_climb_game.png",
      "cell": [
-      110,
-      108
+      108,
+      106
      ],
      "anchor": [
-      55,
-      104
+      54,
+      101
      ],
      "frames": 8,
      "scale": 0.7541,
@@ -23392,12 +23392,12 @@
     "mini": {
      "file": "obese_male_climb_mini.png",
      "cell": [
-      55,
-      54
+      54,
+      53
      ],
      "anchor": [
-      28,
-      52
+      27,
+      50
      ],
      "frames": 8,
      "scale": 0.37705,
@@ -23873,12 +23873,12 @@
     "game": {
      "file": "obese_female_climb_game.png",
      "cell": [
-      111,
-      108
+      103,
+      104
      ],
      "anchor": [
-      55,
-      104
+      51,
+      101
      ],
      "frames": 8,
      "scale": 0.74797,
@@ -23887,12 +23887,12 @@
     "mini": {
      "file": "obese_female_climb_mini.png",
      "cell": [
-      55,
-      54
+      51,
+      52
      ],
      "anchor": [
-      27,
-      52
+      25,
+      50
      ],
      "frames": 8,
      "scale": 0.37398,

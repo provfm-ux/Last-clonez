@@ -4425,7 +4425,11 @@ const View = (() => {
           const firearm = Sim.weaponData(state).firearm, inReach = entity === reachable;
           const action = (entity.exposed ?? 0) > state.elapsed ? "Counter!" : (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" :
             inReach ? Sim.weaponProblem(state) || (firearm && player.cooldown <= 0 ? Math.round(Sim.aimChance(state, entity) * 100) + "% hit chance" : "") : "";
-          const name = entity.origin === "cinema-winner" ? "The El Gordo Winner" : Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name : "";
+          // Bosses always carry their name and phase: guarded, loose (shove it), burning or open to hits.
+          const phase = !entity.stats.boss ? "" : entity.guard ? (entity.guardBroken ? "Loose: shove!" : "Guarded") :
+            (entity.burnUntil ?? 0) > state.elapsed ? "Burning" : "Open";
+          const name = entity.origin === "cinema-winner" ? "The El Gordo Winner" : entity.stats.boss ? entity.stats.name + " · " + phase :
+            Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name : "";
           const label = entity.origin === "cinema-winner" ? name : [name, action].filter(Boolean).join(" · ");
           if (label) lateMarkers.push([entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, label]);
         }
@@ -4550,6 +4554,12 @@ const View = (() => {
         if (effect.shot) { if (fxReady()) drawShot(effect); continue; }
         if (effect.head) { if (fxReady()) drawFlyingHead(effect); continue; }
         if (effect.burst) { drawBurst(effect); if (fxReady()) drawSpray(effect); if (!effect.text) continue; }
+        if (effect.boss) {                                               // a boss phase change: large outlined words over it
+          const [x,y]=p(effect.x,effect.y,92+(effect.span-effect.life)*14);
+          ctx.globalAlpha=Math.min(1,effect.life*1.5);ctx.font="900 21px monospace";ctx.textAlign="center";ctx.lineWidth=4;ctx.strokeStyle="#140d08";
+          ctx.strokeText(effect.text,x,y);ctx.fillStyle=effect.color;ctx.fillText(effect.text,x,y);ctx.globalAlpha=1;ctx.lineWidth=1;
+          continue;
+        }
         const [x,y]=p(effect.x,effect.y,25+(1-effect.life)*23);
         ctx.globalAlpha=Math.min(1,effect.life*2);ctx.fillStyle=effect.color;ctx.font="800 15px monospace";ctx.textAlign="center";ctx.fillText(effect.text,x,y);ctx.globalAlpha=1;
       }

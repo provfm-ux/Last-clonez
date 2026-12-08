@@ -2058,13 +2058,19 @@ const Sim = (() => {
     }
   }
 
+  // A boss changing phase: big words over it and a jolt of screen shake, so the change reads without the message log.
+  // Visual only (no damage, hitbox or timing change).
+  function bossCue(s, z, text, color = "#ffd27a") {
+    s.effects.push({x:z.x, y:z.y, text, color, life:1.6, span:1.6, impact:.45, boss:true});
+  }
+
   // Damage that reaches a boss's hit points: nothing while guarded (it builds towards breaking the guard), double while lured.
   function bossDamage(s, z, amount) {
     if (!z.stats.boss) return amount;
     if (z.kind === "pip") {
       if (z.guard) {
         z.guardDmg = (z.guardDmg ?? 0) + amount;
-        if (z.guardDmg >= Data.pipFight.guardDamage) { z.guard = false; z.guardBroken = false; notify(s, Data.campaignText.pipCoat, true); }
+        if (z.guardDmg >= Data.pipFight.guardDamage) { z.guard = false; z.guardBroken = false; notify(s, Data.campaignText.pipCoat, true); bossCue(s, z, "COAT OFF · USE FIRE", "#ff9a4a"); }
         else notify(s, Data.campaignText.pipBraced);
         return 0;
       }
@@ -2080,7 +2086,7 @@ const Sim = (() => {
       if (!s.campaign?.chat.done && z.hp - dealt <= half) {
         dealt = Math.max(0, z.hp - half);
         z.guard = true;
-        notify(s, Data.campaignText.vicLocked, true);
+        notify(s, Data.campaignText.vicLocked, true); bossCue(s, z, "HELMET LOCKED", "#c9d6ae");
       }
       return dealt;
     }
@@ -2089,6 +2095,7 @@ const Sim = (() => {
       if (!z.guardBroken && z.guardDmg >= Data.fatHill.guardDamage) {
         z.guardBroken = true;
         notify(s, z.kind === "david" ? Data.campaignText.fathillVestLoose : Data.campaignText.fathillCoatLoose, true);
+        bossCue(s, z, "LOOSE · SHOVE IT", "#ffd27a");
       }
       return 0;
     }
@@ -2099,7 +2106,7 @@ const Sim = (() => {
     z.guard = false; z.guardBroken = false;
     const f = s.campaign?.fathill;
     if (!f) return;
-    if (z.kind === "david") { f.vest = true; notify(s, Data.campaignText.fathillVest, true); }
+    if (z.kind === "david") { f.vest = true; notify(s, Data.campaignText.fathillVest, true); bossCue(s, z, "VEST OFF", "#ffd27a"); }
     else if (z.kind === "pierwoman") { f.coat = true; z.docile = true; z.moving = false; z.alert = 0; notify(s, Data.campaignText.fathillCoat, true); }
   }
 

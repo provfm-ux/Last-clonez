@@ -556,6 +556,20 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     "elipses " + d(pile, "ellipse") + ", blits " + d(pile, "drawImage"));
   View.setItemIcons(null);
 }
+{ // bosses: o rótulo diz sempre o nome e a fase; a mudança de fase desenha-se grande, com contorno
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; const pl = r.player;
+  const z = r.world.enemies[0];
+  Object.assign(z, {kind:"pip", stats:context.Data.infected.pip, hp:320, guard:true, guardDmg:0, x:pl.x + .7, y:pl.y, dormant:false, alert:20, windup:0, swing:0, cooldown:9});
+  r.world.enemies = [z]; r.target = z; pl.cooldown = 0;
+  const labels = () => { View.render(r, 0, 1/60); labelTexts.length = 0; View.render(r, 0, 1/60); return labelTexts.map(l => l.text); };
+  const guarded = labels(); z.guard = false; z.burnUntil = r.elapsed + 5; const burning = labels(); z.burnUntil = 0; const open = labels();
+  check("boss: o rótulo mostra nome e fase (Guarded, Burning, Open)", guarded.some(t => /^Pip · Guarded/.test(t)) && burning.some(t => /^Pip · Burning/.test(t)) && open.some(t => /^Pip · Open/.test(t)),
+    [guarded, burning, open].map(a => a.join("/")).join(" | "));
+  r.effects.push({x:z.x, y:z.y, text:"COAT OFF · USE FIRE", color:"#ff9a4a", life:1.6, span:1.6, impact:.45, boss:true});
+  const before = {...counts}; View.render(r, 0, 1/60);
+  check("boss: a mudança de fase desenha texto grande com contorno", (counts.strokeText || 0) - (before.strokeText || 0) >= 1);
+  r.effects.length = 0;
+}
 { // rótulos de objetos: tamanho fixo no ecrã com zoom e meio transparentes quando tapam o sobrevivente
   const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; r.world.enemies = []; const pl = r.player;
   const crate = r.world.objects.filter(o => o.active && o.kind === "crate").sort((a, b) => Sim.distance(a, pl) - Sim.distance(b, pl))[0];

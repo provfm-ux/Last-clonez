@@ -2604,8 +2604,10 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("fathill: com colete o David não perde vida e acumula dano de proteção", hit && david.hp === 130 && david.guardDmg > 0);
   david.guardDmg = Data.fatHill.guardDamage - 1; f.player.cooldown = 0; Sim.attack(f, david);
   check("fathill: dano a bastante rompe a proteção, o empurrão tira o colete", david.guardBroken === true && david.guard === true);
+  check("boss: o colete solto mostra 'LOOSE · SHOVE IT' grande sobre o David, com abanão", f.effects.some(e => e.boss && /SHOVE/.test(e.text) && e.impact > 0));
   f.player.cooldown = 0; f.player.stamina = 100; Sim.shove(f);
   check("fathill: depois do empurrão o colete sai", !david.guard && f.campaign.fathill.vest);
+  check("boss: o colete a sair mostra 'VEST OFF'", f.effects.some(e => e.boss && e.text === "VEST OFF"));
   f.player.bag.push({id: "violin", qty: 1, uid: "t-violin", condition: 100});
   check("fathill: tocar o violino perto do David atrai-o", Sim.use(f, f.player.bag.length - 1) && david.lured > 0);
   david.lured = 0; david.hp = 130; f.player.cooldown = 0; Sim.attack(f, david); const normal = 130 - david.hp;
@@ -2642,6 +2644,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("amigo1: só a maça da Foundry o fere a sério", weak > 0 && strong > weak * 3, weak + " vs " + strong);
   for (let i = 0; i < 12 && !vic.guard; i++) swing();
   check("amigo1: a meio da vida o capacete tranca e os golpes deixam de contar", vic.guard && vic.hp === 75 && (swing(), vic.hp === 75), String(vic.hp));
+  check("boss: o capacete do Vic a trancar mostra 'HELMET LOCKED' grande", f.effects.some(e => e.boss && e.text === "HELMET LOCKED"));
   f.assist = "guided";
   check("amigo1: com o capacete trancado a seta e a dica vão para o terminal", Sim.destination(f)?.id === "ai-terminal" && /terminal/.test(Sim.campaignTip(f)));
   Object.assign(f.player, {x: term.x, y: term.y});
@@ -2696,6 +2699,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("fortress: com o casaco os golpes não ferem o Pip", pip.hp === before && pip.guard);
   for (let i = 0; i < 12 && pip.guard; i++) swing();
   check("fortress: o casaco cai com dano acumulado", !pip.guard && pip.hp === 320);
+  check("boss: o casaco do Pip a cair mostra 'COAT OFF · USE FIRE' grande, com abanão (sem mudar o dano)", f.effects.some(e => e.boss && /COAT OFF/.test(e.text) && e.impact > 0));
   swing(); const plain = 320 - pip.hp;
   Object.assign(pip, {x: fire.x + 1, y: fire.y}); pip.hp = 320; swing();
   const burnt = 320 - pip.hp;

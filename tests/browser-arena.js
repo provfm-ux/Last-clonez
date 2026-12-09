@@ -1,6 +1,6 @@
 "use strict";
 
-// Arcade waves (Kill zombies, Endless Siege, demo): Eva's bed is introduced before the first countdown, her marker is on
+// Arcade waves (Kill zombies, Endless Siege, demo): the How to play guide (Eva's bed, waves, stash, house, controls) comes before the first countdown, her marker is on
 // screen from the start, and Continue never shows the intro again. The campaign has no bed rules and no intro.
 // Usage: node tests/browser-arena.js <Playwright module path> [Chromium executable]
 const assert = require("node:assert/strict");
@@ -35,9 +35,12 @@ async function main() {
       const {page, errors, context} = await open(browser);
       await page.locator("#waves-btn").click();
       await page.locator('[data-action="waves-mode-' + mode + '"]').click();
-      await page.locator("#dialog-title", {hasText: "Eva's bed"}).waitFor();
+      await page.locator("#dialog-title", {hasText: "How to play · Kill zombies"}).waitFor();
       const body = await page.locator("#dialog-body, dialog").first().textContent();
       assert.match(body, /Eva sleeps in the farmhouse bed/, mode + " intro text");
+      for (const part of [/Survive as many waves/, /Waves and points/, /stash opens/, /Max Ammo, Double Points, Insta-Kill or Kaboom/, /maintenance box/, /Reinforce/, /Controls/])
+        assert.match(body, part, mode + " guide covers " + part);
+      assert.equal(/emergency kit/.test(body), mode === "waveseasy", mode + " Easy aid only on Easy");
       assert.match(body, /within 4 tiles/, mode + " warning range");
       const secs = {waveseasy: 12, waves: 10, waveshard: 8}[mode];
       assert.match(body, new RegExp(secs + " s of attack"), mode + " time to react");
@@ -46,6 +49,12 @@ async function main() {
       await page.waitForFunction(() => !document.querySelector("dialog[open]"));
       await frames(page);
       assert.equal(await page.evaluate(() => window.__s.world.npc.mode), "asleep", mode + " Eva asleep");
+      // The help button in an arcade run opens the same guide, not the campaign help.
+      await page.evaluate(() => document.getElementById("help-btn").click());
+      await page.locator("#dialog-title", {hasText: "How to play · Arcade"}).waitFor();
+      const help = await page.locator("dialog[open]").textContent();
+      assert.ok(/Eva sleeps/.test(help) && !/shelter crate/.test(help) && !/waves-intro/.test(help), mode + " arcade help");
+      assert.equal(await page.locator('dialog[open] [data-action="waves-intro"]').count(), 0, "no Start button in help");
       assert.deepEqual(errors, [], mode + " errors");
       await context.close();
     }
@@ -81,7 +90,7 @@ async function main() {
       await page.locator("#waves-btn").click();
       await page.locator('[data-action="waves-continue"]').click();
       await page.waitForTimeout(1500);
-      assert.equal(await page.locator("#dialog-title", {hasText: "Eva's bed"}).count(), 0, "no intro on Continue");
+      assert.equal(await page.locator("#dialog-title", {hasText: "How to play · Kill zombies"}).count(), 0, "no intro on Continue");
       assert.deepEqual(errors, []);
       await context.close();
     }
@@ -92,7 +101,7 @@ async function main() {
       await page.locator("[data-action=story-direct]").click();
       await page.waitForFunction(() => window.__s?.difficulty === "campaign");
       await frames(page);
-      const intro = await page.evaluate(() => document.querySelector("dialog[open]")?.textContent.includes("Eva's bed") ?? false);
+      const intro = await page.evaluate(() => document.querySelector("dialog[open]")?.textContent.includes("Eva sleeps") ?? false);
       assert.equal(intro, false, "no Eva's bed intro in the campaign");
       assert.equal(await page.evaluate(() => window.__s.world.npc.mode), "injured", "campaign Eva is not in a bed");
       assert.equal(await page.evaluate(() => window.__s?.waves ?? null), null, "no waves in the campaign");

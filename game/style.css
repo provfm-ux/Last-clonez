@@ -171,6 +171,9 @@ dialog::backdrop { background: #080d0abf; backdrop-filter: blur(3px); }
 .help-grid { display: grid; grid-template-columns: 1fr auto; gap: 0; margin: 16px 0; }
 .help-grid dt, .help-grid dd { border-bottom: 1px solid var(--border); margin: 0; padding: 7px 0; font-size: 12px; }
 .help-grid dd { color: var(--gold); text-align: right; }
+.arcade-guide h3 { color: var(--gold); font: 700 11px var(--mono); letter-spacing: .09em; text-transform: uppercase; margin: 14px 0 4px; }
+.arcade-guide ul { margin: 0; padding-left: 18px; }
+.arcade-guide li { margin: 3px 0; }
 .items { display: grid; gap: 6px; }
 .item { width: 100%; min-height: 43px; text-align: left; padding: 7px 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #242e24; border: 1px solid #3e4c3c; border-radius: 5px; }
 .item:hover:not(:disabled) { background: #354332; }

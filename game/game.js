@@ -546,16 +546,30 @@
       button(demoMode ? "Back" : "Back to main menu", demoMode ? "demo-title" : "new") + button("Share your run", "share-run") + "</div>", "dead");
     body.querySelector('[data-action="waves-mode-' + state.difficulty + '"]')?.focus();
   }
-  // First time in an arcade wave mode: Eva's bed rules, before the first wave countdown. Only at a fresh start, never on Continue.
-  function showEvaIntro(mode) {
-    const demo = Data.modes[mode]?.demo, secs = Data.waves.eva.seconds[mode] ?? Data.waves.eva.seconds.waves, range = Data.waves.eva.warn;
-    show("Eva's bed", "<p>" + (demo ? "Keep Eva safe for 20 waves." : "Eva sleeps in the farmhouse bed. Keep the infected away from her.") + "</p>" +
-      "<ul><li>An infected within " + range + " tiles of her bed sets off a warning, and the arrow points at her.</li>" +
-      "<li>Infected at her bed drain her health: " + secs + " s of attack and she dies.</li>" +
-      "<li>Drive them off to stop the drain. Her health comes back when the wave is cleared.</li></ul>" +
-      button("Start", "waves-intro", false, "primary"), "eva-intro");
-    body.querySelector('[data-action="waves-intro"]')?.focus();
+  // Arcade guide: the goal, Eva's bed, waves and points, the stash, power-ups, the house and the controls. Shown before the first
+  // wave of a fresh run (Start button) and from the help button during any arcade run. Never on Continue.
+  function arcadeGuide(mode = state?.difficulty, first = false) {
+    const W = Data.waves, demo = Data.modes[mode]?.demo, secs = W.eva.seconds[mode] ?? W.eva.seconds.waves, easy = mode === W.aid.mode;
+    const goal = demo ? "Keep Eva safe for 20 waves. Clear wave 20 with you and Eva alive to win." :
+      "Survive as many waves as you can. The run ends if you die or the infected kill Eva.";
+    show(first ? "How to play · Kill zombies" : "How to play · Arcade", '<div class="arcade-guide"><p><strong>' + goal + "</strong></p>" +
+      "<h3>Eva</h3><ul><li>Eva sleeps in the farmhouse bed, marked by a ring and an arrow. She never wakes up.</li>" +
+      "<li>An infected within " + W.eva.warn + " tiles of her bed sets off a warning: INFECTED NEAR EVA.</li>" +
+      "<li>Infected at her bed drain her health: " + secs + " s of attack and she dies. Drive them off to stop it. Her health comes back when the wave is cleared.</li></ul>" +
+      "<h3>Waves and points</h3><ul><li>The infected come from outside, about five tiles from the walls, and break doors and windows to get in.</li>" +
+      "<li>Every kill gives points; clearing a wave gives a bonus. The bar above the map shows the wave, infected left and points.</li>" +
+      "<li>Some kills drop a power-up. Walk over it before it fades: Max Ammo, Double Points, Insta-Kill or Kaboom.</li></ul>" +
+      "<h3>Between waves</h3><ul><li>The stash opens with weapons, ammo, planks, nails and medicine. The countdown stops while it is open.</li>" +
+      "<li>Close it to repair the house. Reopen it from Pause until the wave starts, or press Next wave now.</li>" +
+      "<li>Mystery box: a random weapon. Pack-a-Punch: a stronger equipped weapon, once.</li></ul>" +
+      "<h3>The house</h3><ul><li>Planks and nails are in the maintenance box by the entrance. Tap a door or window and choose Reinforce to barricade it.</li>" +
+      "<li>Bandages and a splint wait in the hall cupboard." + (easy ? " On Easy, finish a wave with " + W.aid.hp + " HP or less and an emergency kit (+" + W.aid.heal + " HP) appears once in the house." : "") + "</li></ul>" +
+      '<h3>Controls</h3><dl class="help-grid"><dt>Move</dt><dd>Drag the stick / WASD</dd><dt>Attack</dt><dd>Attack / Space</dd><dt>Shove</dt><dd>Shove / X</dd>' +
+      "<dt>Use, barricade</dt><dd>Tap the object / F</dd><dt>Run</dt><dd>Run / Shift</dd><dt>Weapons</dt><dd>Tap a belt slot / 1–4</dd><dt>Bandage</dt><dd>Health / R</dd></dl></div>" +
+      (first ? button("Start", "waves-intro", false, "primary") : ""), first ? "eva-intro" : "help");
+    if (first) body.querySelector('[data-action="waves-intro"]')?.focus();
   }
+  const showEvaIntro = mode => arcadeGuide(mode, true);
   function startWaves(mode) {
     forget(slotKey(mode));
     write(arcadeKey, mode);
@@ -1399,6 +1413,7 @@
   }
 
   function help() {
+    if (arcade() && state.waves) return arcadeGuide();
     show("How to play", "<p>Close the door and collect materials from the shelter crate. The clinic is to the north. Look for radio components at a workshop or police station.</p>" +
       '<dl class="help-grid"><dt>Move</dt><dd>Drag the stick / WASD</dd><dt>Run</dt><dd>Tap Run to toggle / Hold Shift</dd><dt>Attack</dt><dd>Attack / Space</dd><dt>Shove</dt><dd>Shove / X or Q</dd><dt>Interact</dt><dd>Tap an object or its label / F</dd><dt>List nearby actions</dt><dd>K</dd><dt>Equipment</dt><dd>Gear / G</dd><dt>Quick belt</dt><dd>Tap a slot / 1–4</dd><dt>Flashlight</dt><dd>L</dd><dt>Inventory</dt><dd>Inventory / I</dd><dt>Build</dt><dd>Build / B</dd><dt>Bandage</dt><dd>Health / R</dd><dt>Full screen</dt><dd>Shift+Enter</dd></dl>' +
       "<p>The ring marks an infected target within reach. Use Attack or tap the target to strike in place. Back away or shove when you see a warning triangle. Mouse clicks on a target can start a pursuit.</p>" +

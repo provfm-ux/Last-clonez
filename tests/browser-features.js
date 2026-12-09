@@ -81,9 +81,38 @@ async function restartDay(browser) {
   } finally { await context.close(); }
 }
 
+// Belt: slots with an item show the inventory's pixel-art atlas (not the line icon), desktop and phone upright.
+async function beltArt(browser) {
+  for (const options of [{viewport: {width: 1280, height: 800}}, {viewport: {width: 412, height: 860}, isMobile: true, hasTouch: true, deviceScaleFactor: 1}]) {
+    const context = await browser.newContext(options);
+    const {page, errors} = await open(browser, undefined, context);
+    try {
+      await page.goto(url);
+      await page.evaluate(([key, text]) => { localStorage.clear(); localStorage.setItem(key, text); }, [saveKey, makeSave(s => {
+        s.player.bag.push({id: "bandage", qty: 2}, {id: "water", qty: 2});
+      })]);
+      await page.reload();
+      await page.locator("#continue-btn").click();
+      await page.locator("#hero").waitFor({state: "hidden"});
+      await page.waitForFunction(() => [...document.querySelectorAll(".belt-art")].some(a => !a.hidden));
+      const slots = await page.evaluate(() => [...document.querySelectorAll(".belt-slot")].map(b => {
+        const art = b.querySelector(".belt-art"), box = art.getBoundingClientRect(), css = getComputedStyle(art);
+        return {label: b.title, art: !art.hidden, width: Math.round(box.width), image: css.backgroundImage, svg: getComputedStyle(b.querySelector(".belt-glyph svg")).display};
+      }));
+      const shown = slots.filter(s => s.art);
+      assert.ok(shown.some(s => /Bandage/.test(s.label)) && shown.some(s => /water/i.test(s.label)), JSON.stringify(slots));
+      assert.ok(shown.every(s => /items\.png/.test(s.image) && s.width >= 13 && s.svg === "none"), JSON.stringify(shown));
+      assert.ok(slots.filter(s => !s.art).every(s => s.svg !== "none"), "slots without atlas art keep the line icon");
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
+  console.log("belt: items show the inventory pixel-art atlas, line icon otherwise, desktop and phone upright OK");
+}
+
 async function main() {
   const browser = await chromium.launch({executablePath});
   try {
+    await beltArt(browser);
     await restartDay(browser);
   } finally { await browser.close(); }
 }

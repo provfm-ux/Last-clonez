@@ -65,6 +65,9 @@ const Soundscape = (() => {
     horde:{seconds:3.2,gain:.43,cut:990}, twig:{seconds:.57,gain:.37,cut:2500},
     tin:{seconds:1.34,gain:.31,cut:2250}, fungus:{seconds:1.38,gain:.36,cut:1300},
     crib:{seconds:1.45,gain:.24,cut:1700}, alarm:{seconds:1.9,gain:.32,cut:2200},
+    // Screamer alert (CC0 W3 scream, positional, replaces the synth alarm; falls back to it while not decoded) and the
+    // screamer's death (CC0 Wilhelm clip, rolled 10% per death). Both are lazy-free: W3 preloads, Wilhelm loads on first need.
+    screamerAlarm:{seconds:0,gain:.32,cut:20000,file:true}, screamerWilhelm:{seconds:0,gain:.42,cut:20000,file:true,lazy:true,single:true},
     wings:{seconds:.65,gain:.3,cut:2600}, heartbeat:{seconds:.8,gain:.36,cut:340},
     footsteps:{seconds:.85,gain:.29,cut:1250}, glass:{seconds:.65,gain:.24,cut:3000},
     stone:{seconds:.8,gain:.25,cut:1400},
@@ -313,6 +316,15 @@ const Soundscape = (() => {
     return ctx.decodeAudioData(await response.arrayBuffer());
   }
 
+  // One decode per file, shared by every cue that lists it (hard and heavy pain take the same two takes).
+  const decodedFiles = new WeakMap();
+  function decodeOnce(ctx, file) {
+    if (!decodedFiles.has(ctx)) decodedFiles.set(ctx, new Map());
+    const files = decodedFiles.get(ctx);
+    if (!files.has(file)) files.set(file, decodeRecording(ctx,file).catch(() => null));
+    return files.get(file);
+  }
+
   async function preload(ctx) {
     if (!ctx) return;
     bankFor(ctx);
@@ -330,7 +342,7 @@ const Soundscape = (() => {
     const library = recordingsFor(ctx);
     if (!library.loading.has(id)) library.loading.set(id,(async () => {
       try {
-        const files = [].concat(Recordings[id]), clips = (await Promise.all(files.map(file => decodeRecording(ctx,file).catch(() => null)))).filter(Boolean);
+        const files = [].concat(Recordings[id]), clips = (await Promise.all(files.map(file => decodeOnce(ctx,file)))).filter(Boolean);
         if (!clips.length) return null;
         const clip = Array.isArray(Recordings[id]) ? clips : clips[0];
         library.clips.set(id,clip); return clip;
@@ -391,8 +403,21 @@ const Soundscape = (() => {
     finally { bank.pending--; }
   }
 
+  // The Wilhelm roll is audio-only (never the world RNG): 10% per screamer death, so 0.099 selects it and 0.100 does not.
+  const wilhelmChance = .10, wilhelmRoll = roll => roll < wilhelmChance;
+  const screamAt = new WeakMap(), screamerWindow = 4700;   // W3 runs about 4.7 s: Wilhelm never stacks on it
+  const screamerRecent = ctx => performance.now() - (screamAt.get(ctx) ?? -1e9) < screamerWindow;
+
   function play(ctx, cue, listener) {
     if (!ctx || ctx.state !== "running" || volumes[group(cue)] <= 0) return;
+    if (cue.kind === "zombie.common.death" && cue.screamer && wilhelmRoll(Math.random()) && !screamerRecent(ctx))
+      return play(ctx, {...cue, kind:"screamerWilhelm"}, listener);   // the one death vocal of this screamer: Wilhelm, not the common one
+    if (cue.kind === "screamerWilhelm" && screamerRecent(ctx)) return;
+    if (cue.kind === "screamerAlarm") {
+      if (!recordingsFor(ctx).clips.has("screamerAlarm")) { load(ctx,"screamerAlarm"); cue = {...cue, kind:"alarm"}; }   // not ready: the old alarm, never both
+      else if (!spaced(ctx,"screamerAlarm",2.5)) return;   // several nearby screamers: one W3 voice at a time
+      else screamAt.set(ctx, performance.now());
+    }
     if (cue.kind.startsWith("zombie.common.")) {
       const role = cue.kind.slice(14);
       if (Object.hasOwn(zombieGains,role)) return playZombie(ctx,cue,listener,role);
@@ -422,7 +447,9 @@ const Soundscape = (() => {
       const stepId = surface && "step" + surface[0].toUpperCase() + surface.slice(1);
       const stored = recordings.get(ctx)?.clips.get(stepId && recordingsFor(ctx).clips.has(stepId) ? stepId : cue.kind);
       // A cue with several recordings plays a different one each time it can.
-      const recording = Array.isArray(stored) ? pickRecording(ctx,stepId && recordingsFor(ctx).clips.has(stepId) ? stepId : cue.kind,stored) : stored;
+      // Hard and heavy share one "pain" rotation, so the two CC0 takes alternate and never repeat back to back.
+      const rotation = cue.kind === "painHard" || cue.kind === "painHeavy" ? "pain" : cue.kind;
+      const recording = Array.isArray(stored) ? pickRecording(ctx,stepId && recordingsFor(ctx).clips.has(stepId) ? stepId : rotation,stored) : stored;
       const count = recording ? 1 : takes[cue.kind] ?? 1;
       let last = lastTake.get(ctx);
       if (!last) { last = new Map(); lastTake.set(ctx,last); }
@@ -606,5 +633,5 @@ const Soundscape = (() => {
     }
   }
 
-  return {preload,play,stop,setVolumes,ambience,setRoom,setIndoor,cues:() => Object.keys(configs)};
+  return {preload,play,stop,setVolumes,ambience,setRoom,setIndoor,wilhelmRoll,cues:() => Object.keys(configs)};
 })();

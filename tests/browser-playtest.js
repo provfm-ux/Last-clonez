@@ -25,13 +25,16 @@ async function playtest(browser, device) {
   const saved = (key = saveKey) => page.evaluate(key => localStorage.getItem(key), key);
   try {
     await page.goto(url);
-    await byId("recommended-btn").click();
+    // Story without the prologue: the opening's first steps (take the bat, equip it). Survival, the recommended start,
+    // gives no hints, so it cannot drive this walkthrough.
+    await byId("story-btn").click();
     await page.locator('[data-level="normal"]').click();
+    await page.locator("[data-action=story-direct]").click();
     await byId("hero").waitFor({state:"hidden"});
     await byId(mobile ? "touch-use-label" : "context-label").getByText("Take bat", {exact:true}).waitFor();
     if (mobile) await byId("touch-use").tap();
     else await page.keyboard.press("f");
-    await byId("guide-hint").getByText("Open Inventory and equip the bat.", {exact:true}).waitFor();
+    await byId("guide-hint").getByText(/^Equip it: Inventory → Backpack → Equip/).waitFor();
     await byId("pack-btn").click();                                   // item icons: pixel art from assets/icons on a group slot
     const slot = page.locator(".item-icon").first();
     await slot.waitFor();

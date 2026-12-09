@@ -88,6 +88,39 @@ async function main() {
       assert.deepEqual(errors, []);
       await context.close();
     }
+    { // phone: the prologue names the on-screen buttons (Attack, Shove, Run, Use, Inventory), never keys
+      const {page, errors, context} = await open(browser, "Pixel 7");
+      await page.locator("#easy-first-btn").click();
+      await page.locator("#lesson").waitFor();
+      await playThrough(page);
+      const keys = /\b(Space|Shift|WASD)\b|\((F|I|X)\)|press [A-Z]\b/;
+      const P = await page.evaluate(() => ({...Data.prologue}));
+      const lines = {};
+      for (const name of ["inShop", "bat", "full", "reach", "home", "door"]) {
+        await page.evaluate(line => { Data.prologue.done = line; }, P[name]);
+        await frames(page);
+        lines[name] = await text(page, "lesson-text");
+        assert.doesNotMatch(lines[name], keys, name + " on a phone: " + lines[name]);
+      }
+      assert.equal(lines.reach, "Attack, or Shove and go.");
+      assert.equal(lines.home, "Run home. Shove, Run. No need to fight.");
+      assert.equal(lines.bat, "Grab the bat by the till: Take bat (tap Use).");
+      assert.equal(lines.full, "Bag full: drop the toy in Inventory.");
+      assert.equal(lines.door, "Close the shelter door: tap Use.");
+      await page.evaluate(done => { Data.prologue.done = done; }, P.done);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+    { // desktop keeps the keys
+      const {page, errors, context} = await open(browser);
+      await page.locator("#prologue-btn").click();
+      await page.locator("#lesson").waitFor();
+      await page.evaluate(() => { Data.prologue.errand = Data.prologue.reach; });
+      await frames(page);
+      assert.equal(await text(page, "lesson-text"), "Attack (Space), or Shove (X) and go.");
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
     { // first Story game: offered, played through, hands over to Story with Eva's lead; a second Story never offers it again
       const {page, errors, context} = await open(browser);
       await page.locator("#story-btn").click();
@@ -126,7 +159,7 @@ async function main() {
       assert.deepEqual(errors, []);
       await context.close();
     }
-    console.log("prologue: first Easy starts it and Skip enters Easy; first Story offers it and hands over Eva's lead; replay never touches the save; upright phone OK");
+    console.log("prologue: first Easy starts it and Skip enters Easy; first Story offers it and hands over Eva's lead; replay never touches the save; upright phone OK; phone text names buttons, not keys");
   } finally { await browser.close(); }
 }
 

@@ -185,6 +185,7 @@ const View = (() => {
 
   function prepare(world) {
     camera.ready = false;
+    plainGround = farmPreview && Boolean(world.arenaProps);
     const buildings = new Map(world.buildings.map(b => [b.id, b]));
     windowLights.set(world, world.objects.filter(o => o.kind === "window" && buildings.has(o.building)).map(window => {
       const building = buildings.get(window.building);
@@ -342,7 +343,20 @@ const View = (() => {
   // 4 right, 8 top corner in tall grass. Rows 1-3 = full colour: asphalt (4 + 4 puddles), path (4 slabs + 4 gravel),
   // dirt (4 + 4 mud). Drawn into the cached ground chunks only; until the atlas loads the plain diamonds stand in.
   let groundAtlas = null;
+  // Preview C (game.js `?farm=c`, off by default): on the arcade farm, plain ground instead of the textures and a lighter fence
+  // with a dark outline; solid fence pieces never look broken. Not shipped as the default until approved.
+  let farmPreview = false, plainGround = false;
+  function setFarmPreview(on) { farmPreview = Boolean(on); }
+  // Item atlas (assets/icons/items.png, the inventory's 16 px pixel art): game.js hands over its index once it loads, so a
+  // single item on the ground shows as itself instead of a box.
+  let itemAtlas = null, itemIndex = null;
+  function setItemIcons(index) { itemIndex = index?.icons && Number.isInteger(index.cols) ? index : null; }
+  function itemAtlasReady() {
+    if (!itemAtlas && itemIndex && typeof Image !== "undefined") { itemAtlas = new Image(); itemAtlas.src = "assets/icons/items.png?v=icons-6"; }
+    return Boolean(itemAtlas?.complete && itemAtlas.naturalWidth > 0);
+  }
   function groundReady() {
+    if (plainGround) return false;
     if (!groundAtlas && typeof Image !== "undefined") { groundAtlas = new Image(); groundAtlas.src = "assets/ground/ground.png?v=1"; }
     return Boolean(groundAtlas?.complete && groundAtlas.naturalWidth > 0);
   }
@@ -1186,6 +1200,13 @@ const View = (() => {
     if (broken) { line(at(-.45, 0, 13), at(.05, 0, 13), wood, 3); line(at(.12, 0, 12), at(.45, .12, 1), dark, 3); }
     else line(at(-.45, 0, 13), at(.45, 0, 13), wood, 3);
   }
+  // Preview C: pale wood, a dark outline and wider posts, so the fence reads against grass by day and night. Always whole:
+  // a solid piece never looks like a gap (real gaps are empty tiles).
+  function fencePieceC(alongX) {
+    const at = (u, v, z) => alongX ? p(u, v, z) : p(v, u, z), wood = "#d8b98a", dark = "#1d140c";
+    for (const u of [-.45, .45]) { line(at(u, 0, 0), at(u, 0, 18), dark, 6); line(at(u, 0, 0), at(u, 0, 18), wood, 3); }
+    for (const z of [6, 13]) { line(at(-.45, 0, z), at(.45, 0, z), dark, 5); line(at(-.45, 0, z), at(.45, 0, z), wood, 3); }
+  }
   function tractor() {
     const red = ["#b0402a", "#8a301e", "#6a2416"], tyreDark = "#1a1918", wheel = (u, v, r) => {
       const [x, y] = p(u, v, r); ctx.fillStyle = tyreDark; ctx.beginPath(); ctx.ellipse(x, y, r * .9, r, 0, 0, 6.3); ctx.fill();
@@ -1224,6 +1245,8 @@ const View = (() => {
     "a-fence-y":[72, 56, 36, 40, () => fencePiece(false, false)],
     "a-fence-x-broken":[72, 56, 36, 40, () => fencePiece(true, true)],
     "a-fence-y-broken":[72, 56, 36, 40, () => fencePiece(false, true)],
+    "a-fence-x-c":[72, 56, 36, 40, () => fencePieceC(true)],
+    "a-fence-y-c":[72, 56, 36, 40, () => fencePieceC(false)],
     "a-tractor":[176, 140, 88, 92, tractor],
     "a-car":[160, 96, 80, 62, parkedCar],
     "w-bags":small(() => { shadow(0, 0, 12, 4, "#0d120f70");
@@ -1339,7 +1362,7 @@ const View = (() => {
       if (!t.prop) continue;
       const id = "arena-" + x + "-" + y;
       if (t.prop === "hay") list.push({id, kind:"a-hay", x:x + .5, y:y + .5, building:null, active:true, decor:true});
-      else if (t.prop === "fence") list.push({id, kind:(t.propAnchor === "fence-y" ? "a-fence-y" : "a-fence-x") + ((x * 5 + y * 3) % 4 ? "" : "-broken"),
+      else if (t.prop === "fence") list.push({id, kind:(t.propAnchor === "fence-y" ? "a-fence-y" : "a-fence-x") + (farmPreview ? "-c" : (x * 5 + y * 3) % 4 ? "" : "-broken"),
         x:x + .5, y:y + .5, building:null, active:true, decor:true});
       else if (t.propAnchor === "tractor") list.push({id, kind:"a-tractor", x:x + 1, y:y + 1, building:null, active:true, decor:true});
       else if (t.propAnchor === "car") list.push({id, kind:"a-car", x:x + 1, y:y + .5, building:null, active:true, decor:true});
@@ -1859,6 +1882,25 @@ const View = (() => {
         return;
       }
       if (!o.loot?.length) return;
+      // Three loot silhouettes: a weapon (above), one item (its own icon on the ground), a pile (a tied sack).
+      const n = o.loot.length === 1 ? itemIndex?.icons?.[o.loot[0].id] : undefined;
+      if (Number.isInteger(n) && itemAtlasReady()) {
+        const [sx, sy] = p(x, y, 3), cell = itemIndex.cell ?? 16, size = cell * 1.25;
+        shadow(x, y, 10, 4);
+        ctx.drawImage(itemAtlas, n % itemIndex.cols * cell, Math.floor(n / itemIndex.cols) * cell, cell, cell,
+          Math.round(sx - size / 2), Math.round(sy - size + 3), size, size);
+        return;
+      }
+      if (o.loot.length > 1) {
+        const [sx, sy] = p(x, y, 0);
+        shadow(x, y, 15, 6);
+        ctx.fillStyle = "#4f3f29"; ctx.beginPath(); ctx.ellipse(sx, sy - 7, 11, 8, 0, 0, Math.PI * 2); ctx.fill();   // sack body
+        ctx.fillStyle = "#8a7350"; ctx.beginPath(); ctx.ellipse(sx - 1, sy - 8, 9.5, 7, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#a88f66"; ctx.beginPath(); ctx.ellipse(sx - 3, sy - 10, 4, 3, 0, 0, Math.PI * 2); ctx.fill();
+        poly([[sx - 3, sy - 15], [sx + 3, sy - 15], [sx + 5, sy - 21], [sx - 5, sy - 21]], "#7a6444");               // neck
+        ctx.fillStyle = "#c9a56a"; ctx.fillRect(sx - 4, sy - 16, 8, 2);                                                // the tie
+        return;
+      }
     }
     if(kind==="crate" || kind==="drop") {
       const small=kind==="drop";
@@ -2092,7 +2134,7 @@ const View = (() => {
     return px >= left && px <= right && py >= top && py - 31 <= bottom;
   }
 
-  // A label over an infected next to the survivor (combat: "In range", "Recovering"...) is lifted above the survivor's head,
+  // A label over an infected next to the survivor (combat: "Counter!", "Down: hit it!"...) is lifted above the survivor's head,
   // so a message never hides the player's sprite. Labels over the survivor themselves already sit at playerLabelZ.
   const playerLabelZ = 62, survivorHeight = 50;
   function clearOfSurvivor(m, player) {
@@ -3195,10 +3237,33 @@ const View = (() => {
     ctx.restore();
   }
 
+  // Arcade: Eva asleep in the farmhouse bed (no lying sprite of her own yet): her standing sprite laid along the bed, a soft
+  // shadow, a dashed ring (red while infected are at her) and a slow "z".
+  // She lies along the bed's long axis: her head at the pillow end (world -y), centred on the mattress, sized to it.
+  function sleepingEva(a, state, x, y, scale, clock) {   // x, y: her own screen point (unused now the bed sets the frame)
+    const bed = state.world.objects.find(o => o.name === "Farmhouse bed") ?? a;
+    const [hx, hy] = p(bed.x, bed.y - .5), [fx, fy] = p(bed.x, bed.y + .5), [cx, cy] = p(bed.x, bed.y, 16);
+    const ux = hx - fx, uy = hy - fy, length = Math.hypot(ux, uy) || 1;
+    shadow(bed.x, bed.y, 15 * scale, 6, "#080e0988");
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.atan2(uy, ux) + Math.PI / 2);   // her up-vector onto the head-to-foot axis
+    ctx.translate(0, 6 * scale);                    // the sprite stands on its feet: move its middle to the bed's middle
+    microActor(Object.assign(Object.create(a), {moving:false, swing:0, resting:false, mode:"wait"}), false, state, true, 0, 0, scale * .8, clock);
+    ctx.restore();
+    const danger = (state.waves?.evaThreat ?? 0) > 0;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(uy, ux));   // always a pale dashed ring round the bed: she is the one to guard
+    ctx.strokeStyle = danger ? "#ff4b3a" : a.hp < 50 ? "#e8a04c" : "#b8d8b1"; ctx.globalAlpha = danger ? 1 : .85; ctx.lineWidth = 2.5; ctx.setLineDash([5, 3]);
+    ctx.beginPath(); ctx.ellipse(0, 0, length * .75, length * .38, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    if (!danger && Math.floor(clock * 1.5) % 3 !== 0) {
+      ctx.save(); ctx.font = "bold 10px monospace"; ctx.fillStyle = "#b8c7e0"; ctx.fillText("z", hx + 6, hy - 14 - (clock * 6 % 8)); ctx.restore();
+    }
+  }
   function actorBody(a, isPlayer, state, clock, inReach) {
     const alive = isPlayer || a.hp > 0;
     const [x, y] = p(a.x, a.y);
     const scale = actorScale(a);
+    if (!isPlayer && a.id === "eva" && a.mode === "asleep") { sleepingEva(a, state, x, y, scale, clock); return; }
     const posed = isPlayer && darkLook && charState === 2 && restPoses && restPoseFor(state, a);
     if (posed) { deferredPose = {a, state, clock}; return; }   // drawn after the furniture, so the sofa never hides it
     shadow(a.x, a.y, alive ? 11 * scale : 15, alive ? 5 : 7, "#080e09aa");
@@ -4044,7 +4109,8 @@ const View = (() => {
       const size = b.kind === "blood" ? 3 : 2;
       c.fillRect(bx,by-14-Math.max(-10,rise),size,size);
     }
-    if (id === "crow" && !session.crowGone) {
+    // the crow over the body at the start, and again while it is back (stand still); it hovers lower when you moved
+    if (id === "crow" && (!session.crowGone || session.crowReturn && session.clock < session.crowReturn.until)) {
       const flutter = Math.sin(session.clock*13)*5;
       const up = Math.sin(session.clock*13) > 0;
       afterlifePixels(c,up ? ["44.....44",".33...33.","..33333..","...3434..","...233..."] :
@@ -4319,7 +4385,12 @@ const View = (() => {
       if(!z.dormant&&onScreen(z.x,z.y)&&(menu&&!cave||visible(state,z.x,z.y,optics)))stack.push({kind:"enemy",obj:z,depth:z.x+z.y});
     }
     const npc=world.npc;
-    if(!npc.ridingVehicle&&onScreen(npc.x,npc.y)&&(menu&&!cave||visible(state,npc.x,npc.y,optics)))stack.push({kind:"npc",obj:npc,depth:npc.x+npc.y});
+    // Asleep, she is drawn only with her bed: a bed in another building is hidden, and she must not float without it.
+    const evaBed = npc.mode === "asleep" ? world.objects.find(o => o.name === "Farmhouse bed") : null;
+    // Asleep in the arena she is drawn whenever her bed is (the room is lit), never cut by the sight radius.
+    const evaSeen = menu && !cave || visible(state,npc.x,npc.y,optics);
+    const evaShown = evaBed ? !covered(evaBed) && (shown(evaBed.x, evaBed.y) || evaSeen) : evaSeen;
+    if(!npc.ridingVehicle&&onScreen(npc.x,npc.y)&&evaShown)stack.push({kind:"npc",obj:npc,depth:npc.x+npc.y});
     if(!player.vehicle)stack.push({kind:"player",obj:player,depth:player.x+player.y});
     if (!menu) for (const b of world.splats ?? []) {        // blood where blows landed: a few rects each, under everything
       if (!onScreen(b.x, b.y) || !shown(b.x, b.y)) continue;
@@ -4358,13 +4429,24 @@ const View = (() => {
       }
       else {
         const entity = entry.kind === "player" ? climbingPlayer(state, entry.obj) : entry.obj;
+        // Edge of sight (no lamp): infected fade in over the last 1.5 tiles of the radius instead of popping in and out.
+        const edge = entry.kind === "enemy" && !menu && !optics.lamp ? Math.min(1, Math.max(0, (optics.radius - Math.hypot(entity.x - player.x, entity.y - player.y)) / 1.5)) : 1;
+        if (edge < 1) { ctx.save(); ctx.globalAlpha *= Math.max(.15, edge); }
         actor(entity, entry.kind === "player", state, clock, entry.obj === reachable);
+        if (edge < 1) ctx.restore();
         if (entry.kind === "enemy" && entity === combatFocus && entity.hp > 0) {
-          const firearm = Sim.weaponData(state).firearm;
-          const label = entity !== reachable ? "Closing in" : Sim.weaponProblem(state) ||
-            (player.cooldown > 0 ? "Recovering" : firearm ? Math.round(Sim.aimChance(state, entity) * 100) + "% hit chance" : "In range");
-          lateMarkers.push([entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, entity.origin === "cinema-winner" ? "The El Gordo Winner" : (entity.exposed ?? 0) > state.elapsed ? "Counter!" :
-            (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" : (Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name + " · " : "") + label]);
+          // Only labels that ask for something: a counter, a downed infected, a weapon problem, the odds of a shot, a special's
+          // name. "In range" shows as the target ring, so plain melee in range draws no text over the fight.
+          const firearm = Sim.weaponData(state).firearm, inReach = entity === reachable;
+          const action = (entity.exposed ?? 0) > state.elapsed ? "Counter!" : (entity.downUntil ?? 0) > state.elapsed ? "Down: hit it!" :
+            inReach ? Sim.weaponProblem(state) || (firearm && player.cooldown <= 0 ? Math.round(Sim.aimChance(state, entity) * 100) + "% hit chance" : "") : "";
+          // Bosses always carry their name and phase: guarded, loose (shove it), burning or open to hits.
+          const phase = !entity.stats.boss ? "" : entity.guard ? (entity.guardBroken ? "Loose: shove!" : "Guarded") :
+            (entity.burnUntil ?? 0) > state.elapsed ? "Burning" : "Open";
+          const name = entity.origin === "cinema-winner" ? "The El Gordo Winner" : entity.stats.boss ? entity.stats.name + " · " + phase :
+            Data.specialInfected.firstSeen[entity.kind] ? entity.stats.name : "";
+          const label = entity.origin === "cinema-winner" ? name : [name, action].filter(Boolean).join(" · ");
+          if (label) lateMarkers.push([entity.x, entity.y, bigKind(entity.kind) ? 79 : 66, label]);
         }
         // Status over the survivor goes above the head (it used to sit at chest height and hide the sprite, worst when seated).
         if (entry.kind === "player" && state.sleepRun && player.sleeping) lateMarkers.push([player.x, player.y, playerLabelZ, "Sleeping · move to wake", "#b8c7e0", .85]);
@@ -4445,7 +4527,7 @@ const View = (() => {
           }
         }
       }
-      if(!npc.ridingVehicle&&visible(state,npc.x,npc.y,optics)&&npc.hp>0&&Sim.distance(player,npc)<4)marker(npc.x,npc.y,47,npc.mode==="injured"?"Eva · needs help":npc.mode==="follow"?"Eva · following":"Eva · waiting","#b8d8b1");
+      if(!npc.ridingVehicle&&visible(state,npc.x,npc.y,optics)&&npc.hp>0&&(Sim.distance(player,npc)<4||state.waves&&npc.mode==="asleep"))marker(npc.x,npc.y,47,npc.mode==="injured"?"Eva · needs help":npc.mode==="follow"?"Eva · following":npc.mode==="asleep"?(npc.hp<100?"Eva · "+Math.ceil(npc.hp)+"%":"Eva · asleep"):"Eva · waiting","#b8d8b1");
       if(state.showNoise&&state.noiseRings){
         for(const ring of state.noiseRings){
           const age=(state.elapsed-ring.t)/1.2;
@@ -4487,6 +4569,12 @@ const View = (() => {
         if (effect.shot) { if (fxReady()) drawShot(effect); continue; }
         if (effect.head) { if (fxReady()) drawFlyingHead(effect); continue; }
         if (effect.burst) { drawBurst(effect); if (fxReady()) drawSpray(effect); if (!effect.text) continue; }
+        if (effect.boss) {                                               // a boss phase change: large outlined words over it
+          const [x,y]=p(effect.x,effect.y,92+(effect.span-effect.life)*14);
+          ctx.globalAlpha=Math.min(1,effect.life*1.5);ctx.font="900 21px monospace";ctx.textAlign="center";ctx.lineWidth=4;ctx.strokeStyle="#140d08";
+          ctx.strokeText(effect.text,x,y);ctx.fillStyle=effect.color;ctx.fillText(effect.text,x,y);ctx.globalAlpha=1;ctx.lineWidth=1;
+          continue;
+        }
         const [x,y]=p(effect.x,effect.y,25+(1-effect.life)*23);
         ctx.globalAlpha=Math.min(1,effect.life*2);ctx.fillStyle=effect.color;ctx.font="800 15px monospace";ctx.textAlign="center";ctx.fillText(effect.text,x,y);ctx.globalAlpha=1;
       }
@@ -4645,5 +4733,5 @@ const View = (() => {
     c.font="700 10px monospace";c.fillStyle="#d6d7ba";c.textAlign="center";
     if(world.base)c.fillText("SHELTER",ox+10*unit,oy+40*unit+15);
   }
-  return {prepare,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing,autumn,groundCell};
+  return {prepare,setFarmPreview,setItemIcons,render,renderAfterlife,trauma:() => trauma,locate,minimap,mapPoint,visible,weaponIcon,equipmentPortrait,dressing,autumn,groundCell};
 })();

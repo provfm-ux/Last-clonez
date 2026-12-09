@@ -160,7 +160,7 @@ const Sim = (() => {
         active:true, solid:false, tint:.5, ...data});
     };
     addFixture("shelter-tap", 6.5, 43.5, "tap", "Kitchen tap", {reserve:Data.utilities.tapReserve});
-    addFixture("shelter-generator", 13.5, 45.5, "generator", "Shelter generator", {fuel:0, running:false, nextNoise:0});
+    addFixture("shelter-generator", 13.5, 45.5, "generator", "Shelter generator", {fuel:0, running:false, nextNoise:0, solid:true});   // a machine, not a floor mark
   }
 
   function stockFieldGear(world) {
@@ -1711,6 +1711,7 @@ const Sim = (() => {
   // Show hint asks for the marker, Survival never). `peek` returns the goal's place whatever the level (Show hint).
   function destinationFor(s, peek) {
     if (s.hideNavigation) return null;
+    if (s.waves && (s.waves.evaNear || s.waves.evaThreat > 0) && s.world.npc?.mode === "asleep") return {x:s.world.npc.x, y:s.world.npc.y};   // arcade: back to Eva
     const level = assistLevel(s), auto = peek || level === "guided" || level === "standard" && hintMarked(s);
     const goal = auto && s.world.region === Regions.home && pinnedGoal(s);
     const run = s.longHaul;
@@ -2058,13 +2059,19 @@ const Sim = (() => {
     }
   }
 
+  // A boss changing phase: big words over it and a jolt of screen shake, so the change reads without the message log.
+  // Visual only (no damage, hitbox or timing change).
+  function bossCue(s, z, text, color = "#ffd27a") {
+    s.effects.push({x:z.x, y:z.y, text, color, life:1.6, span:1.6, impact:.45, boss:true});
+  }
+
   // Damage that reaches a boss's hit points: nothing while guarded (it builds towards breaking the guard), double while lured.
   function bossDamage(s, z, amount) {
     if (!z.stats.boss) return amount;
     if (z.kind === "pip") {
       if (z.guard) {
         z.guardDmg = (z.guardDmg ?? 0) + amount;
-        if (z.guardDmg >= Data.pipFight.guardDamage) { z.guard = false; z.guardBroken = false; notify(s, Data.campaignText.pipCoat, true); }
+        if (z.guardDmg >= Data.pipFight.guardDamage) { z.guard = false; z.guardBroken = false; notify(s, Data.campaignText.pipCoat, true); bossCue(s, z, "COAT OFF · USE FIRE", "#ff9a4a"); }
         else notify(s, Data.campaignText.pipBraced);
         return 0;
       }
@@ -2080,7 +2087,7 @@ const Sim = (() => {
       if (!s.campaign?.chat.done && z.hp - dealt <= half) {
         dealt = Math.max(0, z.hp - half);
         z.guard = true;
-        notify(s, Data.campaignText.vicLocked, true);
+        notify(s, Data.campaignText.vicLocked, true); bossCue(s, z, "HELMET LOCKED", "#c9d6ae");
       }
       return dealt;
     }
@@ -2089,6 +2096,7 @@ const Sim = (() => {
       if (!z.guardBroken && z.guardDmg >= Data.fatHill.guardDamage) {
         z.guardBroken = true;
         notify(s, z.kind === "david" ? Data.campaignText.fathillVestLoose : Data.campaignText.fathillCoatLoose, true);
+        bossCue(s, z, "LOOSE · SHOVE IT", "#ffd27a");
       }
       return 0;
     }
@@ -2099,7 +2107,7 @@ const Sim = (() => {
     z.guard = false; z.guardBroken = false;
     const f = s.campaign?.fathill;
     if (!f) return;
-    if (z.kind === "david") { f.vest = true; notify(s, Data.campaignText.fathillVest, true); }
+    if (z.kind === "david") { f.vest = true; notify(s, Data.campaignText.fathillVest, true); bossCue(s, z, "VEST OFF", "#ffd27a"); }
     else if (z.kind === "pierwoman") { f.coat = true; z.docile = true; z.moving = false; z.alert = 0; notify(s, Data.campaignText.fathillCoat, true); }
   }
 
@@ -2728,13 +2736,10 @@ const Sim = (() => {
       !(z.lured > 0) && !Data.pursuit.unfollowed.includes(z.origin);
   }
 
-  // Whether this infected locks on when it sees you: a fixed share per pressure level, from a hash (no shared rng()).
+  // Whether this infected locks on once it gets within Data.pursuit.lockRange: every one that can pursue does (100%),
+  // except in the arcade siege, where they go for the house.
   function locksOn(s, z) {
-    if (!canPursue(z)) return false;
-    const share = Data.pursuit.lockShare[s.difficultyOptions?.pressure] ?? Data.pursuit.lockShare.standard;
-    let h = [...s.seed + ":lock:" + z.id].reduce((h,c) => Math.imul(h ^ c.charCodeAt(0),16777619) >>> 0,2166136261);
-    h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); h = (h ^ h >>> 16) >>> 0;   // mix: similar ids, spread values
-    return h / 4294967296 < share;
+    return canPursue(z) && !s.waves && !Data.modes[s.difficulty]?.waves;
   }
 
   // Chasers close behind you (and every locked one) take the same crossing and arrive after their walk.
@@ -2913,7 +2918,7 @@ const Sim = (() => {
     if (distance(s.player,zombie) > 20) return;
     const kind = "zombie.common." + role;
     const cue = {kind,x:zombie.x,y:zombie.y,muffled:!lineOfSight(s,s.player,zombie),
-      entity:s.world.region+":"+zombie.id};
+      entity:s.world.region+":"+zombie.id, ...(role === "death" && zombie.kind === "screamer" ? {screamer:true} : {})};
     // Preserve the existing five-slot atmospheric queue for warnings and other cues.
     // Events share this queue, but idle and chase cannot evict an existing warning.
     if (s.sounds.length >= 5) {
@@ -3003,8 +3008,8 @@ const Sim = (() => {
     return spots.sort((a,b) => distance(a,center)-distance(b,center));
   }
 
-  // Arcade arena: Westfields farm, open field with hay bales. The player starts in the farmhouse by the bed; infected head for
-  // the house and the run is lost as soon as one reaches the bed. Travel is closed.
+  // Arcade arena: Westfields farm, open field with hay bales. The player starts in the farmhouse; Eva sleeps in the bed and
+  // never wakes. Infected head for the house; the run is lost if the survivor dies or infected kill Eva in her bed. Travel is closed.
   const arenaHouse = s => s.world.buildings.find(b => b.name === "Orchard farmhouse");
   const arenaBed = s => s.world.objects.find(o => o.name === "Farmhouse bed");
   function placeArena(s) {
@@ -3039,17 +3044,29 @@ const Sim = (() => {
     Object.assign(world, {width:size, height:size, tiles, objects, buildings:[house], homes:[], nest:null, routing:undefined, enemies:[],
       hotspots:world.hotspots.filter(inside).map(h => ({x:h.x - x0, y:h.y - y0})), start:{x:house.x + 5.5, y:house.y + 4.5},
       explored:new Uint8Array(size * size), initialPopulation:0, basePopulation:0});
-    world.npc.x = world.start.x; world.npc.y = world.start.y;
+    const bed = arenaBed(s), cfg = Data.waves.house;
+    world.npc = bed ? sleepingEva(bed) : Object.assign(world.npc, {x:world.start.x, y:world.start.y});
+    // The farmhouse prepares a defence: the pantry becomes a maintenance box, the seed cabinet a small reserve.
+    const box = (name, loot) => Object.entries(loot).map(([id, qty]) => ({id, qty, condition:100}));
+    const pantry = objects.find(o => o.name === "Farm pantry"), cabinet = objects.find(o => o.name === "Seed cabinet");
+    if (pantry) Object.assign(pantry, {name:cfg.kit.name, loot:box(cfg.kit.name, s.role === "builder" ? cfg.kit.builder : cfg.kit.loot)});
+    if (cabinet) Object.assign(cabinet, {name:cfg.reserve.name, loot:box(cfg.reserve.name, cfg.reserve.loot)});
     s.waypoint = "";
     World.sync(world);
     arenaProps(s);
   }
-  // Arena spawns: a ring of open ground 12 to 17 tiles from the house, away from the survivor.
+  // Eva in the arcade: asleep in the farmhouse bed for the whole run. She never wakes, moves or talks.
+  const sleepingEva = bed => ({id:"eva", name:"Eva", x:bed.x, y:bed.y, hp:100, mode:"asleep", path:[], moving:false, resting:true});
+  // Distance from a point to the farmhouse's outside wall (0 inside it).
+  function wallDistance(house, point) {
+    return Math.hypot(Math.max(house.x - point.x, 0, point.x - house.x - house.w), Math.max(house.y - point.y, 0, point.y - house.y - house.h));
+  }
+  // Arena spawns: open ground about five tiles out from the nearest outside wall (Data.waves.ring), never on top of the survivor.
   function arenaSpots(s) {
-    const house = arenaHouse(s), c = {x:house.x + house.w / 2, y:house.y + house.h / 2}, spots = [];
+    const house = arenaHouse(s), r = Data.waves.ring, spots = [];
     for (const t of s.world.tiles) {
-      const point = {x:t.x + .5, y:t.y + .5}, d = distance(point, c);
-      if (d >= 12 && d <= 17 && !t.solid && !t.building && t.surface !== "water" && distance(point, s.player) > 7 && World.clear(s.world, point.x, point.y)) spots.push(point);
+      const point = {x:t.x + .5, y:t.y + .5}, d = wallDistance(house, point);
+      if (d >= r.min && d <= r.max && !t.solid && !t.building && t.surface !== "water" && distance(point, s.player) > r.player && World.clear(s.world, point.x, point.y)) spots.push(point);
     }
     return spots;
   }
@@ -3091,27 +3108,41 @@ const Sim = (() => {
     World.sync(world);
   }
   // Waves mode: rounds of infected that come at the house, kills pay points, the stash opens between waves.
-  function newWaves() { return {wave:0, phase:"intermission", timer:Data.waves.intermission, budget:0, spawnTimer:0, points:0, kills:0}; }
-  const rushWave = wave => wave > 0 && wave % Data.waves.special === 0;
-  function waveCount(wave) {
-    const c = Data.waves.count, n = Math.round(c.base + c.linear * wave + c.square * wave * wave);
-    return rushWave(wave) ? Math.round(n * .6) : n;
+  const isDemo = s => Boolean(Data.modes[s?.difficulty]?.demo);
+  function newWaves(s) { return {wave:0, phase:"intermission", timer:isDemo(s) ? Data.waves.demo.firstWait : Data.waves.intermission, budget:0, spawnTimer:0, points:0, kills:0}; }
+  const runnerWave = wave => wave >= Data.waves.runnersFrom;
+  function waveCount(wave, demo = false) {
+    const c = Data.waves.count, d = Data.waves.demo;
+    if (demo) return Math.round(d.count.first + (d.count.last - d.count.first) * (Math.min(wave, d.last) - 1) / (d.last - 1));
+    return Math.min(c.max, Math.round(c.base + c.linear * wave));
   }
-  function waveHealth(wave) {
+  const waveSpawnEvery = wave => Math.max(Data.waves.spawnFloor, Data.waves.spawnEvery - Data.waves.spawnRamp * (Math.max(1, wave) - 1));
+  function waveHealth(wave, demo = false) {
     const h = Data.waves.hp;
-    return (1 + h.step * (Math.min(wave, h.until) - 1)) * h.growth ** Math.max(0, wave - h.until);
+    if (demo) return 1 + Data.waves.demo.hpStep * (Math.max(1, wave) - 1);
+    return Math.min(h.max, 1 + h.step * (Math.min(Math.max(1, wave), h.until) - 1) + h.late * Math.max(0, wave - h.until));
   }
   // A position-free hash per kill, so drops and words never touch the world rng.
-  const waveRoll = (s, salt) => (Math.imul(s.waves.kills * 31 + salt, 2654435761) >>> 0) / 4294967296;
+  // Each salt gets its own mixed hash, so the drop roll and the kind roll are independent (one shared multiplier made every drop Insta-Kill).
+  const waveRoll = (s, salt) => {
+    let h = Math.imul(s.waves.kills ^ Math.imul(salt + 1, 0x9e3779b1), 0x85ebca6b);
+    h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  };
   const waveScale = s => Data.modes[s.difficulty]?.waveScale ?? 1;   // Easy / Moderate / Hard
   const waveLiving = s => s.world.enemies.filter(z => z.hp > 0 && z.origin === "wave");
   function spawnWaveInfected(s) {
     const w = s.waves, spots = arenaHouse(s) && s.world.arenaProps ? arenaSpots(s) : (Atmosphere.arrivals[s.world.region] ?? []).flatMap(route => waveSpots(s, route));
     if (!spots.length) return false;
-    const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)], rush = rushWave(w.wave);
-    const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, rush ? "runners" : w.wave < 3 ? "walkers" : "mixed", rng, "wave");
-    if (rush && z.kind !== "runner") { z.kind = "runner"; z.stats = Data.infected.runner; }
-    z.hp = Math.round(z.stats.hp * waveHealth(w.wave) * waveScale(s));
+    const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)];
+    const demo = isDemo(s), walkersOnly = w.wave < (demo ? Data.waves.demo.mixFrom : 3);
+    const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, walkersOnly ? "walkers" : "mixed", rng, "wave");
+    if (z.kind === "runner") { z.kind = "walker"; z.stats = Data.infected.walker; }
+    const b = Data.waves.brutes, roll = demo ? 1 : rng();                  // later waves: walkers give way to brutes, then runners
+    const brute = !demo && w.wave >= b.from && roll < Math.min(b.max, (w.wave - b.from + 1) * b.perWave);
+    const runner = !demo && !brute && runnerWave(w.wave) && rng() < Data.waves.runnerShare;    // runners only from wave 50, never a whole wave
+    if (z.kind === "walker" && (brute || runner)) { z.kind = brute ? "brute" : "runner"; z.stats = Data.infected[z.kind]; }
+    z.hp = Math.round(z.stats.hp * waveHealth(w.wave, demo) * waveScale(s));
     const house = arenaHouse(s), target = house ? {x:house.x + house.w / 2, y:house.y + house.h / 2} : s.world.base?.door ?? s.player;   // straight into the farmhouse
     Object.assign(z, {alert:72, chaseX:target.x, chaseY:target.y, replan:0});
     s.world.enemies.push(z);
@@ -3160,8 +3191,9 @@ const Sim = (() => {
   }
   function collectDrop(s, kind) {
     const w = s.waves, cfg = Data.waves.drops;
-    if (!w || !cfg.kinds.includes(kind)) return false;
-    if (kind === "maxammo") for (const [id, qty] of Object.entries(cfg.ammo)) add(s.player.bag, id, qty);
+    if (!w || !cfg.kinds.includes(kind) && kind !== "aid") return false;
+    if (kind === "aid") s.player.hp = Math.min(100, s.player.hp + Data.waves.aid.heal);
+    else if (kind === "maxammo") for (const [id, qty] of Object.entries(cfg.ammo)) add(s.player.bag, id, qty);
     else if (kind === "doublepoints") w.doublepoints = cfg.doublepoints;
     else if (kind === "instakill") w.instakill = cfg.instakill;
     else if (kind === "nuke") {
@@ -3173,41 +3205,116 @@ const Sim = (() => {
     return true;
   }
   function updateWaves(s, dt) {
-    if (!Data.modes[s.difficulty]?.waves || s.mode !== "play") return;
-    const w = s.waves ??= newWaves(), cfg = Data.waves;
+    if (!Data.modes[s.difficulty]?.waves || s.mode !== "play" || s.player.hp <= 0) return;
+    const w = s.waves ??= newWaves(s), cfg = Data.waves, demo = isDemo(s);
+    if (w.phase === "complete") return;
     updateGore(s, dt);
     w.doublepoints = Math.max(0, (w.doublepoints ?? 0) - dt);
     w.instakill = Math.max(0, (w.instakill ?? 0) - dt);
     if (w.drops?.length) {
       for (const d of w.drops) d.life -= dt;
-      for (const d of w.drops) if (d.life > 0 && distance(d, s.player) <= cfg.drops.reach) { d.life = 0; collectDrop(s, d.kind); }
+      for (const d of w.drops) if (d.life > 0 && distance(d, s.player) <= cfg.drops.reach && (d.kind !== "aid" || w.phase === "intermission")) { d.life = 0; collectDrop(s, d.kind); }
+      if (w.phase === "active") for (const d of w.drops) if (d.kind === "aid") d.life = 0;   // the kit is for the break only
       w.drops = w.drops.filter(d => d.life > 0);
     }
     if (w.phase === "intermission") {
       w.timer -= dt;
       if (w.timer > 0) return;
-      w.wave++; w.phase = "active"; w.budget = Math.max(1, Math.round(waveCount(w.wave) * waveScale(s))); w.spawnTimer = 0;
-      notify(s, rushWave(w.wave) ? "Wave " + w.wave + ". Runners. Hold the doors." : "Wave " + w.wave + ". They are coming.", true);
+      w.wave++; w.phase = "active"; w.budget = Math.max(1, Math.round(waveCount(w.wave, demo) * waveScale(s))); w.spawnTimer = 0;
+      w.alerts = {}; w.evaThreat = 0;
+      clearWaveBodies(s);
+      notify(s, w.wave === Data.waves.runnersFrom ? "Wave " + w.wave + ". Runners join them. Hold the doors." : "Wave " + w.wave + ". They are coming.", true);
       return;
     }
-    const bed = arenaBed(s);
-    if (bed && s.player.hp > 0 && s.world.enemies.some(z => z.hp > 0 && z.origin === "wave" && distance(z, bed) < 1.5)) {
-      s.player.hp = 0; s.deathCause = "an infected that reached the bed";
-      notify(s, "They reached the bed.", true);
-      return;
-    }
+    openingAlerts(s);
+    if (evaDanger(s, dt)) return;
     const living = waveLiving(s).length;
     if (w.budget > 0) {
       w.spawnTimer -= dt;
-      if (w.spawnTimer <= 0 && living < cfg.cap && encounterSlots(s) > 0) {
-        w.spawnTimer = cfg.spawnEvery;
+      if (w.spawnTimer <= 0 && living < (demo ? cfg.demo.cap : cfg.cap) && encounterSlots(s) > 0) {
+        w.spawnTimer = demo ? cfg.spawnEvery : waveSpawnEvery(w.wave);
         if (spawnWaveInfected(s)) w.budget--;
       }
     } else if (living === 0) {
       const bonus = cfg.clearBonus.base + cfg.clearBonus.perWave * w.wave;
-      w.phase = "intermission"; w.timer = cfg.intermission; w.points += bonus;
+      w.phase = "intermission"; w.timer = demo ? cfg.demo.intermission : cfg.intermission; w.points += bonus; w.evaThreat = 0; w.evaNear = false;
+      if (s.world.npc?.mode === "asleep" && s.world.npc.hp < 100) { s.world.npc.hp = 100; notify(s, "Eva sleeps on. She is all right."); }
+      if (demo && w.wave >= cfg.demo.last) {                        // the demo is won: wave 20 cleared, survivor and Eva alive
+        w.phase = "complete"; w.timer = 0;
+        notify(s, "Wave " + w.wave + " cleared. Eva is safe. Demo complete.", true);
+        return;
+      }
       notify(s, "Wave " + w.wave + " cleared. +" + bonus + " points. Stash open.", true);
+      const aid = cfg.aid, house = arenaHouse(s);
+      if (s.difficulty === aid.mode && !w.aided && house && s.player.hp > 0 && s.player.hp <= aid.hp) {   // Easy: one kit per run
+        w.aided = true;
+        (w.drops ??= []).push({x:house.x + 5.5, y:house.y + 4.5, kind:"aid", life:cfg.intermission});
+        notify(s, "An emergency kit waits in the farmhouse. Take it before the next wave.", true);
+      }
+      if (w.wave === cfg.hundred.wave && !w.snored) {                // once per run, saved: a reload never plays it again
+        w.snored = true;
+        notify(s, cfg.hundred.line, true);
+        const eva = s.world.npc;
+        if (eva?.mode === "asleep") s.effects.push({x:eva.x, y:eva.y, text:cfg.hundred.snore, life:3, span:3, color:"#b8c7e0"});
+      }
     }
+  }
+  // A new wave starts: the dead of the last one go (actor and body). Anything they carried that nobody took stays on the
+  // ground as a plain drop, same spot, same items. Barricades, points, power-ups and Eva are untouched.
+  function clearWaveBodies(s) {
+    const world = s.world;
+    world.enemies = world.enemies.filter(z => z.hp > 0 || z.origin !== "wave");
+    world.objects = world.objects.filter(o => !(o.corpse && o.kind === "drop" && !o.loot?.length));
+    for (const o of world.objects) if (o.corpse && o.kind === "drop") { delete o.corpse; o.name = "Dropped items"; }
+    world.gore = [];
+  }
+  // Door and window warnings, on screen (not only by sound): once when infected start on an opening, once when it gives way.
+  function openingAlerts(s) {
+    const w = s.waves, house = arenaHouse(s);
+    if (!house) return;
+    w.alerts ??= {};
+    for (const z of waveLiving(s)) {
+      const o = z.bash && s.world.objects.find(o => o.id === z.bash);
+      if (!o || o.building !== house.id || w.alerts[o.id]) continue;
+      w.alerts[o.id] = "hit";
+      notify(s, (o.kind === "window" ? "WINDOW" : "DOOR") + ": they are breaking in.", true);
+    }
+    for (const o of s.world.objects) if (w.alerts[o.id] === "hit" && o.broken) {
+      w.alerts[o.id] = "broken";
+      notify(s, (o.kind === "window" ? "WINDOW" : "DOOR") + " broken. They are inside.", true);
+    }
+  }
+  // Eva in her bed: infected must keep at her for Data.waves.eva.grace seconds to kill her. Pushing them back past `reach`
+  // (or staggering them) stops the danger; the next attack starts from zero. Old saves without her put her back in the bed.
+  // Seconds of attack Eva survives in one wave at this level.
+  const evaSeconds = s => Data.waves.eva.seconds[s.difficulty] ?? Data.waves.eva.seconds.waves;
+  function evaDanger(s, dt) {
+    const w = s.waves, cfg = Data.waves.eva, bed = arenaBed(s);
+    if (!bed) return false;
+    if (s.world.npc.mode === "away") s.world.npc = sleepingEva(bed);
+    const eva = s.world.npc;
+    if (eva.mode !== "asleep") return false;
+    const living = waveLiving(s), close = living.filter(z => distance(z, eva) < cfg.warn);
+    w.evaNear = close.length > 0;                          // the HUD and the arrow point at her while this holds
+    if (w.evaNear && !w.alerts?.eva) {                     // early warning, once a wave: time to get back to the bedroom
+      (w.alerts ??= {}).eva = true;
+      notify(s, "Infected heading for Eva's bed!", true);
+      hear(s, "near", close[0]);
+    }
+    const attacking = close.some(z => distance(z, eva) < cfg.reach && !(z.stagger > 0));
+    if (!attacking) { w.evaThreat = 0; return false; }
+    if (!w.evaThreat) notify(s, "EVA: they are at her bed. Drive them off!", true);
+    w.evaThreat = (w.evaThreat ?? 0) + dt;
+    eva.flash = .3;
+    eva.hp = Math.max(0, eva.hp - 100 / evaSeconds(s) * dt);   // drains only while one is at the bed; refilled when the wave is cleared
+    if (eva.hp > 0) return false;
+    Object.assign(eva, {hp:0, mode:"dead"});
+    w.evaLost = true;
+    s.deathCause = "infected that killed Eva in her bed";
+    notify(s, "Eva is dead. The farm has fallen.", true);
+    recordPlaytest(s, "death");
+    s.mode = "dead"; s.target = null; s.player.path = [];
+    return true;
   }
   function startWave(s) {
     if (!s.waves || s.waves.phase !== "intermission") return false;
@@ -3218,9 +3325,12 @@ const Sim = (() => {
     const w = s.waves, item = Data.waves.stash.find(entry => entry.id === id);
     if (!w || !item || w.phase !== "intermission") return false;
     if (w.points < item.price) { notify(s, "Not enough points."); return false; }
+    // A first firearm comes with a few rounds; buying the same gun again gives none, so ammo is still bought on its own.
+    const starter = item.starter && !s.player.bag.some(i => i.id === item.id) ? item.starter : null;
     w.points -= item.price;
     add(s.player.bag, item.id, item.qty ?? 1);
-    notify(s, "Bought " + Data.items[item.id].name + ".");
+    for (const [id, qty] of Object.entries(starter ?? {})) add(s.player.bag, id, qty);
+    notify(s, "Bought " + Data.items[item.id].name + (starter ? " with " + Object.entries(starter).map(([id, qty]) => qty + " " + Data.items[id].name).join(", ") : "") + ".");
     return true;
   }
   function openBox(s) {
@@ -3701,7 +3811,9 @@ const Sim = (() => {
     const p = s.player, inside = World.tileAt(s.world, p.x, p.y)?.building;
     const dark = isNight(s) && !(inside && hasPower(s, p));
     const fires = (s.world.underground || dark) ? s.world.objects.filter(o => o.active && o.kind === "campfire" && distance(p,o) <= 5) : null;
-    return {radius:(s.world.underground ? 1.25 : dark ? Data.nightSight.base + moonlight(s) * Data.nightSight.moon : 8.5) * trait(s,"sight"), lamp:activeLight(s),fires};
+    // Arcade arena by day: the whole farmhouse and its yard (sight 8.5 left Eva and infected across the room popping in and out).
+    const day = Data.modes[s.difficulty]?.arena ? Data.waves.arenaSight : 8.5;
+    return {radius:(s.world.underground ? 1.25 : dark ? Data.nightSight.base + moonlight(s) * Data.nightSight.moon : day) * trait(s,"sight"), lamp:activeLight(s),fires};
   }
 
   function canSee(s, x, y, optics = sight(s)) {
@@ -4396,7 +4508,7 @@ const Sim = (() => {
     if ((z.screamAt ?? 0) <= s.elapsed) {
       z.screamAt = s.elapsed + S.every;
       noise(s, z.x, z.y, S.radius);
-      hear(s, "alarm", z);
+      hear(s, "screamerAlarm", z);   // the W3 scream; soundscape falls back to the synth alarm while it is not ready
       s.effects.push({x: z.x, y: z.y - .3, text: "SCREAM", color: "#ffb08f", life: 1.1, impact: .25});
     }
     if (d < S.keepAway) {
@@ -4436,7 +4548,8 @@ const Sim = (() => {
     if (w.firearm) s.effects.push({x: p.x, y: p.y, text: "", life: .9, span: .9, shot: {dx: z.x - p.x, dy: z.y - p.y}});   // flash + smoke
     const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
     const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
-    const amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1) * ((s.waves?.instakill ?? 0) > 0 && z.origin === "wave" ? 100 : 1)) : 0;
+    let amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1)) : 0;
+    if (hit && (s.waves?.instakill ?? 0) > 0 && z.origin === "wave") amount = Math.max(amount, Math.ceil(z.hp));   // Insta-Kill: a landed hit kills
     const counter = hit && (z.exposed ?? 0) > s.elapsed;  // a freshly shaken-off infected takes a counter hit
     if (hit && !w.firearm) hear(s, cutting.has(item.id) ? "hitBlade" : "hitBlunt", z, z.hp - amount <= 0 ? 1.15 : 1, .03);
     const dealt = bossDamage(s, z, counter ? Math.round(amount * Data.grab.counterMult) : amount);
@@ -4976,7 +5089,8 @@ const Sim = (() => {
       if (seen || npcSeen) {
         z.alert = 8; z.chaseX = victim.x; z.chaseY = victim.y;
       }
-      if (seen && !z.locked && locksOn(s, z)) {          // locked on: it follows your trail from now on (Data.pursuit)
+      const lockClose = d <= Data.pursuit.lockRange && lineOfSight(s, z, p);   // only up close (2 tiles); not in the arcade siege
+      if (lockClose && !z.locked && locksOn(s, z)) {   // locked on: it follows your trail from now on (Data.pursuit)
         z.locked = true;
         if (!s.flags.lockWarned) { s.flags.lockWarned = true; notify(s, Data.pursuit.locked, true); }
       }
@@ -5003,6 +5117,7 @@ const Sim = (() => {
               if (p.grabbed > 0 && s.grab && s.grab.id !== z.id) pinnedBite(s, z);   // held by another: this one bites
               else if (!tryGrab(s, z)) hurt(s, z);
             }
+            else if (npc.mode === "asleep") npc.flash = .5;   // arcade: evaDanger drains her health at a fixed rate, not per hit
             else {
               npc.hp = Math.max(0, npc.hp - z.stats.damage * infectedDamage(s));
               npc.flash = .5;
@@ -5229,7 +5344,7 @@ const Sim = (() => {
     if (s.player.hp <= 0) {
       recordPlaytest(s, "death");
       s.deathCause ??= s.harm || "unknown causes";
-      s.afterlifePending = s.player.exposure > 0 && Afterlife.eligible(s,Math.random());
+      s.afterlifePending = Afterlife.eligible(s,Math.random());
       s.mode = "dead";
       s.target = null;
       s.player.path = [];
@@ -5535,7 +5650,7 @@ const Sim = (() => {
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
       waves:s.waves ? {wave:s.waves.wave, phase:s.waves.phase, timer:s.waves.timer, budget:s.waves.budget, spawnTimer:s.waves.spawnTimer,
         points:s.waves.points, kills:s.waves.kills, doublepoints:s.waves.doublepoints ?? 0, instakill:s.waves.instakill ?? 0,
-        drops:(s.waves.drops ?? []).map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life}))} : undefined,   // an arcade run picks up where it left off
+        drops:(s.waves.drops ?? []).map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})), ...(s.waves.snored ? {snored:true} : {}), ...(s.waves.aided ? {aided:true} : {})} : undefined,   // an arcade run picks up where it left off
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
         ridge:{nights:s.campaign.ridge.nights, night:s.campaign.ridge.night && {...s.campaign.ridge.night}}, eva:s.campaign.eva, grotto:s.campaign.grotto, fields:{...s.campaign.fields}, fathill:{...s.campaign.fathill}, chat:{...s.campaign.chat, log:s.campaign.chat.log.map(l => ({...l}))}, opt:[...s.campaign.opt], tide:{...s.campaign.tide}, epilogue:s.campaign.epilogue} : undefined,
       difficultyOptions:s.difficultyOptions, difficultyChanges:s.difficultyChanges,
@@ -5560,7 +5675,7 @@ const Sim = (() => {
       (data.ledgerRevision === undefined || [1,2,3,4,Chronicle.revision].includes(data.ledgerRevision)) &&
       Array.isArray(data.objects) && data.objects.length <= 1000 &&
       Array.isArray(data.enemies) && data.enemies.length <= 200 && Array.isArray(data.explored) && data.explored.length === mapSize &&
-      data.npc && ["injured", "follow", "wait", "refuge", "dead", "away"].includes(data.npc.mode);
+      data.npc && ["injured", "follow", "wait", "refuge", "dead", "away", ...(Data.modes[data.difficulty]?.arena ? ["asleep"] : [])].includes(data.npc.mode);
   }
 
   // Save migrations: migrations[n] upgrades a schema-n save to schema n+1.
@@ -5655,6 +5770,7 @@ const Sim = (() => {
         new Set(pins.map(pin => pin.id)).size !== pins.length) throw new Error("Invalid map pins.");
     s.mapPins = pins.map(({id,x,y,name,kind}) => ({id,x,y,name,kind}));
     const originalObjects = new Map(s.world.objects.map(o => [o.id, o]));
+    const arenaMap = Boolean(Data.modes[data.difficulty]?.arena);
     const addedKinds = new Set(["crate", "barrel", "campfire", "garden", "drop", "fence", "gate", "tent"]);
     const missingLegacyFixture = o => {
       const entry = Chronicle.entries[o.record];
@@ -5737,10 +5853,16 @@ const Sim = (() => {
             (original.kind === "car" || previous.x === o.x && previous.y === o.y) : foreignCar(o) || /^built\d+$/.test(o.id) && addedKinds.has(o.kind);
           const validMaterial = o.material === undefined || !original && o.kind === "fence" &&
             o.material === "stone" && o.boards === 0 && o.hp <= 225 && (!o.open || o.broken);
-          return validPosition(o) && validKind && validMaterial && validStation(o, original) && validCar(o, original) && typeof o.active === "boolean" && typeof o.solid === "boolean" &&
+          // Arcade farm: the 44x44 cut keeps trees on its last row; one that sits exactly where the map puts it is fine there.
+          const arenaTree = arenaMap && original?.kind === "tree" && original.x === o.x && original.y === o.y;
+          return (validPosition(o) || arenaTree) && validKind && validMaterial && validStation(o, original) && validCar(o, original) && typeof o.active === "boolean" && typeof o.solid === "boolean" &&
             (o.action === "loot" ? validBag(o.loot) : !o.loot || validBag(o.loot)) && (o.action !== "door" || validOpening(o, original));
         }) || !s.world.objects.every(o => savedIds.has(o.id) || missingLegacyFixture(o))) throw new Error("Invalid world data.");
-    if (!data.enemies.every(z => validPosition(z) && Data.infected[z.kind] && Number.isFinite(z.hp) && z.hp >= 0 && z.hp <= Math.max(88, Data.infected[z.kind].hp))) throw new Error("Invalid infected data.");
+    // Wave infected spawn with the wave's health multiplier (spawnWaveInfected); the same rule caps them on a reload.
+    const savedWave = Number.isInteger(data.waves?.wave) && data.waves.wave > 0 ? data.waves.wave : 1;
+    const maxHp = z => Math.max(88, Data.infected[z.kind].hp,
+      Data.modes[data.difficulty]?.waves && z.origin === "wave" ? Math.round(Data.infected[z.kind].hp * waveHealth(savedWave, Data.modes[data.difficulty].demo) * (Data.modes[data.difficulty].waveScale ?? 1)) : 0);
+    if (!data.enemies.every(z => validPosition(z) && Data.infected[z.kind] && Number.isFinite(z.hp) && z.hp >= 0 && z.hp <= maxHp(z))) throw new Error("Invalid infected data.");
     for (const key of ["elapsed", "minutes", "kills", "serial", "nextEvent"]) if (!Number.isFinite(data[key]) || data[key] < 0) throw new Error("Invalid game time or progress.");
     const pending = data.fungalAlert;
     if (pending != null) {
@@ -5865,14 +5987,16 @@ const Sim = (() => {
     }
     if (data.waves !== undefined) {
       const w = data.waves;
-      if (!w || !["intermission", "active"].includes(w.phase) || ![w.wave, w.budget, w.points, w.kills].every(v => Number.isInteger(v) && v >= 0) ||
+      if (!w || !["intermission", "active", ...(Data.modes[data.difficulty]?.demo ? ["complete"] : [])].includes(w.phase) || ![w.wave, w.budget, w.points, w.kills].every(v => Number.isInteger(v) && v >= 0) ||
           !Number.isFinite(w.timer) || !Number.isFinite(w.spawnTimer)) throw new Error("Invalid waves state.");
       const timer = v => v === undefined ? 0 : Number.isFinite(v) && v >= 0 && v <= 600 ? v : NaN;
       const drops = w.drops ?? [];
       if (!Array.isArray(drops) || drops.length > 50 || !drops.every(d => d && Number.isFinite(d.x) && Number.isFinite(d.y) && Number.isFinite(d.life) &&
-          Data.waves.drops.kinds.includes(d.kind)) || [timer(w.doublepoints), timer(w.instakill)].some(Number.isNaN)) throw new Error("Invalid waves state.");
+          (Data.waves.drops.kinds.includes(d.kind) || d.kind === "aid" && w.aided === true)) || [timer(w.doublepoints), timer(w.instakill)].some(Number.isNaN) ||
+          [w.snored, w.aided].some(v => v !== undefined && typeof v !== "boolean")) throw new Error("Invalid waves state.");
       s.waves = {wave:w.wave, phase:w.phase, timer:w.timer, budget:w.budget, spawnTimer:w.spawnTimer, points:w.points, kills:w.kills,
-        doublepoints:timer(w.doublepoints), instakill:timer(w.instakill), drops:drops.map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life}))};
+        doublepoints:timer(w.doublepoints), instakill:timer(w.instakill), drops:drops.map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})),
+        ...(w.snored ? {snored:true} : {}), ...(w.aided ? {aided:true} : {})};
     }
     if (s.campaign) s.campaign = restoreCampaign(data.campaign);
     if (data.guideStep !== undefined) {
@@ -5914,7 +6038,7 @@ const Sim = (() => {
     }
     s.mode = s.player.hp > 0 ? "play" : "dead";
     if (data.afterlifePending !== undefined && (typeof data.afterlifePending !== "boolean" ||
-        data.afterlifePending && (s.mode !== "dead" || s.player.exposure <= 0))) throw new Error("Invalid afterlife state.");
+        data.afterlifePending && (s.mode !== "dead" || !Afterlife.byInfected(s)))) throw new Error("Invalid afterlife state.");
     s.afterlifePending = data.afterlifePending ?? false;
     s.quiet = Boolean(data.quiet);
     s.zoom = Number.isFinite(data.zoom) ? clamp(data.zoom, .75, 1.75) : 1;
@@ -5937,7 +6061,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {startWave, buyWave, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {startWave, buyWave, waveKill, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

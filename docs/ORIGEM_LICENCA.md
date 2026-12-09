@@ -83,3 +83,16 @@ Feitas pelo autor do projeto com o gravador do telemóvel (dezembro de 2026), li
 `pain-light.mp3`, `pain-heavy.mp3`, `cough.mp3`, `breathless.mp3`, `drink.mp3`, `eat-2.mp3`, `effort.mp3`, `bitten.mp3`
 e as vozes de infetado `lcz_zombie_25` a `lcz_zombie_30` (gemido, bufar, grito, rosnar, gorgolejo, morte; "zombificadas":
 15% mais graves, mais escuras).
+
+### Pacote CC0 aprovado (dezembro de 2026, LCZ-020 a LCZ-023)
+Todos CC0-1.0. Fontes, recortes, edições e checksums SHA-256 em `docs/licencas_audio_cc0.json`. Nada é descarregado em
+tempo de execução.
+- `lcz_ouch_01.ogg`, `lcz_ouch_02.ogg`: EZduzziteh, Hurt sound effects (https://opengameart.org/content/hurt-sound-effects).
+  Dor forte e pesada (`painHard`, `painHeavy`), alternados sem repetir. `pain-light.mp3` fica para a dor leve.
+- `lcz_cansaco_3.ogg` (C3): SPAudiobooks, Freesound 843335. Um fôlego quando a corrida esgota a resistência (`breathless`).
+- `lcz_witch_3.ogg` (W3): mvVoiceActing, Freesound 218193. Grito de alerta do gritador (`screamerAlarm`), posicional; o alarme
+  sintético antigo toca só enquanto o W3 não está pronto.
+- `lcz_screamer_wilhelm.ogg`: recorte de qubodup (Freesound 813308) da gravação digitalizada por Craig Smith do arquivo da
+  USC (Freesound 675810). Não vem de um filme. Toca na morte de um gritador com 10% de probabilidade (sorteio só de áudio),
+  nunca por cima do W3 nem com outra voz de morte.
+- `pain-heavy.mp3` e `breathless.mp3` ficam no repositório mas deixaram de ser usados.

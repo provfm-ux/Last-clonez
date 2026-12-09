@@ -22,6 +22,7 @@ let beamOpacity = 1;
 let sheetsLoading = false;
 const labelTexts = [];
 let lastBlit = null;
+let spriteAlphas = null;                                                    // when an array: globalAlpha of each sprite blit and fillRect
 let opLog = null;                                                           // when an array: order of label texts and sprite blits                                                  // images report their size but are still downloading
 const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
   get(t, k) { if (k in t) return t[k]; if (k === "canvas") return {width: 1280, height: 720}; if (k === "measureText") return () => ({width: 10});
@@ -33,6 +34,7 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
       if (k === "fillText") labelTexts.push({text: args[0], alpha: t.globalAlpha, at: t.at});
       if (k === "translate") t.at = args;                                   // a label's anchor: marker() translates to it
       if (opLog && (k === "fillText" || k === "drawImage" && args.length === 9)) opLog.push(k === "fillText" ? "text:" + args[0] : "sprite");
+      if (spriteAlphas && (k === "drawImage" && args.length === 9 || k === "fillRect")) spriteAlphas.push(t.globalAlpha);
       if (k === "drawImage" && args.length === 3) t.drawn = args[0];          // what getImageData reads back
       if (k === "putImageData" && owner) owner.pixels = args[0].data;
       if (k === "putImageData") putLog.push(args[0].data);
@@ -529,12 +531,54 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   const z = r.world.enemies[0]; Object.assign(z, {kind:"walker", x:pl.x - .6, y:pl.y - .6, hp:40, dormant:false, alert:20, windup:0, swing:0, cooldown:9});
   r.world.enemies = [z]; pl.cooldown = 0; r.look = "dark"; View.render(r, 0, 1/60);
   const reach = Sim.attackTarget(r) === z;
+  labelTexts.length = 0; View.render(r, 0, 1/60);
+  check("rótulo de combate: um walker ao alcance com arma branca não leva texto (o anel do alvo chega)", reach && !labelTexts.length, labelTexts.map(l => l.text).join(" | "));
+  z.downUntil = r.elapsed + 5;
   opLog = []; View.render(r, 0, 1/60); const log = opLog; opLog = null;
-  const label = log.findIndex(e => /In range$/.test(e)), lastSprite = log.lastIndexOf("sprite");
+  const label = log.findIndex(e => /Down: hit it!$/.test(e)), lastSprite = log.lastIndexOf("sprite");
   check("rótulo de combate: desenhado depois de todos os sprites (não fica tapado pelo jogador ou por telhados)",
     reach && label >= 0 && label > lastSprite, "alvo " + reach + ", rótulo " + label + ", último sprite " + lastSprite);
   check("rótulo de combate: com um infetado ao alcance não há rótulos de objetos por cima", log.filter(e => e.startsWith("text:")).length === 1,
     log.filter(e => e.startsWith("text:")).join(" | "));
+}
+{ // três silhuetas de loot no chão: arma (a sua arte), um item (o seu ícone do atlas do inventário), vários (um saco atado)
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; r.world.enemies = []; const pl = r.player;
+  const per = fn => { const before = {...counts}; fn(); return Object.fromEntries(Object.keys(counts).map(k => [k, counts[k] - (before[k] || 0)])); };
+  const drop = loot => ({id:"test-drop", kind:"drop", name:"On the ground", x:pl.x + 1.5, y:pl.y + 1.5, active:true, solid:false, loot});
+  const with1 = (o, fn) => { r.world.objects.push(o); try { View.render(r, 0, 1/60); return per(() => View.render(r, 0, 1/60)); } finally { r.world.objects.pop(); } };
+  View.render(r, 0, 1/60); const plain = per(() => View.render(r, 0, 1/60));
+  const d = (a, k) => (a[k] || 0) - (plain[k] || 0);
+  View.setItemIcons(null);
+  const boxOne = with1(drop([{id:"bandage", qty:1}]));
+  View.setItemIcons({cell:16, cols:12, icons:{bandage:5}});
+  const one = with1(drop([{id:"bandage", qty:1}])), pile = with1(drop([{id:"bandage", qty:1}, {id:"water", qty:1}]));
+  check("loot: um item no chão desenha o seu ícone (1 blit do atlas), não uma caixa", d(one, "drawImage") === 1 && d(one, "fill") < d(boxOne, "fill"),
+    "blits " + d(one, "drawImage") + ", fills " + d(one, "fill") + " vs caixa " + d(boxOne, "fill"));
+  check("loot: vários itens são um saco atado (elipses, sem blit), diferente do item único e da caixa", d(pile, "drawImage") === 0 && d(pile, "ellipse") >= 4,
+    "elipses " + d(pile, "ellipse") + ", blits " + d(pile, "drawImage"));
+  View.setItemIcons(null);
+}
+{ // afterlife: o corvo volta a desenhar-se quando regressa (fica quieto)
+  const dead = Sim.createControl("survival", "carer", "shelter"); View.prepare(dead.world);
+  const crow = context.Afterlife.start(dead, .1, .42, "crow"); crow.crowGone = true;
+  const per = fn => { const before = {...counts}; fn(); return Object.fromEntries(Object.keys(counts).map(k => [k, counts[k] - (before[k] || 0)])); };
+  View.renderAfterlife(crow); const gone = per(() => View.renderAfterlife(crow));
+  crow.crowReturn = {until: crow.clock + 3, pecked: false}; const back = per(() => View.renderAfterlife(crow));
+  check("afterlife: o corvo volta a ver-se quando regressa", (back.fillRect || 0) > (gone.fillRect || 0), (gone.fillRect || 0) + " -> " + (back.fillRect || 0));
+}
+{ // bosses: o rótulo diz sempre o nome e a fase; a mudança de fase desenha-se grande, com contorno
+  const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; const pl = r.player;
+  const z = r.world.enemies[0];
+  Object.assign(z, {kind:"pip", stats:context.Data.infected.pip, hp:320, guard:true, guardDmg:0, x:pl.x + .7, y:pl.y, dormant:false, alert:20, windup:0, swing:0, cooldown:9});
+  r.world.enemies = [z]; r.target = z; pl.cooldown = 0;
+  const labels = () => { View.render(r, 0, 1/60); labelTexts.length = 0; View.render(r, 0, 1/60); return labelTexts.map(l => l.text); };
+  const guarded = labels(); z.guard = false; z.burnUntil = r.elapsed + 5; const burning = labels(); z.burnUntil = 0; const open = labels();
+  check("boss: o rótulo mostra nome e fase (Guarded, Burning, Open)", guarded.some(t => /^Pip · Guarded/.test(t)) && burning.some(t => /^Pip · Burning/.test(t)) && open.some(t => /^Pip · Open/.test(t)),
+    [guarded, burning, open].map(a => a.join("/")).join(" | "));
+  r.effects.push({x:z.x, y:z.y, text:"COAT OFF · USE FIRE", color:"#ff9a4a", life:1.6, span:1.6, impact:.45, boss:true});
+  const before = {...counts}; View.render(r, 0, 1/60);
+  check("boss: a mudança de fase desenha texto grande com contorno", (counts.strokeText || 0) - (before.strokeText || 0) >= 1);
+  r.effects.length = 0;
 }
 { // rótulos de objetos: tamanho fixo no ecrã com zoom e meio transparentes quando tapam o sobrevivente
   const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.look = "dark"; r.world.enemies = []; const pl = r.player;
@@ -561,8 +605,9 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
   Sim.wake(r); r.wakePose = null;
   const z = Sim.createControl("survival", "carer", "shelter").world.enemies[0];
   Object.assign(z, {kind:"walker", x:pl.x + .8, y:pl.y + .8, hp:40, dormant:false, alert:20, windup:0, swing:0, cooldown:9});
+  z.downUntil = r.elapsed + 5;
   r.world.enemies = [z]; r.target = z; pl.cooldown = 0; View.render(r, 0, 1/60); labelTexts.length = 0; View.render(r, 0, 1/60);
-  const combat = labelTexts.find(l => /In range$|Recovering$|Closing in$/.test(l.text));
+  const combat = labelTexts.find(l => /Down: hit it!$/.test(l.text));
   check("mensagens: o rótulo de combate de um infetado à frente não tapa a cabeça do sobrevivente", combat && combat.at[1] + 17 <= head + 1,
     combat ? combat.text + " " + combat.at + " cabeça " + head.toFixed(1) : "sem rótulo");
 }
@@ -1193,5 +1238,41 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
     e === null && short > tiles.length * .5 && tall > 10 && same && road?.[0] === 1 && View.groundCell(indoor) === null,
     `${short} curta, ${tall} alta de ${tiles.length}, estrada ${road}` + (e ? " " + e : "")); }
 
+// Arcade: Eva asleep in the farmhouse bed is drawn laid down (rotated), with or without infected at her, in both looks.
+{ const a = Sim.createControl("waves", "carer", "shelter"); View.prepare(a.world); let e = null;
+  a.player.x = a.world.npc.x + 1; a.player.y = a.world.npc.y;
+  const before = rotations.length;
+  for (const look of ["dark", "classic"]) for (const threat of [0, 2]) {
+    a.look = look; a.waves = {wave:1, phase:"active", timer:0, budget:1, spawnTimer:9, points:0, kills:0, evaThreat:threat};
+    try { for (let i = 0; i < 3; i++) View.render(a, i / 60, 1 / 60); } catch (x) { e = x.stack.split("\n").slice(0, 2).join(" | "); }
+  }
+  check("arcade: Eva asleep in the bed draws without errors, laid down", e === null && a.world.npc.mode === "asleep" && rotations.length > before, e ?? "");
+}
+// Edge of sight (no lamp): an infected near the sight radius is drawn faded, one close by at full strength (no pop-in).
+{ const r = Sim.createControl("survival", "carer", "shelter"); View.prepare(r.world); r.minutes = 12 * 60; r.player.lightUid = null;
+  const p = r.player, radius = Sim.sight(r).radius;
+  let dir = null;                                         // an open spot outdoors with a clear line out to the radius
+  for (let y = 4; y < r.world.height - 4 && dir === null; y += 3) for (let x = 4; x < r.world.width - 4 && dir === null; x += 3) {
+    if (!World.clear(r.world, x + .5, y + .5) || World.tileAt(r.world, x + .5, y + .5)?.building) continue;
+    p.x = x + .5; p.y = y + .5;
+    for (let a = 0; a < Math.PI * 2 && dir === null; a += .4) {
+      const ok = d => Sim.canSee(r, p.x + Math.cos(a) * d, p.y + Math.sin(a) * d) && World.clear(r.world, p.x + Math.cos(a) * d, p.y + Math.sin(a) * d);
+      if (ok(2) && ok(radius - .3)) dir = a;
+    }
+  }
+  const z = World.infected(r.world, "edge-test", p.x, p.y, "walkers", () => .5, "test");
+  r.world.enemies = [z];
+  const faded = d => { z.x = p.x + Math.cos(dir) * d; z.y = p.y + Math.sin(dir) * d; spriteAlphas = []; View.render(r, 0, 1 / 60);
+    const n = spriteAlphas.filter(v => v > .1 && v < .6).length; spriteAlphas = null; return n; };
+  const edge = dir === null ? -1 : faded(radius - .3), close = dir === null ? -1 : faded(2);
+  check("borda da visão: infetado no limite desenhado esbatido, perto a cheio", dir !== null && edge > close, "esbatidos " + edge + " vs " + close); }
+// Preview C (?farm=c): plain farm ground and the pale outlined fence draw without errors; off again, the default art is back.
+{ let e = null; View.setFarmPreview(true);
+  const c = Sim.createControl("waves", "carer", "shelter"); View.prepare(c.world); c.look = "dark";
+  try { for (let i = 0; i < 3; i++) View.render(c, i / 60, 1 / 60); } catch (x) { e = x.stack.split("\n").slice(0, 2).join(" | "); }
+  View.setFarmPreview(false); View.prepare(c.world);
+  try { View.render(c, 0, 1 / 60); } catch (x) { e = e ?? x.stack.split("\n").slice(0, 2).join(" | "); }
+  check("farm preview C: draws without errors, and switches back off", e === null, e ?? "");
+}
 console.log(failures ? "\n" + failures + " FALHA(S)" : "\nTudo OK");
 process.exit(failures ? 1 : 0);

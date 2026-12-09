@@ -106,6 +106,7 @@
   let crossing = null, deathOfferUntil = null;
   const afterlifeOfferMs = 12000;
   let audio, muted = read(soundKey) === "1";
+  try { View.setFarmPreview(new URLSearchParams(location.search).get("farm") === "c"); } catch {}   // preview C, see view.js
   state.mode = "menu";
   View.prepare(state.world);
 
@@ -327,6 +328,18 @@
     }
   }
 
+  // On a phone the hints name the on-screen buttons, not keys: "Attack (Space)" -> "Attack", "Take bat (F)" -> "Take bat (tap Use)",
+  // "(or press F)" goes. Desktop text is untouched.
+  const touchButtons = {Space:"Attack", X:"Shove", Shift:"Run", F:"Use", I:"Inventory"};
+  function forTouch(text) {
+    if (!text || !$("touch-controls").offsetParent) return text;
+    return text.replace(/ \(or press (?:Space|X|Shift|F|I)\)/g, "").replace(/: (Use|Attack|Shove|Run|Inventory) \((?:Space|X|Shift|F|I)\)/g, ": tap $1")
+      .replace(/([A-Za-z]+) \((Space|X|Shift|F|I)\)/g, (all, word, key) => word === touchButtons[key] ? word : word + " (tap " + touchButtons[key] + ")")
+      .replace(/press Use or tap Use/g, "tap Use")
+      .replace("Move with WASD or the arrows, or drag", "Drag").replace(", press F nearby,", ",").replace("Open Pack or press I", "Open Inventory")
+      .replace("Attack or Space", "Attack").replace(/ or press [A-Z]\b/g, "");
+  }
+
   function prologueText() {
     const P = Data.prologue, p = state.player, inside = b => b && World.tileAt(state.world,p.x,p.y)?.building === b.id;
     if (lesson.stage === 0) {
@@ -404,7 +417,12 @@
     close(false);
     deathOfferUntil = null;
     afterlifeResult = "";
-    afterlife = Afterlife.start(state);
+    // Recently played death games are skipped, so a run of deaths does not replay the same one (Chardonnay stays rare).
+    const recentKey = "clonez-afterlife-recent";
+    let recent = []; try { recent = JSON.parse(read(recentKey) ?? "[]"); } catch {}
+    if (!Array.isArray(recent)) recent = [];
+    afterlife = Afterlife.start(state, Math.random(), Math.random(), null, recent.filter(id => Object.hasOwn(Afterlife.games, id)));
+    write(recentKey, JSON.stringify([afterlife.id, ...recent.filter(id => id !== afterlife.id)].slice(0, 3)));
     updateHud();
   }
 
@@ -459,15 +477,22 @@
   // Arcade save: one slot of its own. Written on the usual autosave, at each break between waves, on Return to main menu and
   // when the tab is hidden; deleted when the survivor dies (no reload past a death) and when a new arcade run starts.
   const arcadeSaveKey = "clonez-arcade-save-v1";
+  // The 20-wave demo (window.CLONEZ_DEMO in the demo file, or ?demo=1): its own slot and best, never the arcade's or the main save.
+  const demoMode = (() => { try { return window.CLONEZ_DEMO === true || new URLSearchParams(location.search).get("demo") === "1"; } catch { return false; } })();
+  const demoSaveKey = "clonez-demo-save-v1";
+  const slotKey = (mode = state.difficulty) => Data.modes[mode]?.demo ? demoSaveKey : arcadeSaveKey;
   function forget(key) { try { localStorage.removeItem(key); } catch {} }
-  function arcadeSaved() {
-    try { const d = JSON.parse(read(arcadeSaveKey) || "null"); return d && Data.modes[d.difficulty]?.parallel && d.waves ? d : null; } catch { return null; }
+  function arcadeSaved(key = arcadeSaveKey) {
+    try {
+      const d = JSON.parse(read(key) || "null");
+      return d && Data.modes[d.difficulty]?.parallel && d.waves && Boolean(Data.modes[d.difficulty].demo) === (key === demoSaveKey) ? d : null;
+    } catch { return null; }
   }
   const arcadeLabel = d => "Wave " + Math.max(1, d.waves.wave) + " · " + (arcadeLevels[d.difficulty]?.name ?? "") + " · " + d.waves.points + " pts";
   function saveArcade() {
     nextSave = state.elapsed + 12;
-    if (state.mode === "dead" || state.player.hp <= 0) { forget(arcadeSaveKey); arcadeTitle(); return true; }
-    const ok = write(arcadeSaveKey, JSON.stringify(Sim.snapshot(state)));
+    if (state.mode === "dead" || state.player.hp <= 0 || state.waves?.phase === "complete") { forget(slotKey()); arcadeTitle(); return true; }
+    const ok = write(slotKey(), JSON.stringify(Sim.snapshot(state)));
     $("save-status").textContent = ok ? "ARCADE · SAVED" : "ARCADE · NOT SAVED";
     return true;
   }
@@ -477,40 +502,88 @@
     if (detail) detail.textContent = d ? "Saved run: " + arcadeLabel(d) + " · continue or start again" :
       "Arcade waves at the farm · Easy, Moderate or Hard · No story, no journal";
   }
-  function resumeArcade() {
-    const d = arcadeSaved();
+  function resumeArcade(key = arcadeSaveKey) {
+    const d = arcadeSaved(key);
     try {
       if (!d) throw new Error("No arcade run.");
       activate(Sim.restore(d));
       Sim.notify(state, arcadeLabel(d) + ". Back at the farm.");
       wakeSound();
-    } catch {
-      forget(arcadeSaveKey); arcadeTitle();
-      show("Arcade run unavailable", "<p>This arcade run was saved by an older version of the farm and cannot be loaded. Start a new one.</p>" +
-        button("Choose difficulty", "waves-menu", false, "primary"), "save");
+    } catch (error) {
+      // Never delete the slot on a failed load: the run stays saved until the survivor dies or a new arcade run starts.
+      arcadeTitle();
+      show("Arcade run not loaded", "<p>The saved arcade run could not be loaded" + (d ? " (" + esc(arcadeLabel(d)) + ")" : "") + ". It is still saved.</p>" +
+        "<p class=\"level-note\">Reason: " + esc(error?.message || "unknown") + "</p>" +
+        '<div class="item-actions">' + (d ? button("Try again", key === demoSaveKey ? "demo-continue" : "waves-continue", false, "primary") : "") +
+        button(key === demoSaveKey ? "Back" : "Choose difficulty", key === demoSaveKey ? "demo-title" : "waves-menu") + "</div>", "save");
     }
+  }
+  // Demo title: one tap to play. Continue only with a demo run saved in this browser.
+  function demoTitle() {
+    $("hero").hidden = true;
+    const d = arcadeSaved(demoSaveKey);
+    show("Last CloneZ • 20-Wave Demo", "<p>Keep Eva safe for 20 waves.</p>" +
+      '<div class="item-actions death-actions">' + button("Play demo", "waves-mode-wavesdemo", false, "primary") +
+      (d ? button("Continue demo · " + arcadeLabel(d).replace(/ · [^·]* · /, " · "), "demo-continue") : "") +
+      button(muted ? "Sound: off" : "Sound: on", "demo-sound") + "</div>" +
+      '<p class="level-note">Saves stay in this browser. Pause any time from the top bar.</p>', "demo-title");
+    body.querySelector('[data-action="waves-mode-wavesdemo"]')?.focus();
+  }
+  function demoComplete() {
+    const w = state.waves, secs = Math.round(state.elapsed), best = bestWave();
+    forget(demoSaveKey);
+    show("Demo complete", "<p>Eva slept through all " + Data.waves.demo.last + " waves.</p>" +
+      "<p>Waves cleared: " + w.wave + " · Points: " + w.points + " · Kills: " + w.kills + " · Time: " + Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0") +
+      " · Best: wave " + best + "</p>" +
+      '<div class="item-actions death-actions">' + button("Play again", "waves-mode-wavesdemo", false, "primary") + button("Back", "demo-title") + "</div>", "dead");
   }
   function arcadeOver() {
     const w = state.waves, best = bestWave(), level = arcadeLevels[state.difficulty];
-    show("The farm has fallen", "<p>" + esc(state.deathCause ? "Killed by " + state.deathCause : "Overrun") + ".</p>" +
+    const evaLost = state.world.npc?.id === "eva" && state.world.npc.mode === "dead";
+    show("The farm has fallen", "<p>" + esc(evaLost ? "The infected killed Eva in her bed" : state.deathCause ? "Killed by " + state.deathCause : "Overrun") + ".</p>" +
       "<p>Reached wave " + w.wave + " with " + w.kills + " kills and " + w.points + " points. Best on " + (level?.name ?? "this level") + ": wave " + best + ".</p>" +
       '<div class="item-actions death-actions">' + button("Play again · " + (level?.name ?? ""), "waves-mode-" + state.difficulty, false, "primary") +
-      button("Back to main menu", "new") + button("Share your run", "share-run") + "</div>", "dead");
+      button(demoMode ? "Back" : "Back to main menu", demoMode ? "demo-title" : "new") + button("Share your run", "share-run") + "</div>", "dead");
     body.querySelector('[data-action="waves-mode-' + state.difficulty + '"]')?.focus();
   }
+  // Arcade guide: the goal, Eva's bed, waves and points, the stash, power-ups, the house and the controls. Shown before the first
+  // wave of a fresh run (Start button) and from the help button during any arcade run. Never on Continue.
+  function arcadeGuide(mode = state?.difficulty, first = false) {
+    const W = Data.waves, demo = Data.modes[mode]?.demo, secs = W.eva.seconds[mode] ?? W.eva.seconds.waves, easy = mode === W.aid.mode;
+    const goal = demo ? "Keep Eva safe for 20 waves. Clear wave 20 with you and Eva alive to win." :
+      "Survive as many waves as you can. The run ends if you die or the infected kill Eva.";
+    show(first ? "How to play · Kill zombies" : "How to play · Arcade", '<div class="arcade-guide"><p><strong>' + goal + "</strong></p>" +
+      "<h3>Eva</h3><ul><li>Eva sleeps in the farmhouse bed, marked by a ring and an arrow. She never wakes up.</li>" +
+      "<li>An infected within " + W.eva.warn + " tiles of her bed sets off a warning: INFECTED NEAR EVA.</li>" +
+      "<li>Infected at her bed drain her health: " + secs + " s of attack and she dies. Drive them off to stop it. Her health comes back when the wave is cleared.</li></ul>" +
+      "<h3>Waves and points</h3><ul><li>The infected come from outside, about five tiles from the walls, and break doors and windows to get in.</li>" +
+      "<li>Every kill gives points; clearing a wave gives a bonus. The bar above the map shows the wave, infected left and points.</li>" +
+      "<li>Some kills drop a power-up. Walk over it before it fades: Max Ammo, Double Points, Insta-Kill or Kaboom.</li></ul>" +
+      "<h3>Between waves</h3><ul><li>The stash opens with weapons, ammo, planks, nails and medicine. The countdown stops while it is open.</li>" +
+      "<li>Close it to repair the house. Reopen it from Pause until the wave starts, or press Next wave now.</li>" +
+      "<li>Mystery box: a random weapon. Pack-a-Punch: a stronger equipped weapon, once.</li></ul>" +
+      "<h3>The house</h3><ul><li>Planks and nails are in the maintenance box by the entrance. Tap a door or window and choose Reinforce to barricade it.</li>" +
+      "<li>Bandages and a splint wait in the hall cupboard." + (easy ? " On Easy, finish a wave with " + W.aid.hp + " HP or less and an emergency kit (+" + W.aid.heal + " HP) appears once in the house." : "") + "</li></ul>" +
+      '<h3>Controls</h3><dl class="help-grid"><dt>Move</dt><dd>Drag the stick / WASD</dd><dt>Attack</dt><dd>Attack / Space</dd><dt>Shove</dt><dd>Shove / X</dd>' +
+      "<dt>Use, barricade</dt><dd>Tap the object / F</dd><dt>Run</dt><dd>Run / Shift</dd><dt>Weapons</dt><dd>Tap a belt slot / 1–4</dd><dt>Bandage</dt><dd>Health / R</dd></dl></div>" +
+      (first ? button("Start", "waves-intro", false, "primary") : ""), first ? "eva-intro" : "help");
+    if (first) body.querySelector('[data-action="waves-intro"]')?.focus();
+  }
+  const showEvaIntro = mode => arcadeGuide(mode, true);
   function startWaves(mode) {
-    forget(arcadeSaveKey);
+    forget(slotKey(mode));
     write(arcadeKey, mode);
     const previous = $("difficulty").value;
     runLevel = null;
     $("difficulty").value = mode; $("start-point").value = "shelter";
     start(false, true);
+    if (state.world.npc?.mode === "asleep") { Sim.notify(state, Data.modes[mode]?.demo ? "Keep Eva safe for 20 waves." : "Eva is asleep in the bed. Keep the infected away from her.", true); showEvaIntro(mode); }
     $("difficulty").value = previous;
     rememberSetup();
   }
   function deathSummary() {
     deathOfferUntil = null;
-    if (arcade() && state.waves) { forget(arcadeSaveKey); arcadeTitle(); return arcadeOver(); }
+    if (arcade() && state.waves) { forget(slotKey()); arcadeTitle(); return arcadeOver(); }
     const checkpoint = read(permadeathKey) !== "1" && dayCheckpoint();
     show("Your story ends here", "<p>" + esc(state.player.name) + " survived until day " + day() + " at " + time(state.minutes) +
       " and killed " + state.kills + " infected.</p>" +
@@ -592,7 +665,7 @@
     }
     const seed = enteredSeed ? Number(enteredSeed) : Math.floor(Math.random()*1000000000);
     const run = Sim.createControl(preset, role, startPoint, preset === "custom" ? customRules : undefined, {...profile,seed});
-    applyJournal(run);
+    if (!Data.modes[preset]?.parallel) applyJournal(run);   // arcade runs never read or spend the survival journal
     run.difficultyOptions = Sim.difficultyOptions(run, longHaul ? savedAssists() : levelSettings());
     runLevel = null;
     run.pinStory = preset !== "longhaul";
@@ -956,6 +1029,7 @@
     setSetupSurvivor(state.player);
     showStartDetail();
     updateHud();
+    if (demoMode) demoTitle();
   }
 
   function wakeSound() {
@@ -1156,13 +1230,17 @@
     const held = state.player.bag.find(item => Data.items[item.id].damage && (state.player.weaponUid === undefined ? item.id === state.player.weapon : item.uid === state.player.weaponUid));
     const pap = button(held && !held.pap ? "Pack-a-Punch " + Data.items[held.id].name + " · " + Data.waves.pap.price + " pts" : "Pack-a-Punch (unavailable)", "wave-pap", !held || held.pap || w.points < Data.waves.pap.price);
     waveShopOpen = true;
-    show("Stash", "<p>Wave " + w.wave + " cleared. " + w.points + " points. Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" + rows + box + pap + button("Next wave now", "wave-start"), "waves");
+    show("Stash", "<p>Wave " + w.wave + " cleared. " + w.points + " points. Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" +
+      '<p class="level-note">The countdown is paused while the stash is open. Close it to prepare the house; reopen it from Pause until the wave starts. Every purchase is saved at once.</p>' +
+      rows + box + pap + button("Next wave now", "wave-start"), "waves");
   }
   function hudGoal() {
     if (state.waves) {
       const w = state.waves, left = w.budget + state.world.enemies.filter(z => z.hp > 0 && z.origin === "wave").length;
-      if (!w.wave) return "First wave in " + Math.ceil(Math.max(0, w.timer)) + "s · find a weapon";
-      return "Wave " + w.wave + " · " + (w.phase === "intermission" ? "stash open" : left + " left") + " · " + w.points + " pts" +
+      if (!w.wave) return "First wave in " + Math.ceil(Math.max(0, w.timer)) + "s · keep Eva safe";
+      const evaHp = Math.ceil(state.world.npc?.mode === "asleep" ? state.world.npc.hp : 100);
+      const eva = (w.evaThreat ?? 0) > 0 ? "EVA ATTACKED " + evaHp + "% · " : w.evaNear ? "INFECTED NEAR EVA · " : evaHp < 100 ? "Eva " + evaHp + "% · " : "";
+      return eva + "Wave " + w.wave + " · " + (w.phase === "intermission" ? "stash open" : left + " left") + " · " + w.points + " pts" +
         ((w.doublepoints ?? 0) > 0 ? " · DOUBLE POINTS" : "") + ((w.instakill ?? 0) > 0 ? " · INSTA-KILL" : "");
     }
     const run = state.longHaul;
@@ -1177,7 +1255,7 @@
     const phase = state.waves?.phase;
     if (phase !== "intermission" && waveShopOpen) { waveShopOpen = false; if (phase === "active") close(); }
     if (phase === "intermission" && state.waves.wave > 0 && !waveShopOpen) waveShop();
-    if ((state.waves?.wave ?? 0) >= Data.waves.surviveWave) { try { localStorage.setItem("clonez-waves-survived", "1"); } catch {} }
+    if ((state.waves?.wave ?? 0) >= Data.waves.surviveWave && !Data.modes[state.difficulty]?.demo) { try { localStorage.setItem("clonez-waves-survived", "1"); } catch {} }
     const mapName = $("map-card-name"), regionName = Regions.definitions[state.world.region].name.toUpperCase();
     if (mapName && mapName.textContent !== regionName) mapName.textContent = regionName;
     state.hideNavigation = navigation === "discover";
@@ -1194,7 +1272,7 @@
     const radio = inRun ? Sim.radioChecklist(state) : "";
     const guide = inRun && $("guide-enabled").checked && Sim.assistLevel(state) !== "off";   // Survival: never
     const fullHint = [onScreen ? tip || (guide ? state.longHaul ? Sim.longHaulHint(state) : guideHints[state.guideStep] ?? "" : "") : "", radio].filter(Boolean).join(" · ");
-    const hint = fullHint === hiddenHint ? "" : fullHint;   // Hide: the hint stays away until the next one comes
+    const hint = fullHint === hiddenHint ? "" : forTouch(fullHint);   // Hide: the hint stays away until the next one comes
     $("hint-hide").hidden = !hint;
     $("onboarding").hidden = !goal && !hint;
     $("opening-skip").hidden = !(inRun && state.opening);
@@ -1231,7 +1309,7 @@
         "Use Attack or Space when you’re in reach. You can punch or pick up and equip the nearby bat.",
         "You’re ready. Start your own run from the title screen."
       ];
-      const P = Data.prologue, prologue = lesson.kind === "prologue", line = prologue ? prologueText() : prompts[lesson.stage];
+      const P = Data.prologue, prologue = lesson.kind === "prologue", line = forTouch(prologue ? prologueText() : prompts[lesson.stage]);
       if ($("lesson-text").textContent !== line) $("lesson-text").textContent = line;
       $("lesson-exit").textContent = prologue ? (lesson.stage < 2 ? P.skip : lesson.then ? P.start : P.finish) :
         lesson.stage === 6 ? "Finish introduction" : "Skip introduction";
@@ -1335,6 +1413,7 @@
   }
 
   function help() {
+    if (arcade() && state.waves) return arcadeGuide();
     show("How to play", "<p>Close the door and collect materials from the shelter crate. The clinic is to the north. Look for radio components at a workshop or police station.</p>" +
       '<dl class="help-grid"><dt>Move</dt><dd>Drag the stick / WASD</dd><dt>Run</dt><dd>Tap Run to toggle / Hold Shift</dd><dt>Attack</dt><dd>Attack / Space</dd><dt>Shove</dt><dd>Shove / X or Q</dd><dt>Interact</dt><dd>Tap an object or its label / F</dd><dt>List nearby actions</dt><dd>K</dd><dt>Equipment</dt><dd>Gear / G</dd><dt>Quick belt</dt><dd>Tap a slot / 1–4</dd><dt>Flashlight</dt><dd>L</dd><dt>Inventory</dt><dd>Inventory / I</dd><dt>Build</dt><dd>Build / B</dd><dt>Bandage</dt><dd>Health / R</dd><dt>Full screen</dt><dd>Shift+Enter</dd></dl>' +
       "<p>The ring marks an infected target within reach. Use Attack or tap the target to strike in place. Back away or shove when you see a warning triangle. Mouse clicks on a target can start a pursuit.</p>" +
@@ -1421,7 +1500,7 @@
   // Until assets/icons/items.json loads, or for an item drawn after the atlas, the old line icon stands in.
   let itemIcons = null;
   try {
-    fetch("assets/icons/items.json?v=" + itemIconsVersion).then(r => r.json()).then(index => { itemIcons = index; }).catch(() => {});
+    fetch("assets/icons/items.json?v=" + itemIconsVersion).then(r => r.json()).then(index => { itemIcons = index; View.setItemIcons(index); }).catch(() => {});
   } catch {}
   function itemIcon(id) {
     const n = itemIcons?.icons?.[id], d = Data.items[id];
@@ -1623,6 +1702,11 @@
       $("belt-label-" + index).textContent = label;
       $("belt-info-" + index).textContent = info;
       $("belt-icon-" + index).setAttribute("href", "#" + (item && (!d.damage || on) ? d.icon : "pack"));
+      // The inventory's pixel-art atlas (assets/icons/items.png) when it has this item; the line icon stands in until it loads.
+      const n = item && (!d.damage || on) ? itemIcons?.icons?.[id] : undefined, art = $("belt-art-" + index);
+      art.hidden = !Number.isInteger(n);
+      $("belt-icon-" + index).parentNode.style.display = art.hidden ? "" : "none";
+      if (!art.hidden) { art.style.setProperty("--ix", n % itemIcons.cols); art.style.setProperty("--iy", Math.floor(n / itemIcons.cols)); }
       control.classList.toggle("belt-empty", Boolean(id && !item));
       control.classList.toggle("belt-on", on);
       control.disabled = Boolean(id && !item);
@@ -2527,7 +2611,8 @@
     const intro = auto ? '<p class="auto-pause-note">Parent mode paused the game: ' + autoPause + " seconds with no touch or key, so we froze the apocalypse. " +
       "Kids? Doorbell? Something boiling over? Go. The infected will wait (they are very patient, being dead).</p>" +
       "<p>Nothing moves until you press Resume. Playing without interruptions? Turn parent mode off here, or change its delay in Pause or Options.</p>" : "<p>The game is paused.</p>";
-    const resume = button("Resume", "resume", false, "primary");
+    const resume = button("Resume", "resume", false, "primary") +
+      (arcade() && state.waves?.phase === "intermission" && state.waves.wave > 0 ? button("Stash", "wave-shop") : "");   // reopen it during the break
     // Short like most pause menus: Resume, Save and exit, then one door each for settings and the save file. Rarely used
     // switches live on the Settings screen, so the pause menu fits a phone without scrolling.
     show(auto ? "Paused (auto)" : "Paused", intro + '<div class="item-actions pause-resume">' + resume + (auto ? button("Turn off parent mode", "auto-pause-off") : "") + "</div>" +
@@ -2867,13 +2952,18 @@
     else if (action.startsWith("recipes-") && dialogView === "bag") crafting(action.slice(8));
     else if (action === "lookahead") { state.lookahead = state.lookahead === false; close(); settingsMenu(action); }
     else if (action === "exit-car") { if (Sim.exitVehicle(state)) close(); updateHud(); }
-    else if (action.startsWith("wave-buy-")) { Sim.buyWave(state, action.slice(9)); waveShop(); }
+    else if (action.startsWith("wave-buy-")) { if (Sim.buyWave(state, action.slice(9))) save(); waveShop(); }
+    else if (action === "wave-shop") waveShop();
     else if (action === "wave-start") { Sim.startWave(state); close(); }
     else if (action.startsWith("waves-mode-") && Data.modes[action.slice(11)]?.parallel) { close(); startWaves(action.slice(11)); }
     else if (action === "waves-continue") { close(); resumeArcade(); }
+    else if (action === "waves-intro") close();
+    else if (action === "demo-continue") { close(false); resumeArcade(demoSaveKey); }
+    else if (action === "demo-title") { close(false); titleScreen(); }
+    else if (action === "demo-sound") { $("sound-btn")?.click(); demoTitle(); }
     else if (action === "waves-menu") { close(); wavesMenu(); }
-    else if (action === "wave-box") { Sim.openBox(state); waveShop(); }
-    else if (action === "wave-pap") { Sim.upgradeWeapon(state); waveShop(); }
+    else if (action === "wave-box") { if (Sim.openBox(state)) save(); waveShop(); }
+    else if (action === "wave-pap") { if (Sim.upgradeWeapon(state)) save(); waveShop(); }
     else if (action.startsWith("mark-")) { Sim.markDestination(state, action.slice(5)); close(); updateHud(); }
     else if (action.startsWith("drive-")) { if (Sim.enterVehicle(state, state.world.objects[Number(action.slice(6))])) close(); updateHud(); }
     else if (action.startsWith("refuel-")) { Sim.refuel(state, state.world.objects[Number(action.slice(7))]); objectPanel(state.world.objects[Number(action.slice(7))]); }
@@ -3248,7 +3338,7 @@
     "shove-btn": shoveOrBrake, "pack-btn": bag, "gear-btn": gear, "craft-btn": crafting,
     "run-btn": () => { touchRun = !touchRun; if (touchRun) state.quiet = false; else state.dash = false; updateHud(); },
     "sneak-btn": () => { state.quiet = !state.quiet; state.dash = false; touchRun = false; updateHud(); },
-    "condition-bar": health, "close-dialog": close, "save-btn": () => save(true), "destination-btn": () => map(),
+    "condition-bar": health, "close-dialog": () => { close(); if (demoMode && state.mode === "menu") demoTitle(); }, "save-btn": () => save(true), "destination-btn": () => map(),
     "fullscreen-btn": toggleFullscreen,
     "roof-toggle": () => { state.roofsHidden = !state.roofsHidden; updateHud(); save(); },
     "zoom-in": () => { state.zoom = Math.min(1.75, (state.zoom || 1) + .15); updateHud(); },
@@ -3272,14 +3362,14 @@
   dialog.addEventListener("cancel", event => {
     event.preventDefault();
     if (dialogView === "afterlife-offer") skipAfterlife();
-    else close();
+    else { close(); if (demoMode && state.mode === "menu") demoTitle(); }   // the demo has no title page behind its dialog
   });
   const displayChanged = () => { resetInput(); updateDisplayMode(); };
   document.addEventListener("fullscreenchange", displayChanged);
   document.addEventListener("webkitfullscreenchange", displayChanged);
   $("quick-belt").innerHTML = Data.beltDefaults.map((_, slot) => '<button class="belt-slot" type="button" id="belt-' + slot +
-    '" aria-keyshortcuts="' + (slot + 1) + '"><kbd>' + (slot + 1) + '</kbd><svg class="icon" aria-hidden="true"><use id="belt-icon-' + slot +
-    '" href="#pack"/></svg><span id="belt-label-' + slot + '"></span><small id="belt-info-' + slot + '"></small></button>').join("");
+    '" aria-keyshortcuts="' + (slot + 1) + '"><kbd>' + (slot + 1) + '</kbd><i class="belt-glyph" aria-hidden="true"><svg class="icon"><use id="belt-icon-' + slot +
+    '" href="#pack"/></svg><i class="belt-art" id="belt-art-' + slot + '" hidden></i></i><span id="belt-label-' + slot + '"></span><small id="belt-info-' + slot + '"></small></button>').join("");
   Data.beltDefaults.forEach((_, slot) => $("belt-" + slot).addEventListener("click", () => useBelt(slot)));
 
   // A button focused by mouse or touch (Gear, then the dialog closing) must not take Space from Attack; Tab gives it back.
@@ -3454,6 +3544,7 @@
         }
       }
     } else idleSince = now;                             // menus, dialogs and hidden tabs: the idle clock starts again on resume
+    if (state.mode === "play" && state.waves?.phase === "complete" && !deathShown) { deathShown = true; demoComplete(); }
     if (state.mode === "dead" && !deathShown && !afterlife) {
       deathShown = true;
       afterlifeResult = "";
@@ -3552,6 +3643,7 @@
       addEventListener("keydown",wake);
     }
   } catch { afterlife = null; afterlifeDemo = false; }
+  if (demoMode) demoTitle();
   updateHud();
   requestAnimationFrame(frame);
 })();

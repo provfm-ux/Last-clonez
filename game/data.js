@@ -180,7 +180,7 @@ const Data = (() => {
   };
 
   const baseline = {count:65, mix:"mixed", hordes:"normal", damage:100, loot:100, needs:100, clock:2, startHour:8,
-    weather:"cycle", infection:"bites", care:"gradual", exposure:"on", powerDays:3, waterDays:2, afterlifeChance:95};
+    weather:"cycle", infection:"bites", care:"gradual", exposure:"on", powerDays:3, waterDays:2, afterlifeChance:90};
   const modes = {
     campaign:{...baseline, name:"Campaign · 30 Days", desc:"Follow the radio rumour across the region, one area and one clue at a time. Areas open on set days.", clock:1.6},
     survival:{...baseline, name:"Survival", desc:"The standard Cold Vale outbreak."},
@@ -201,29 +201,54 @@ const Data = (() => {
       afterlifeChance:0, count:0, hordes:"off", damage:50, loot:140, needs:30, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
     waves:{arena:true, name:"Kill zombies · Moderate", desc:"Arcade waves at the farm. Clear each wave, spend points at the stash, survive.", parallel:true, waves:true, waveScale:1,
       afterlifeChance:0, count:0, hordes:"off", damage:80, loot:140, needs:50, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
+    // 20-wave demo (its own file, its own save): the same farm and engine on a short curve of its own (Data.waves.demo).
+    wavesdemo:{arena:true, demo:true, name:"20-Wave Demo", desc:"Keep Eva safe for 20 waves.", parallel:true, waves:true, waveScale:1,
+      afterlifeChance:0, count:0, hordes:"off", damage:55, loot:140, needs:30, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true},
     waveshard:{arena:true, name:"Kill zombies · Hard", desc:"Arcade waves at the farm. More infected, tougher, and they hit hard.", parallel:true, waves:true, waveScale:1.3,
       afterlifeChance:0, count:0, hordes:"off", damage:120, loot:140, needs:70, infection:"off", exposure:"off", powerDays:-1, waterDays:-1, noStarve:true}
   };
   // Waves mode (sim.js updateWaves): budget grows each wave; kills pay points; the stash sells between waves, CoD Zombies style.
   const waveRules = {
-    // Infected per wave: base + linear*R + square*R^2, a house-sized take on the community fit of CoD round counts
-    // (about 0.084R^2 + 0.2R + 22). Every `special` wave is a runner rush (CoD dog rounds): 60% of the count, all runners.
-    count:{base:5, linear:2, square:.12}, special:5, spawnEvery:1.4, cap:14, intermission:25, surviveWave:5,
-    // Health like CoD: +10% a wave up to wave 9, then x1.1 a wave.
-    hp:{step:.1, until:9, growth:1.1},
+    // Endless Siege balance (test values): infected per wave grow linearly to a ceiling (wave ~26), spawns come faster each wave
+    // down to `spawnFloor`, health grows +10% a wave to wave 10 then +2.5% a wave up to x5. Pressure past that comes from the
+    // mix (more brutes from wave 10, runners from 50) and the doors and window, not from health. Wave 100 is about 4,000
+    // infected and 1.5 hours in, where the old CoD-style curve was 51,000 infected and a walker of 631,000 HP.
+    // No runner rushes; runners join the mix from wave `runnersFrom` as a share of each wave, never all of it.
+    count:{base:6, linear:1.5, max:45}, runnersFrom:50, runnerShare:.3, spawnEvery:1.4, spawnRamp:.014, spawnFloor:.7, cap:14, intermission:25, surviveWave:5,
+    brutes:{from:10, perWave:.005, max:.2},
+    // Spawns: open ground about five tiles from the nearest outside wall of the farmhouse, never within `player` tiles of the survivor.
+    ring:{min:4.5, max:5.5, player:3},
+    // Eva sleeps in the farmhouse bed. The run is lost only after infected attack her for `grace` seconds without a break
+    // (test value, to tune); driving them back past `reach` stops the danger and the next attack starts from zero.
+    // Eva in her bed: a warning when an infected comes within `warn` tiles, then her health drains only while one is at the
+    // bed (`reach`); `seconds` of attack in one wave kill her (by level). Her health comes back when the wave is cleared.
+    eva:{reach:1.3, warn:4, seconds:{waveseasy:12, waves:10, waveshard:8, wavesdemo:12}},
+    arenaSight:16,   // tiles of daylight sight in the arena: the farmhouse (12 x 11) and the yard, so nothing pops in mid-room
+    // The 20-wave demo (proposal to playtest, aim 8-12 minutes): about 3 infected on wave 1 up to 10 on wave 20, a short break,
+    // health that barely grows, walkers first and brutes mixed in from wave 5, never runners. Clearing wave 20 ends it.
+    demo:{last:20, count:{first:3, last:10}, hpStep:.03, mixFrom:5, intermission:6, firstWait:5, cap:8},
+    // Wave 100 cleared: once per run, a joke and a snore; wave 101 starts as normal. Placeholder line, not final text.
+    hundred:{wave:100, line:"A hundred waves, Eva. You could at least pretend to wake up.", snore:"zzz..."},
+    hp:{step:.1, until:10, late:.025, max:5},
     // Late income rewards survival: a clear bonus that grows with the wave.
     clearBonus:{base:50, perWave:10},
     points:{walker:10, runner:15, crawler:15, screamer:20, brute:30, armored:35, bloater:25, default:10},
     // Power-ups (CoD): a kill sometimes drops one; walk over it before it fades. Timers in seconds.
     drops:{chance:.06, life:20, reach:.9, kinds:["maxammo", "doublepoints", "instakill", "nuke"], doublepoints:20, instakill:15, nukePoints:400,
-      ammo:{ammo:20, rifleammo:10}, labels:{maxammo:"MAX AMMO", doublepoints:"DOUBLE POINTS", instakill:"INSTA-KILL", nuke:"KABOOM"}},
+      ammo:{ammo:20, rifleammo:10}, labels:{maxammo:"MAX AMMO", doublepoints:"DOUBLE POINTS", instakill:"INSTA-KILL", nuke:"KABOOM", aid:"+20 HP"}},
+    // Easy only, a test value to confirm (not final balance): clear a wave alive on `hp` or less and one emergency kit worth
+    // `heal` HP waits inside the farmhouse for the break. Once per run, never again after a reload; never revives Eva.
+    aid:{mode:"waveseasy", hp:25, heal:20},
+    // The farmhouse in the arcade: a defence, not a Survival pantry. One reinforcement kit for every role (not for the Builder,
+    // who already starts with one) and a small reserve; the food and seeds go. Story and Survival keep their farmhouse.
+    house:{kit:{name:"Maintenance box", loot:{wood:2, nails:4}, builder:{}}, reserve:{name:"Hall cupboard", loot:{splint:1, bandage:1, scrap:1, tape:1}}},
     // Onomatopoeia on a quarter of wave kills, by weapon family.
     // Critical kills, now and then: the body bursts into ribs, guts and chunks that fly out, land and fade (view only, never saved).
     gore:{chance:.12, label:"CRITICAL", pieces:["ribs", "guts", "guts", "chunk", "chunk", "chunk"], life:20, fade:5, cap:36},
     wordChance:.25, words:{firearm:["BAM", "BLAM"], heavy:["THUNK", "CHOP"], blunt:["KRAK", "BONK"], quick:["SHLK"], reach:["SHNK"], unarmed:["POW"]},
     stash:[
       {id:"ammo", price:15, qty:10}, {id:"machete", price:40}, {id:"axe", price:60},
-      {id:"rifleammo", price:25, qty:10}, {id:"pistol", price:120}, {id:"leverrifle", price:250},
+      {id:"rifleammo", price:25, qty:10}, {id:"pistol", price:120, starter:{ammo:6}}, {id:"leverrifle", price:250, starter:{rifleammo:5}},
       {id:"wood", price:20, qty:2}, {id:"nails", price:10, qty:4},
       {id:"bandage", price:15, qty:2}, {id:"painkiller", price:20, qty:2}, {id:"disinfectant", price:25}, {id:"splint", price:30}
     ],
@@ -254,7 +279,7 @@ const Data = (() => {
     care:{label:"Wound treatment", choices:{gradual:"Gradual recovery", quick:"Quick recovery"}},
     exposure:{label:"Cold and wetness", choices:{on:"On", off:"Off"}},
     powerDays:{label:"Days before power cuts", min:-1, max:14, step:1},
-    afterlifeChance:{label:"Continue after infected death (%)", min:0, max:100, step:1},
+    afterlifeChance:{label:"Afterlife game after an infected kills you (%)", min:0, max:100, step:1},
     waterDays:{label:"Days before water cuts", min:-1, max:14, step:1},
     ...sandboxTuning
   };
@@ -684,14 +709,15 @@ const Data = (() => {
   // Riot infected: armour shrugs off light hits; shove it over and hit it while it is down (x `exposed`), or use a heavy weapon.
   // Pursuit across zones and "locked" infected (mestre, Dec 2026): you cannot simply outrun everyone through a crossing.
   // Chasers near you when you cross arrive at the same crossing later, after the time their walk would take.
-  // A share of ordinary infected, set by pressure, lock on once they see you: they follow your trail and never give up.
+  // Every ordinary infected that gets within lockRange tiles of you (in sight) locks on: it follows your trail and never gives up.
   const pursuit = {followRange:12, maxFollowers:6, minDelay:3, maxDelay:30, carDelay:25, staleAfter:90, chaseNear:5,
-    lockShare:{low:.05, standard:.12, high:.18, extreme:.25}, lockTrail:2.5,
+    lockRange:2, lockTrail:2.5,
     followed:"Footsteps on the trail behind you. Something followed you across.",
     locked:"That one has your scent. It will not give up: kill it or keep moving.",
     unfollowed:["cinema-winner","cinema-sleeper","violin"]};
   const specialInfected = {
     share:{crawler:.05, screamer:.03, bloater:.04, armored:.04}, calm:["crawler"],
+    mixedRunner:.07,                                   // the standard mix ("mixed") turns a few walkers into runners: rare, under 10%
     hideRange:3,
     scream:{radius:14, every:12, keepAway:5},
     gas:{radius:1.5, seconds:9, hp:1.6, sick:7, stamina:8},

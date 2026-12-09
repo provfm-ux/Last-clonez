@@ -21,13 +21,18 @@ const Recordings = Object.freeze({
   generatorStop:"audio/generator-stop.mp3",
   tapRun:"audio/tap-run.mp3",
   painLight:"audio/pain-light.mp3",
-  painHard:["audio/pain-light.mp3","audio/pain-heavy.mp3"],   // the synth scream is gone: the author's own takes
-  painHeavy:"audio/pain-heavy.mp3",
+  // CC0 "ouch" takes (EZduzziteh, OpenGameArt): hard and heavy alternate between the two, never the same twice in a row.
+  painHard:["audio/lcz_ouch_01.ogg","audio/lcz_ouch_02.ogg"],
+  painHeavy:["audio/lcz_ouch_01.ogg","audio/lcz_ouch_02.ogg"],
   bitten:"audio/bitten.mp3",
   grabbed:"audio/grabbed.mp3",
-  breathless:"audio/breathless.mp3",
+  breathless:"audio/lcz_cansaco_3.ogg",   // CC0 breath (SPAudiobooks, Freesound 843335), one quiet gasp per exhaustion after a sprint
   cough:"audio/cough.mp3",
   eat:["audio/eat.mp3","audio/eat-2.mp3"],
+  // Screamer: the alert is the CC0 witch-like scream (mvVoiceActing, Freesound 218193), positional, in place of the synth alarm.
+  screamerAlarm:"audio/lcz_witch_3.ogg",
+  // Screamer's death: the CC0 Wilhelm clip (qubodup from the USC archive, Freesound 813308), rolled 10% per death in soundscape.js.
+  screamerWilhelm:"audio/lcz_screamer_wilhelm.ogg",
   drink:"audio/drink.mp3",
   bandage:"audio/bandage.mp3",
   craft:"audio/craft.mp3",

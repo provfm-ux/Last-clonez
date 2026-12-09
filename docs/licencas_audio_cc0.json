@@ -1,0 +1,81 @@
+[
+  {
+    "ficheiro": "lcz_ouch_01.ogg",
+    "original": "hurt_01_0.mp3",
+    "credit": "EZduzziteh",
+    "licenca": "CC0-1.0",
+    "pagina": "https://opengameart.org/content/hurt-sound-effects",
+    "download_origem": "https://opengameart.org/sites/default/files/hurt_01_0.mp3",
+    "licenca_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duracao_s": 0.264,
+    "sha256_original": "45f19e4f637ff0e8936186977aa7cb131f67a95ca68660686476a47da224322e",
+    "sha256_ogg": "6bc2a4a26de244c505059672cf9b994ab248180ff8508bb89bb833ea66d95793",
+    "edicao": "Mono, pico ajustado a -8 dBFS, fades de 3 ms, codificado em Ogg Vorbis. Nada sintetizado."
+  },
+  {
+    "ficheiro": "lcz_ouch_02.ogg",
+    "original": "hurt_02.mp3",
+    "credit": "EZduzziteh",
+    "licenca": "CC0-1.0",
+    "pagina": "https://opengameart.org/content/hurt-sound-effects",
+    "download_origem": "https://opengameart.org/sites/default/files/hurt_02.mp3",
+    "licenca_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "duracao_s": 0.254,
+    "sha256_original": "7c4cd404830bf3cd5f10ff3340266f573922399d06bfb4573daf9093c5b69833",
+    "sha256_ogg": "ec8e0aa6b1a28bd26c72d058a0b4e2bf600945f791fba0ce94d45f6044ea1013",
+    "edicao": "Mono, pico ajustado a -8 dBFS, fades de 3 ms, codificado em Ogg Vorbis. Nada sintetizado."
+  },
+  {
+    "codigo": "C3",
+    "ficheiro": "lcz_cansaco_3.ogg",
+    "autor": "SPAudiobooks",
+    "pagina": "https://freesound.org/people/SPAudiobooks/sounds/843335/",
+    "ficheiro_fonte": "https://cdn.freesound.org/previews/843/843335_16019975-hq.mp3",
+    "tipo_fonte": "Pré-escuta pública de alta qualidade do Freesound",
+    "licenca": "CC0-1.0",
+    "licenca_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "recorte_s": [
+      10.61,
+      12.5
+    ],
+    "duracao_s": 1.89,
+    "sha256_fonte": "495da1694ccdfcbf99deb19b09f6daf8af12ca889aa8f85cb69fcb65f52e8201",
+    "sha256_ogg": "cbc10bd0f138b1f8d36fdb300d68df812f642064b83bb342232230af41e9efb3",
+    "edicao": "Mono; ajuste de nível e fades curtos, sem mudança de velocidade ou tom."
+  },
+  {
+    "codigo": "W3",
+    "ficheiro": "lcz_witch_3.ogg",
+    "autor": "mvVoiceActing",
+    "pagina": "https://freesound.org/people/mvVoiceActing/sounds/218193/",
+    "ficheiro_fonte": "https://cdn.freesound.org/previews/218/218193_3298571-hq.mp3",
+    "tipo_fonte": "Pré-escuta pública de alta qualidade do Freesound",
+    "licenca": "CC0-1.0",
+    "licenca_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "recorte_s": [
+      0.3,
+      5.02
+    ],
+    "duracao_s": 4.72,
+    "sha256_fonte": "ca0e675ec7258a2ea709a30b3062d4dacc33b2bca210ffbe8c7c087df1703007",
+    "sha256_ogg": "bdeedbcb0db4faf65bb69cb80f8863305b514b58c679075f96716a3bed71ef42",
+    "edicao": "Mono; ajuste de nível e fades curtos, sem mudança de velocidade ou tom."
+  },
+  {
+    "codigo": "Wilhelm",
+    "ficheiro": "lcz_screamer_wilhelm.ogg",
+    "autor_recorte": "qubodup",
+    "digitalizacao": "Craig Smith, arquivo USC Cinema / Sunset Editorial",
+    "pagina": "https://freesound.org/people/qubodup/sounds/813308/",
+    "pagina_gravacao_arquivo": "https://freesound.org/people/craigsmith/sounds/675810/",
+    "fonte_arquivo": "https://blog.freesound.org/?p=1515",
+    "ficheiro_fonte": "https://cdn.freesound.org/previews/813/813308_71257-hq.mp3",
+    "tipo_fonte": "Pré-escuta pública de alta qualidade do recorte CC0 publicado no Freesound",
+    "licenca": "CC0-1.0",
+    "licenca_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sha256_fonte": "e5828fc04c8f261592ae652e0e5171d5289be125a68f386f185ff467e8ab69af",
+    "sha256_ogg": "b44274401bde9ade72fe3f7e3d6bca519556ee5a3c174b3a0dc1698a5c4f1054",
+    "edicao": "Mono, limitação discreta do pico e codificação Ogg Vorbis. Sem alterar o tom ou a velocidade.",
+    "duracao_s": 1.75
+  }
+]

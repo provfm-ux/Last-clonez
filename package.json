@@ -10,6 +10,7 @@
     "index": "node scripts/code-index.js",
     "index:check": "node scripts/code-index.js --check",
     "build": "node scripts/build.js",
+    "build:demo": "node scripts/build-demo.js",
     "serve": "npx --yes serve game",
     "test:campaign": "node tests/campaign-e2e.js",
     "sim:combat": "node scripts/combat-sim.js",

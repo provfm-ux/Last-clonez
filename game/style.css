@@ -171,6 +171,9 @@ dialog::backdrop { background: #080d0abf; backdrop-filter: blur(3px); }
 .help-grid { display: grid; grid-template-columns: 1fr auto; gap: 0; margin: 16px 0; }
 .help-grid dt, .help-grid dd { border-bottom: 1px solid var(--border); margin: 0; padding: 7px 0; font-size: 12px; }
 .help-grid dd { color: var(--gold); text-align: right; }
+.arcade-guide h3 { color: var(--gold); font: 700 11px var(--mono); letter-spacing: .09em; text-transform: uppercase; margin: 14px 0 4px; }
+.arcade-guide ul { margin: 0; padding-left: 18px; }
+.arcade-guide li { margin: 3px 0; }
 .items { display: grid; gap: 6px; }
 .item { width: 100%; min-height: 43px; text-align: left; padding: 7px 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #242e24; border: 1px solid #3e4c3c; border-radius: 5px; }
 .item:hover:not(:disabled) { background: #354332; }
@@ -554,6 +557,11 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   padding:4px 8px; border:1px solid #43523b; border-radius:5px; background:#202a1f; color:#e2e8d6; text-align:left;
 }
 .belt-slot .icon { width:16px; height:16px; color:#c6c59f; }
+/* Belt: the same item atlas as the inventory, at 1x (16 px cells, 12 per row). */
+.belt-glyph { display:grid; place-items:center; width:16px; height:16px; font-style:normal; }
+.belt-art { display:block; width:16px; height:16px; image-rendering:pixelated;
+  background:url("assets/icons/items.png?v=icons-6") calc(var(--ix, 0) * -16px) calc(var(--iy, 0) * -16px) / 192px auto no-repeat; }
+.belt-art[hidden] { display:none; }
 .belt-slot span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
 .belt-slot small { color:#b1bf9d; font:650 10px var(--mono); white-space:nowrap; }
 .belt-slot.belt-empty { opacity:.6; }
@@ -655,6 +663,8 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
   .map-pins { max-height:none; }
   .belt-slot { grid-template-columns:auto 13px minmax(0,1fr); gap:3px; padding:4px; }
   .belt-slot .icon { width:13px; height:13px; }
+  .belt-glyph { width:13px; height:13px; }
+  .belt-art { width:13px; height:13px; background-position:calc(var(--ix, 0) * -13px) calc(var(--iy, 0) * -13px); background-size:156px auto; }
   .belt-slot span { font-size:9px; }
   .belt-slot small { grid-column:2 / -1; font-size:9px; }
 }

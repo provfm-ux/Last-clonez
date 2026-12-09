@@ -746,10 +746,20 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
 {
   const {Afterlife} = context;
   const s = fresh("training");
-  check("only infected deaths qualify for the default 95% chance",
-    s.rules.afterlifeChance === 95 && !Afterlife.eligible(s,0));
+  check("only infected deaths qualify for the default 90% chance",
+    s.rules.afterlifeChance === 90 && !Afterlife.eligible(s,0));
+  s.deathCause = "a walker";
+  check("mauled by an infected (no virus passed on) also qualifies", Afterlife.eligible(s,0) && Afterlife.eligible(s,.8999) && !Afterlife.eligible(s,.9));
+  s.deathCause = "a brute's bite"; const bite = Afterlife.eligible(s,0);
+  s.deathCause = "infected that held you down"; const held = Afterlife.eligible(s,0);
+  s.deathCause = "the cold"; const cold = Afterlife.eligible(s,0);
+  s.deathCause = "blood loss"; s.player.wounds = [{part:"arm", type:"cut", bleed:.18, bandaged:false, clean:false, infection:0, age:0}]; const glass = Afterlife.eligible(s,0);
+  s.player.wounds.push({part:"leg", type:"scratch", bleed:.07, bandaged:false, clean:false, infection:0, age:0}); const clawed = Afterlife.eligible(s,0); s.player.wounds = [];
+  check("bite and pinned deaths qualify; cold, hunger and falls do not", bite && held && !cold);
+  check("bleeding out from an infected's scratch qualifies, from a glass cut alone it does not", clawed && !glass);
+  delete s.deathCause;
   s.player.exposure = 4;
-  check("afterlife probability boundary", Afterlife.eligible(s,.9499) && !Afterlife.eligible(s,.95));
+  check("afterlife probability boundary", Afterlife.eligible(s,.8999) && !Afterlife.eligible(s,.9));
   s.rules.afterlifeChance = 0;
   check("zero chance disables the afterlife", !Afterlife.eligible(s,0));
   s.rules.afterlifeChance = 100;
@@ -811,7 +821,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const feel = Afterlife.start(dead,.64,.42);
   const far = Afterlife.heat(feel);
   Object.assign(feel.player,feel.route.at(-3));
-  check("afterlife heat rises as the body nears its goal", Afterlife.heat(feel) > far && Afterlife.remaining(feel) === 120);
+  check("afterlife heat rises as the body nears its goal", Afterlife.heat(feel) > far && Afterlife.remaining(feel) === 90);
   const before = {...feel.player};
   Afterlife.action(feel,"bite");
   Afterlife.tick(feel,.1,idle);
@@ -821,12 +831,12 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("a successful bite sprays blood and names the game in the summary",
     feel.result === "success" && feel.bursts.some(b => b.kind === "blood") && Afterlife.summary(feel).startsWith("Braaaains!"));
   const fading = Afterlife.start(dead,.3,.42);
-  for (let i=0;i<1150;i++) Afterlife.tick(fading,.1,idle);
+  for (let i=0;i<850;i++) Afterlife.tick(fading,.1,idle);
   const warned = fading.warned;
   for (let i=0;i<120;i++) Afterlife.tick(fading,.1,idle);
   check("the last ten seconds are announced and a timeout closes the light",
     warned && fading.result === "failure" && Afterlife.range(fading) < 1 && Afterlife.remaining(fading) === 0 &&
-    /gave out after 120 s/.test(Afterlife.summary(fading)) && Afterlife.summary(null) === "");
+    /gave out after 90 s/.test(Afterlife.summary(fading)) && Afterlife.summary(null) === "");
   // v0.36: each death game plays a worn-out infected sprite, bleeds a trail and sheds body parts on a schedule.
   check("every death game names a corpse sprite and has pop-culture walk lines",
     Object.keys(Afterlife.games).every(id => Afterlife.bodies[id]) && Afterlife.start(dead,.3,.42).body === "limping");
@@ -852,6 +862,32 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
     const g = Afterlife.start(dead,.64,.42); Afterlife.tick(g,.1,idle); return g.guidePath.length >= 2; })());
   check("the rotting body leaves blood and drops its finger, ear and jaw",
     leaking.trail.length > 3 && leaking.trail.length <= 48 && leaking.drops.map(d => d.part).join() === "finger,ear,jaw");
+  // v0.35 twists: shorter trail, 90 s, no repeats, the crow comes back, the person bolts, only Grab opens the latch
+  const T = Afterlife.tuning;
+  check("afterlife: every game lasts 90 s", Object.values(Afterlife.games).every(g => g.limit === 90));
+  check("afterlife: recently played games are skipped; Chardonnay stays a rare 4%", Afterlife.choose(.03, ["crow"]) === "chardonnay" &&
+    [.1, .3, .5, .7, .99].every(r => !["crow", "rot", "horde"].includes(Afterlife.choose(r, ["crow", "rot", "horde"]))) &&
+    Afterlife.choose(.5, ["crow", "rot", "horde", "brains", "trapped"]) !== undefined);
+  { const g = Afterlife.start(dead,.64,.42); Afterlife.tick(g,.1,idle); const early = g.guidePath.length;
+    g.clock = T.helpAt; g.nextGuide = 0; Afterlife.tick(g,.1,idle);
+    check("afterlife: the scent trail shows " + T.trail + " steps, the whole way once lost for " + T.helpAt + " s", early <= T.trail && g.guidePath.length > T.trail, early + " -> " + g.guidePath.length); }
+  { const still = Afterlife.start(dead,.1,.42,"crow"), moving = Afterlife.start(dead,.1,.42,"crow");
+    for (const g of [still, moving]) { g.clock = T.crowBack.at - .05; Afterlife.tick(g,.1,idle); }
+    const before = moving.clock;
+    for (let i = 0; i < 10; i++) { Afterlife.tick(still,.1,idle); Afterlife.tick(moving,.1,{x:1,y:0}); }
+    check("afterlife crow: it comes back at " + T.crowBack.at + " s and asks you to stand still", /Stand still/.test(Afterlife.objective(still)));
+    check("afterlife crow: moving while it is back costs " + T.crowBack.cost + " s, standing still costs nothing",
+      moving.crowReturn.pecked && moving.clock - before >= T.crowBack.cost + .9 && !still.crowReturn.pecked, (moving.clock - before).toFixed(1)); }
+  { const g = Afterlife.start(dead,.64,.42,"brains"), first = {...g.target};
+    Object.assign(g.player, g.route.find(p => Sim.distance(p, g.target) < T.flee.near - .5)); Afterlife.tick(g,.1,idle);
+    const fled = g.fled && Sim.distance(first, g.target) > 2 && Sim.distance(g.player, g.target) > T.flee.near;
+    const again = {...g.target}; Object.assign(g.player, {x:g.target.x, y:g.target.y}); Afterlife.tick(g,.1,idle);
+    Afterlife.action(g,"bite");
+    check("afterlife brains: the person bolts once when you get close, then can be caught", fled && g.result === "success"); }
+  { const g = Afterlife.start(dead,.86,.42,"trapped"); Object.assign(g.player, g.latch);
+    Afterlife.action(g,"bite"); Afterlife.action(g,"bite"); Afterlife.action(g,"bite"); const shut = g.locked;
+    Afterlife.action(g,"grab");
+    check("afterlife trapped: biting never opens the latch, Grab does", shut && !g.locked); }
 }
 {
   const {Chronicle,Afterlife} = context;
@@ -2604,8 +2640,10 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("fathill: com colete o David não perde vida e acumula dano de proteção", hit && david.hp === 130 && david.guardDmg > 0);
   david.guardDmg = Data.fatHill.guardDamage - 1; f.player.cooldown = 0; Sim.attack(f, david);
   check("fathill: dano a bastante rompe a proteção, o empurrão tira o colete", david.guardBroken === true && david.guard === true);
+  check("boss: o colete solto mostra 'LOOSE · SHOVE IT' grande sobre o David, com abanão", f.effects.some(e => e.boss && /SHOVE/.test(e.text) && e.impact > 0));
   f.player.cooldown = 0; f.player.stamina = 100; Sim.shove(f);
   check("fathill: depois do empurrão o colete sai", !david.guard && f.campaign.fathill.vest);
+  check("boss: o colete a sair mostra 'VEST OFF'", f.effects.some(e => e.boss && e.text === "VEST OFF"));
   f.player.bag.push({id: "violin", qty: 1, uid: "t-violin", condition: 100});
   check("fathill: tocar o violino perto do David atrai-o", Sim.use(f, f.player.bag.length - 1) && david.lured > 0);
   david.lured = 0; david.hp = 130; f.player.cooldown = 0; Sim.attack(f, david); const normal = 130 - david.hp;
@@ -2642,6 +2680,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("amigo1: só a maça da Foundry o fere a sério", weak > 0 && strong > weak * 3, weak + " vs " + strong);
   for (let i = 0; i < 12 && !vic.guard; i++) swing();
   check("amigo1: a meio da vida o capacete tranca e os golpes deixam de contar", vic.guard && vic.hp === 75 && (swing(), vic.hp === 75), String(vic.hp));
+  check("boss: o capacete do Vic a trancar mostra 'HELMET LOCKED' grande", f.effects.some(e => e.boss && e.text === "HELMET LOCKED"));
   f.assist = "guided";
   check("amigo1: com o capacete trancado a seta e a dica vão para o terminal", Sim.destination(f)?.id === "ai-terminal" && /terminal/.test(Sim.campaignTip(f)));
   Object.assign(f.player, {x: term.x, y: term.y});
@@ -2696,6 +2735,7 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   check("fortress: com o casaco os golpes não ferem o Pip", pip.hp === before && pip.guard);
   for (let i = 0; i < 12 && pip.guard; i++) swing();
   check("fortress: o casaco cai com dano acumulado", !pip.guard && pip.hp === 320);
+  check("boss: o casaco do Pip a cair mostra 'COAT OFF · USE FIRE' grande, com abanão (sem mudar o dano)", f.effects.some(e => e.boss && /COAT OFF/.test(e.text) && e.impact > 0));
   swing(); const plain = 320 - pip.hp;
   Object.assign(pip, {x: fire.x + 1, y: fire.y}); pip.hp = 320; swing();
   const burnt = 320 - pip.hp;
@@ -3110,6 +3150,14 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     z.screamAt > run.elapsed && far.alert > 0 && run.flags.seen_screamer && run.effects.some(e => e.text === "SCREAM"));
   for (let i = 0; i < 30; i++) Sim.tick(run, .1);
   check("gritador: afasta-se em vez de atacar", Sim.distance(z, p) >= d0 - .2, d0.toFixed(2) + " → " + Sim.distance(z, p).toFixed(2));
+  // áudio CC0 (dez. 2026): o grito é o cue "screamerAlarm" (W3, com o alarme sintético de reserva), e a morte de um gritador
+  // leva a marca screamer para o sorteio do Wilhelm no áudio. Um walker não leva marca.
+  check("gritador: o grito é o cue screamerAlarm, não o alarme antigo", run.sounds.some(q => q.kind === "screamerAlarm") && !run.sounds.some(q => q.kind === "alarm" && q.x === z.x && q.y === z.y));
+  Object.assign(z, {x: p.x + .7, y: p.y, stagger: 0}); run.sounds = []; z.hp = 1; for (let i = 0; i < 40 && z.hp > 0; i++) { p.cooldown = 0; p.stamina = 100; Sim.attack(run, z); }
+  const death = run.sounds.find(q => q.kind === "zombie.common.death");
+  check("gritador: a morte leva a marca screamer uma vez", death?.screamer === true && run.sounds.filter(q => q.screamer).length === 1, JSON.stringify(death));
+  Object.assign(far, {x: p.x + .7, y: p.y, stagger: 0}); run.sounds = []; far.hp = 1; for (let i = 0; i < 40 && far.hp > 0; i++) { p.cooldown = 0; p.stamina = 100; Sim.attack(run, far); }
+  check("gritador: um walker morto não leva a marca", !run.sounds.some(q => q.screamer));
 }
 
 { // abertura: a primeira dica usa o nome que o botão mostra ao lado do taco ("Take bat", game.js), não "Use"
@@ -3432,9 +3480,33 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const old = JSON.parse(JSON.stringify(Sim.snapshot(t))); delete old.incoming;
   let legacy = null; try { legacy = Sim.restore(old); } catch (e) { legacy = e.message; }
   check("perseguição: saves antigos sem a lista carregam", Array.isArray(legacy?.world?.incoming) && legacy.world.incoming.length === 0, typeof legacy === "string" ? legacy : "");
-  const share = Object.keys(Data.pursuit.lockShare).map(level => { const r = fresh("survival"); r.difficultyOptions = {pressure: level};
-    return r.world.enemies.filter(z => z.hp > 0).map(z => Sim.locksOn(r, z)).filter(Boolean).length / Math.max(1, r.world.enemies.length); });
-  check("perseguição: mais pressão, mais infetados que agarram o rasto (cerca de 5-25 %)", share[0] < share[3] && share[3] < .4, share.map(n => n.toFixed(2)).join(" ")); }
+  { const r = fresh("survival"), ok = r.world.enemies.filter(z => z.hp > 0 && !z.dormant && !z.docile && !z.guard && !Data.infected[z.kind]?.boss && !z.feedOn && !z.chained && !(z.lured > 0) && !Data.pursuit.unfollowed.includes(z.origin));
+    check("perseguição: todos os infetados comuns fazem lock a 2 tiles (100 %)", ok.length > 10 && ok.every(z => Sim.locksOn(r, z)), ok.length + ""); }
+  { // o lock só pega a 2 tiles (com linha de vista) e depois nunca larga; no cerco arcade nunca pega
+    const r = fresh("training"), q = r.player;
+    for (const z of r.world.enemies) z.hp = 0;
+    const z = World.infected(r.world, "lk0", q.x + 4, q.y, "walkers", () => .5); z.kind = "walker"; z.stats = Data.infected.walker; z.hp = z.stats.hp;
+    Object.assign(z, {dormant:false, docile:false}); r.world.enemies.push(z);
+    for (let i = 0; i < 3; i++) { Object.assign(z, {x:q.x + 4, y:q.y}); q.hp = 100; Sim.tick(r, .05, idle); }
+    const far = z.locked === true;
+    Object.assign(z, {x:q.x + 1.6, y:q.y}); q.hp = 100; Sim.tick(r, .05, idle);
+    const near = z.locked === true;
+    Object.assign(q, {x:z.x + 20, y:z.y}); for (let i = 0; i < 300; i++) { q.hp = 100; Sim.tick(r, .1, idle); }
+    check("perseguição: o lock pega só a 2 tiles, não ao ver de longe", !far && near, far + " " + near);
+    check("perseguição: depois do lock nunca larga, mesmo 30 s longe e sem ver", z.locked && z.alert > 0 && Math.hypot(z.chaseX - q.x, z.chaseY - q.y) < 3);
+    const w = fresh("waves");
+    const wz = World.infected(w.world, "lkw", w.player.x + 1, w.player.y, "walkers", () => .5);
+    Object.assign(wz, {kind:"walker", stats:Data.infected.walker, hp:60, origin:"wave"}); w.world.enemies.push(wz);
+    let any = false; for (let i = 0; i < 20; i++) { w.player.hp = 100; Sim.tick(w, .05, idle); any ||= w.world.enemies.some(e => e.locked); }
+    check("perseguição: no cerco arcade ninguém faz lock", !any);
+  } }
+{ // runners no jogo principal: o mix normal ("mixed") tem alguns runners, raros (menos de 10 %); "walkers" continua sem nenhum
+  const make = mix => { const w = fresh("training").world; return Array.from({length:2000}, (_, i) => World.infected(w, "rm" + i, 5, 5, mix, context.Level.seeded(i + 1)).kind); };
+  const mixed = make("mixed"), calm = make("walkers"), share = mixed.filter(k => k === "runner").length / mixed.length;
+  check("runners no principal: aparecem no mix normal, abaixo de 10 %", share > .03 && share < .1, share.toFixed(3));
+  check("runners no principal: o mix só de walkers continua sem runners", !calm.includes("runner"));
+  check("runners no principal: a sobrevivência normal usa o mix com runners", Data.modes.survival.mix === "mixed" && Data.modes.campaign.mix === "mixed");
+}
 { // discos e CDs: atiram-se aos infetados e não fazem nada (a homenagem à cena de atirar discos)
   const s = Sim.create(42, "survival", "carer", context.Expedition.generator, undefined, "fields"), p = s.player;
   const box = s.world.objects.find(o => o.id === "piece-pub-records");
@@ -3446,6 +3518,31 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("discos: há uma caixa de discos no pub; atirar um disco ou um CD gasta-o, não tira vida e diz que não ia funcionar",
     Sim.quantity(box?.loot ?? [], "vinyl") === 4 && thrown && cd && Sim.quantity(p.bag, "vinyl") === 1 && !Sim.quantity(p.bag, "cd") &&
     z.hp === hp && /thought that would work/.test(said), said);
+}
+{ // móveis altos bloqueiam como parecem (estantes, lavatórios, bancadas de ferramentas, berço, gerador), mas continuam alcançáveis
+  const s = fresh("survival"), w = s.world;
+  const tall = w.objects.filter(o => o.decor || o.kind === "crib" || o.id === "shelter-generator");
+  const blocked = tall.filter(o => o.solid && World.tileAt(w, Math.floor(o.x), Math.floor(o.y)).solid);
+  const free = tall.filter(o => !o.solid);
+  const doorway = o => w.objects.some(d => d.action === "door" && Math.abs(d.x - o.x) + Math.abs(d.y - o.y) <= 1.01);
+  check("móveis: os altos bloqueiam (só fica livre o que tapava uma porta ou tinha um infetado em cima)", tall.length > 20 && blocked.length + free.length === tall.length &&
+    free.every(o => doorway(o) || w.enemies.some(z => Math.hypot(z.x - o.x, z.y - o.y) < .72)) && blocked.length > free.length &&
+    ["washstand", "toolrack", "sink", "generator"].every(k => blocked.some(o => o.kind === k)), blocked.length + "/" + tall.length);
+  // nenhum móvel novo corta uma divisão: o chão da casa que se alcançava da porta com os móveis passáveis continua alcançável
+  const cutOf = () => { const out = []; for (const b of w.buildings.filter(b => tall.some(o => o.building === b.id))) for (const t of w.tiles.filter(t => t.building === b.id && !t.solid))
+    if (!World.route(w, b.door.x, b.door.y, t.x + .5, t.y + .5, 1, true).length && Math.hypot(t.x + .5 - b.door.x, t.y + .5 - b.door.y) > .1) out.push(b.name + "@" + t.x + "," + t.y); return out; };
+  const now = cutOf(); for (const o of blocked) o.solid = false; World.sync(w);
+  const before = cutOf(); for (const o of blocked) o.solid = true; World.sync(w);
+  const cut = now.filter(t => !before.includes(t));
+  check("móveis: nenhum móvel novo corta uma divisão (o chão que se alcançava da porta continua alcançável)", !cut.length && now.length === before.length, cut.slice(0, 6).join(" "));
+  const reach = o => { const b = w.buildings.find(b => b.id === o.building), from = b?.door ?? s.player;
+    return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dy]) => { const x = o.x + dx, y = o.y + dy, t = World.tileAt(w, Math.floor(x), Math.floor(y));
+      return t && !t.solid && World.route(w, from.x, from.y, x, y, 1, true).length > 0; }); };
+  const stuck = blocked.filter(o => !reach(o));
+  check("móveis: cada móvel bloqueante tem um lado livre alcançável a partir da porta", !stuck.length, stuck.map(o => o.kind + "@" + o.x + "," + o.y).join(" "));
+  const gen = w.objects.find(o => o.id === "shelter-generator");
+  Object.assign(s.player, {x: gen.x + 1, y: gen.y, path: []});
+  check("móveis: o gerador sólido continua a usar-se ao lado", Boolean(Sim.reachableObject(s, gen)));
 }
 // Waves: the house siege runs a wave after the intermission, kills pay points, the stash sells only between waves, and the wave survives a save.
 {
@@ -3484,15 +3581,18 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
 }
 // Waves curve and power-ups: CoD-like count and health growth, runner rush every 5th wave, clear bonus, drops, nuke and words.
 {
-  check("waves: count curve", Sim.waveCount(1) === 7 && Sim.waveCount(4) === 15 && Sim.waveCount(5) === 11 && Sim.waveCount(9) === 33 && Sim.waveCount(10) === 22,
+  check("waves: count curve, linear to a ceiling", Sim.waveCount(1) === 8 && Sim.waveCount(10) === 21 && Sim.waveCount(20) === 36 && Sim.waveCount(30) === 45 && Sim.waveCount(100) === 45,
     [1, 4, 5, 9, 10].map(Sim.waveCount).join(","));
-  check("waves: health curve", Sim.waveHealth(1) === 1 && Math.abs(Sim.waveHealth(9) - 1.8) < 1e-9 && Math.abs(Sim.waveHealth(11) - 1.8 * 1.21) < 1e-9);
+  check("waves: health curve, linear and capped", Sim.waveHealth(1) === 1 && Math.abs(Sim.waveHealth(10) - 1.9) < 1e-9 && Math.abs(Sim.waveHealth(50) - 2.9) < 1e-9 &&
+    Math.abs(Sim.waveHealth(100) - 4.15) < 1e-9 && Sim.waveHealth(500) === 5);
+  { let spawns = 0; for (let w = 1; w <= 100; w++) spawns += Sim.waveCount(w);
+    check("waves: wave 100 within reach (about 4,000 infected in all)", spawns > 3000 && spawns < 5000, spawns); }
   const s = fresh("waves");
   s.waves = {wave:4, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
   run(s, 200);
   const rush = s.world.enemies.filter(z => z.origin === "wave");
-  check("waves: wave 5 is a runner rush with wave health", s.waves.wave === 5 && rush.length > 0 &&
-    rush.every(z => z.kind === "runner" && z.hp === Math.round(Data.infected.runner.hp * Sim.waveHealth(5))), rush.map(z => z.kind + ":" + z.hp).join(" "));
+  check("waves: wave 5 has no runners, wave health applies", s.waves.wave === 5 && rush.length > 0 &&
+    rush.every(z => z.kind !== "runner" && z.hp === Math.round(Data.infected[z.kind].hp * Sim.waveHealth(5))), rush.map(z => z.kind + ":" + z.hp).join(" "));
   const ammo = Sim.quantity(s.player.bag, "ammo");
   check("waves: max ammo fills the bag", Sim.collectDrop(s, "maxammo") && Sim.quantity(s.player.bag, "ammo") === ammo + Data.waves.drops.ammo.ammo);
   const template = rush[0];
@@ -3526,16 +3626,221 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     check("waves: a save with an unknown power-up is refused", refused);
   }
 }
-// Arcade arena: the farm, the bed as the loss line, infected head for the farmhouse, travel closed.
+// Arcade Continue: a legitimate run always loads back. Wave infected keep their wave health (above the 88 HP Story cap) and the
+// 44x44 farm cut may keep a tree on its last row (seed 100, 2026); a tampered value is still refused.
+{
+  const roundTrip = s => { try { return Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s)))); } catch (e) { return e.message; } };
+  for (const [mode, seed] of [["waveseasy", 100], ["waveshard", 2026], ["waves", 17]]) {
+    const back = roundTrip(Sim.createControl(mode, "carer", "shelter", undefined, {seed}));
+    check("arcade continue: before the first wave, seed " + seed, typeof back === "object", typeof back === "string" ? back : "");
+  }
+  const atWave = (mode, seed, wave) => {
+    const s = Sim.createControl(mode, "carer", "shelter", undefined, {seed});
+    s.waves = {wave:wave - 1, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:140, kills:0};
+    for (let i = 0; i < 400 && s.world.enemies.filter(z => z.origin === "wave").length < 3; i++) { s.player.hp = 100; Sim.tick(s, .033, idle); }
+    return s;
+  };
+  for (const [mode, seed, wave] of [["waveshard", 17, 3], ["waves", 100, 12], ["waveseasy", 2026, 14], ["waves", 17, 50], ["waveshard", 100, 100]]) {
+    const s = atWave(mode, seed, wave), hp = s.world.enemies.filter(z => z.origin === "wave").map(z => z.hp), back = roundTrip(s);
+    check("arcade continue: mid-wave " + wave + " " + mode + " seed " + seed + " keeps wave, points, spawns and health",
+      typeof back === "object" && back.waves.wave === wave && back.waves.points === s.waves.points && back.waves.budget === s.waves.budget &&
+      back.world.enemies.filter(z => z.origin === "wave").map(z => z.hp).join() === hp.join() && Math.max(...hp) > 88, typeof back === "string" ? back : hp.join());
+  }
+  const s = atWave("waveshard", 17, 3), cheat = JSON.parse(JSON.stringify(Sim.snapshot(s)));
+  cheat.enemies.find(z => z.origin === "wave").hp = 100000;
+  check("arcade continue: an infected above its wave health is refused", (() => { try { Sim.restore(cheat); return false; } catch { return true; } })());
+  const moved = JSON.parse(JSON.stringify(Sim.snapshot(Sim.createControl("waveseasy", "carer", "shelter", undefined, {seed:100}))));
+  const tree = moved.objects.find(o => o.kind === "tree" && o.x > 43);
+  if (tree) tree.y += 1;
+  check("arcade continue: a tree moved off its map spot is refused", tree && (() => { try { Sim.restore(moved); return false; } catch { return true; } })());
+  const story = Sim.createControl("survival", "carer", "shelter"), strong = JSON.parse(JSON.stringify(Sim.snapshot(story)));
+  strong.enemies = [{...JSON.parse(JSON.stringify(atWave("waveshard", 17, 3).world.enemies.find(z => z.origin === "wave"))), x:story.player.x + 4, y:story.player.y, stats:undefined}];
+  check("arcade continue: Story/Survival keep the 88 HP cap", (() => { try { Sim.restore(strong); return false; } catch { return true; } })());
+}
+// Endless Siege: Eva sleeps in the farmhouse bed from wave 1. An infected within Data.waves.eva.warn tiles gives a warning
+// and the arrow points at her; her health drains only while one is at the bed (`seconds` of attack per wave, by level),
+// and comes back when the wave is cleared. The survivor is never hurt by it.
 {
   const s = fresh("waves");
-  const bed = Sim.arenaBed(s), house = Sim.arenaHouse(s);
+  const bed = Sim.arenaBed(s), house = Sim.arenaHouse(s), eva = s.world.npc, secs = Data.waves.eva.seconds.waves;
   check("arena: starts inside the farmhouse on Westfields", s.world.region === "fields" && bed && house && s.player.x > house.x && s.player.x < house.x + house.w);
-  s.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
-  const z = World.infected(s.world, "arena-bed-test", bed.x + .8, bed.y, "walkers", () => .5, "wave");
+  check("arena: Eva sleeps in the bed from the start", eva.id === "eva" && eva.mode === "asleep" && eva.hp > 0 && Math.hypot(eva.x - bed.x, eva.y - bed.y) < .01);
+  s.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0, alerts:{}};
+  const z = World.infected(s.world, "arena-bed-test", eva.x + 3, eva.y, "walkers", () => .5, "wave");
+  Object.assign(z, {cooldown:99});
   s.world.enemies.push(z);
+  const at = d => { z.x = eva.x + d; z.y = eva.y; z.cooldown = 99; z.path = []; };
+  at(3); s.player.hp = 100; Sim.tick(s, .1, idle);
+  check("arena: an infected 3 tiles from the bed warns before it gets there, Eva untouched", s.waves.evaNear && eva.hp === 100 &&
+    s.messages.some(m => /heading for Eva/.test(m.text ?? m)));
+  check("arena: the arrow points at Eva while she is in danger", (() => { const d = Sim.destination(s); return d && Math.hypot(d.x - eva.x, d.y - eva.y) < .01; })());
+  const hold = t => { for (let x = 0; x < t && s.mode === "play"; x += .1) { at(.8); s.player.hp = 100; Sim.tick(s, .1, idle); } };
+  hold(secs * .5);
+  check("arena: an infected at the bed drains her health, not an instant loss", s.mode === "play" && eva.mode === "asleep" && eva.hp > 30 && eva.hp < 70, eva.hp.toFixed(0));
+  at(4); s.player.hp = 100; Sim.tick(s, .1, idle); const kept = eva.hp;
+  check("arena: driving it off stops the drain (the damage stays for the wave)", s.mode === "play" && s.waves.evaThreat === 0 && kept > 30 && kept < 70);
+  hold(secs * .6);
+  check("arena: Eva killed in her bed ends the run, the survivor unhurt", s.mode === "dead" && eva.mode === "dead" && s.player.hp > 0 &&
+    /Eva/.test(s.deathCause), s.mode + " " + s.deathCause);
+  { const r = fresh("waves"), e = r.world.npc; r.waves = {wave:1, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; e.hp = 40;
+    run(r, 2);
+    check("arena: clearing the wave gives Eva her health back", r.waves.phase === "intermission" && e.hp === 100); }
+  { const h = fresh("waveshard"), e = h.world.npc; h.waves = {wave:3, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
+    const q = World.infected(h.world, "hard-bed", e.x + .8, e.y, "walkers", () => .5, "wave"); q.cooldown = 99; h.world.enemies.push(q);
+    let t = 0; for (; t < 30 && h.mode === "play"; t += .1) { q.x = e.x + .8; q.y = e.y; q.cooldown = 99; h.player.hp = 100; Sim.tick(h, .1, idle); }
+    check("arena: on Hard Eva holds " + Data.waves.eva.seconds.waveshard + " s of attack at her bed (time to react)", Math.abs(t - Data.waves.eva.seconds.waveshard) < .6, t.toFixed(1) + " s"); }
+  const old = JSON.parse(JSON.stringify(Sim.snapshot(fresh("waves"))));
+  old.npc = {...old.npc, mode:"away", hp:0};
+  const back = Sim.restore(old); back.waves = {wave:1, phase:"active", timer:0, budget:1, spawnTimer:9, points:0, kills:0}; run(back, 1);
+  check("arena: an old save without Eva puts her back in the bed", back.world.npc.mode === "asleep");
+  check("arena: Eva asleep survives a save", Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(fresh("waves"))))).world.npc.mode === "asleep");
+  const story = JSON.parse(JSON.stringify(Sim.snapshot(fresh("survival")))); story.npc.mode = "asleep";
+  check("arena: Story/Survival refuse a sleeping Eva", (() => { try { Sim.restore(story); return false; } catch { return true; } })());
+}
+// Endless Siege spawns: about five tiles out from the nearest outside wall, outside the house, never on the survivor, every
+// spot with a way in through a real entrance.
+{
+  const s = fresh("waves"), house = Sim.arenaHouse(s), door = house.door;
+  s.waves = {wave:0, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
+  const wall = z => Math.hypot(Math.max(house.x - z.x, 0, z.x - house.x - house.w), Math.max(house.y - z.y, 0, z.y - house.y - house.h));
+  const seen = [];
+  for (let i = 0; i < 600 && seen.length < 12; i++) { s.player.hp = 100; Sim.tick(s, .033, idle); for (const z of s.world.enemies) if (z.origin === "wave" && !seen.some(e => e.z === z)) seen.push({z, x:z.x, y:z.y}); }
+  check("siege spawns: about five tiles from the wall, outside the house, not on the survivor", seen.length >= 5 &&
+    seen.every(e => wall(e) >= 4.4 && wall(e) <= 5.6 && !World.tileAt(s.world, e.x, e.y).building && Math.hypot(e.x - s.player.x, e.y - s.player.y) > 2),
+    seen.map(e => wall(e).toFixed(1)).join(","));
+  check("siege spawns: each spot has a path to the door", seen.every(e => World.route(s.world, e.x, e.y, door.x, door.y, 1, true).length > 0));
+  const sides = new Set(seen.map(e => (e.x < house.x ? "w" : e.x > house.x + house.w ? "e" : "") + (e.y < house.y ? "n" : e.y > house.y + house.h ? "s" : "")));
+  check("siege spawns: not fixed to one side", sides.size >= 2, [...sides].join());
+}
+// Endless Siege: runners only from wave 50, mixed in (never a whole wave); wave 100 cleared plays the joke once, wave 101
+// starts as normal; a new wave clears the bodies but keeps their uncollected loot as a plain drop.
+{
+  const kinds = (mode, wave) => {
+    const s = fresh(mode);
+    s.waves = {wave:wave - 1, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
+    const out = [];   // take each spawn off the map so the cap never stops the sample (30 spawns, not one screenful)
+    for (let i = 0; i < 4000 && out.length < 30; i++) {
+      s.player.hp = 100; Sim.tick(s, .033, idle);
+      for (const z of s.world.enemies) if (z.origin === "wave") out.push(z.kind);
+      s.world.enemies = s.world.enemies.filter(z => z.origin !== "wave");
+    }
+    return out;
+  };
+  for (const mode of ["waveseasy", "waves", "waveshard"]) {
+    const k49 = kinds(mode, 49), k50 = kinds(mode, 50), k51 = kinds(mode, 51);
+    check("siege runners: none before 50, mixed in from 50 (" + mode + ")", kinds(mode, 5).every(k => k !== "runner") && k49.every(k => k !== "runner") &&
+      k50.includes("runner") && k50.some(k => k !== "runner") && k51.includes("runner") && k51.some(k => k !== "runner"), [k49, k50, k51].map(k => k.join("")).join(" | "));
+  }
+  const s = fresh("waves");
+  s.waves = {wave:100, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
   run(s, 1);
-  check("arena: an infected at the bed ends the run", s.player.hp <= 0 && s.deathCause === "an infected that reached the bed", s.player.hp + " " + s.deathCause);
+  const joke = Data.waves.hundred.line, count = () => s.messages.filter(m => m.text === joke).length;
+  check("siege 100: clearing wave 100 plays the joke once, Eva still asleep", count() === 1 && s.waves.snored === true && s.world.npc.mode === "asleep" && s.waves.phase === "intermission");
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("siege 100: the joke flag survives a save", back.waves.snored === true);
+  s.waves.timer = 0; run(s, 2);
+  check("siege 100: wave 101 starts as normal", s.waves.wave === 101 && s.waves.phase === "active");
+  s.waves.budget = 0; s.world.enemies = s.world.enemies.filter(z => z.origin !== "wave"); run(s, 1);
+  check("siege 100: clearing 101 does not repeat it", count() === 1 && s.waves.phase === "intermission");
+  const dead = fresh("waves");
+  dead.waves = {wave:100, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0};
+  dead.player.hp = 0; run(dead, 1);
+  check("siege 100: dying on wave 100 does not count", !dead.waves.snored);
+  // Bodies: an emptied corpse goes, one with loot becomes a plain drop; the dead actor goes; barricades, points and power-ups stay.
+  const b = fresh("waves");
+  b.waves = {wave:3, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:77, kills:5, doublepoints:12};
+  const deadZ = World.infected(b.world, "dead-test", b.player.x + 6, b.player.y, "walkers", () => .5, "wave"); deadZ.hp = 0;
+  b.world.enemies.push(deadZ);
+  b.world.objects.push({id:"built" + b.serial++, x:9.5, y:9.5, kind:"drop", name:"Fallen infected", active:true, solid:false, action:"loot", searched:true, corpse:true, died:0, loot:[]});
+  b.world.objects.push({id:"built" + b.serial++, x:10.5, y:9.5, kind:"drop", name:"Fallen infected", active:true, solid:false, action:"loot", searched:false, corpse:true, died:0, loot:[{id:"nails", qty:2, condition:100}]});
+  const doors = b.world.objects.filter(o => o.action === "door").map(o => o.id + o.hp + o.boards).join();
+  run(b, 1);
+  const kept = b.world.objects.find(o => o.x === 10.5 && o.y === 9.5);
+  check("siege bodies: the new wave clears bodies, keeps loot as a drop", b.waves.wave === 4 && !b.world.enemies.includes(deadZ) &&
+    !b.world.objects.some(o => o.corpse) && !b.world.objects.some(o => o.x === 9.5 && o.y === 9.5 && o.kind === "drop") &&
+    kept && !kept.corpse && kept.loot[0].id === "nails" && kept.loot[0].qty === 2);
+  check("siege bodies: points, power-ups and barricades untouched", b.waves.points === 77 && b.waves.doublepoints > 11 &&
+    b.world.objects.filter(o => o.action === "door").map(o => o.id + o.hp + o.boards).join() === doors);
+}
+// Arcade stash, drops and help: the four power-ups all drop (about 6% of kills), Insta-Kill kills on a landed hit even late,
+// a first firearm brings a few rounds once, the farmhouse holds one kit (not twice for the Builder), and Easy gives one
+// emergency kit per run after a near-death wave.
+{
+  const s = fresh("waves");
+  s.waves = {wave:5, phase:"active", timer:0, budget:9, spawnTimer:9, points:0, kills:0};
+  const z = World.infected(s.world, "drop-test", s.player.x + 6, s.player.y, "walkers", () => .5, "wave");
+  for (let i = 0; i < 3000; i++) { s.world.enemies = []; Sim.waveKill(s, z); }
+  const kinds = {}; for (const d of s.waves.drops) kinds[d.kind] = (kinds[d.kind] ?? 0) + 1;
+  check("arcade drops: all four power-ups drop, about 6% of kills", Data.waves.drops.kinds.every(k => kinds[k] >= 10) &&
+    s.waves.drops.length > 3000 * .04 && s.waves.drops.length < 3000 * .08, JSON.stringify(kinds));
+  for (const mode of ["waveseasy", "waves", "waveshard"]) {
+    const t = fresh(mode);
+    t.waves = {wave:49, phase:"intermission", timer:0, budget:0, spawnTimer:0, points:0, kills:0};
+    for (let i = 0; i < 600 && !t.world.enemies.some(e => e.origin === "wave" && e.hp > 0); i++) { t.player.hp = 100; Sim.tick(t, .033, idle); }
+    const e = t.world.enemies.find(x => x.origin === "wave");
+    Object.assign(e, {x:t.player.x + .7, y:t.player.y, cooldown:9, windup:0, alert:0, dormant:false});
+    t.waves.instakill = 10; t.player.cooldown = 0; t.player.stamina = 100;
+    const before = e.hp; Sim.attack(t, e);
+    check("arcade insta-kill: a landed hit kills at wave 50 (" + mode + ")", before > 88 && (e.hp <= 0 || t.effects.some(f => /miss/i.test(f.text ?? ""))), before + " -> " + e.hp);
+  }
+  const b = fresh("waves");
+  b.waves = {wave:2, phase:"intermission", timer:20, budget:0, spawnTimer:0, points:1000, kills:0};
+  const ammo = () => Sim.quantity(b.player.bag, "ammo");
+  const a0 = ammo(); Sim.buyWave(b, "pistol"); const a1 = ammo(); Sim.buyWave(b, "pistol"); const a2 = ammo();
+  check("arcade stash: the first pistol brings 6 rounds, a second none", a1 - a0 === 6 && a2 === a1, [a0, a1, a2].join());
+  const loot = (run, name) => run.world.objects.find(o => o.name === name)?.loot.map(i => i.id + i.qty).join() ?? "missing";
+  const carer = fresh("waves"), builder = Sim.createControl("waves", "builder", "shelter");
+  check("arcade house: maintenance box with 2 planks + 4 nails, none extra for the Builder", loot(carer, "Maintenance box") === "wood2,nails4" &&
+    loot(builder, "Maintenance box") === "" && loot(carer, "Hall cupboard") === "splint1,bandage1,scrap1,tape1" && !carer.world.objects.some(o => o.name === "Farm pantry"),
+    loot(carer, "Maintenance box") + " | " + loot(builder, "Maintenance box"));
+  const aidRun = mode => {
+    const r = fresh(mode); r.waves = {wave:3, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; r.player.hp = 20; run(r, 1); return r;
+  };
+  const e = aidRun("waveseasy"), kit = e.waves.drops.find(d => d.kind === "aid");
+  check("arcade aid: Easy at 20 HP after a wave gets one emergency kit", e.waves.aided === true && kit);
+  e.player.x = kit.x; e.player.y = kit.y; run(e, 2);
+  check("arcade aid: taking it in the break gives +20 HP", e.player.hp >= 39 && e.player.hp <= 41 && !e.waves.drops.some(d => d.kind === "aid"), e.player.hp);
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(e))));
+  back.waves.phase = "active"; back.waves.budget = 0; back.player.hp = 20; back.world.enemies = []; run(back, 1);
+  check("arcade aid: never a second kit in the same run, even after a reload", back.waves.aided === true && !back.waves.drops.some(d => d.kind === "aid"));
+  check("arcade aid: not on Moderate/Hard, not above 25 HP", !aidRun("waves").waves.aided && !aidRun("waveshard").waves.aided &&
+    (() => { const r = fresh("waveseasy"); r.waves = {wave:3, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; r.player.hp = 26; run(r, 1); return !r.waves.aided; })());
+  const missed = aidRun("waveseasy"); missed.waves.timer = 0; run(missed, 2);
+  check("arcade aid: an unclaimed kit is gone when the wave starts", missed.waves.phase === "active" && !missed.waves.drops.some(d => d.kind === "aid"));
+}
+// 20-wave demo: its own short curve (about 3 up to 10 infected, never runners), won only by clearing wave 20 with the survivor
+// and Eva alive; no wave 21; dying on 20 is a loss; the finished state is demo-only; the arcade curve is unchanged.
+{
+  const counts = Array.from({length:20}, (_, i) => Sim.waveCount(i + 1, true));
+  check("demo: about 3 infected on wave 1 up to 10 on wave 20", counts[0] === 3 && counts[19] === 10 && counts.every((n, i) => !i || n >= counts[i - 1]), counts.join(","));
+  check("demo: the arcade curve is untouched", Sim.waveCount(20) === 36 && Sim.waveHealth(20) > 2 && Sim.waveCount(20, true) === 10 && Sim.waveHealth(20, true) < 1.6);
+  const s = fresh("wavesdemo"), seen = new Set();
+  check("demo: Eva asleep, first wave after a short wait", s.world.npc.mode === "asleep" && Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s)))).world.npc.mode === "asleep");
+  let spawned = 0;
+  for (let wave = 1; wave <= 20; wave++) {
+    s.waves = {...(s.waves ?? {budget:0, spawnTimer:0, points:0, kills:0}), phase:"intermission", timer:0, wave:wave - 1};
+    for (let i = 0; i < 2000 && s.waves.budget + (s.waves.phase === "intermission" ? 1 : 0) > 0; i++) {
+      s.player.hp = 100; Sim.tick(s, .05, idle);
+      for (const z of s.world.enemies) if (z.origin === "wave" && z.hp > 0) { if (!seen.has(z)) { seen.add(z); spawned++; } z.hp = 0; Sim.defeat?.(s, z); }
+    }
+    s.world.enemies = s.world.enemies.filter(z => z.origin !== "wave"); s.player.hp = 100; Sim.tick(s, .05, idle);
+    if (wave < 20 && s.waves.phase !== "intermission") check("demo: wave " + wave + " clears to a break", false, s.waves.phase);
+  }
+  check("demo: never a runner in 20 waves", ![...seen].some(z => z.kind === "runner"), [...new Set([...seen].map(z => z.kind))].join());
+  check("demo: clearing wave 20 completes it, no wave 21", s.waves.wave === 20 && s.waves.phase === "complete" && s.mode === "play", s.waves.wave + " " + s.waves.phase);
+  run(s, 200);
+  check("demo: nothing after it ends", s.waves.wave === 20 && s.waves.phase === "complete" && !s.world.enemies.some(z => z.origin === "wave" && z.hp > 0));
+  const d = fresh("wavesdemo");
+  d.waves = {wave:20, phase:"active", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; d.player.hp = 0; run(d, 1);
+  check("demo: dying on wave 20 is not a win", d.waves.phase !== "complete");
+  const e = fresh("wavesdemo");
+  e.waves = {wave:20, phase:"active", timer:0, budget:2, spawnTimer:0, points:0, kills:0}; run(e, 3);
+  check("demo: reaching wave 20 is not enough, it must be cleared", e.waves.phase === "active");
+  const done = JSON.parse(JSON.stringify(Sim.snapshot(s)));
+  check("demo: a finished demo is valid only as a demo save", (() => { try { Sim.restore(done); } catch { return false; }
+    done.difficulty = "waves"; try { Sim.restore(done); return false; } catch { return true; } })());
+  const sum = counts.reduce((a, b) => a + b, 0), floor = sum * Data.waves.spawnEvery + 19 * Data.waves.demo.intermission + Data.waves.demo.firstWait;
+  check("demo: spawn spacing and breaks fit well inside 12 minutes", floor < 6 * 60, sum + " spawns, " + Math.round(floor) + " s minimum");
 }
 // Arena obstacles: broken fence round the house, a tractor, a car and hay bales, all solid; the infected still reach the bed;
 // the same farm comes back after a reload; the main game gets none of it.
@@ -3582,7 +3887,7 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
 // Arcade levels: Easy, Moderate and Hard scale the infected per wave; all three are parallel modes with waves on.
 {
   const budget = mode => { const s = fresh(mode); s.waves = {wave:0, phase:"intermission", timer:0, budget:0, spawnTimer:9, points:0, kills:0}; run(s, 1); return s.waves.budget; };
-  check("waves: easy, moderate and hard wave sizes", budget("waveseasy") === 5 && budget("waves") === 7 && budget("waveshard") === 9,
+  check("waves: easy, moderate and hard wave sizes", budget("waveseasy") === 6 && budget("waves") === 8 && budget("waveshard") === 10,
     ["waveseasy", "waves", "waveshard"].map(budget).join(","));
   const said = s => JSON.stringify(s.messages).includes(Data.campaignText.rumour.slice(0, 30));
   check("waves: arcade has no story rumour, survival still does", !said(fresh("waves")) && said(fresh("survival")));

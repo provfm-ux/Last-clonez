@@ -607,7 +607,7 @@ const View = (() => {
   }
 
   const furnitureSprites = new Map();
-  const furnitureKinds = new Set(["bed", "fridge", "sink", "washstand", "cupboard", "wardrobe", "sideboard", "shelf", "table", "sofa", "armchair", "rug", "crate", "generator", "barrel", "radio", "bench", "chair", "cart", "tent"]);
+  const furnitureKinds = new Set(["bed", "fridge", "sink", "washstand", "cupboard", "wardrobe", "sideboard", "shelf", "table", "sofa", "armchair", "rug", "crate", "generator", "barrel", "radio", "bench", "chair", "cart", "tent", "vending"]);
 
   function paintFurniture(kind, variant, powered) {
     const oak = ["#947859", "#735943", "#514035"];
@@ -787,6 +787,18 @@ const View = (() => {
         for (const seam of [-.16, .13]) edge([seam, -.04, 17], [seam, .43, 17], "#222d2f62");
         box(-.38, -.53, 7, .76, .064, 18, oak);
         for (const upright of [-.27, .26]) edge([upright, -.46, 13], [upright, -.46, 24], "#b5956766");
+        break;
+      }
+      case "vending": {                                   // arcade vending machine: red cabinet, lit glass front, coin panel
+        const red = ["#c0473a", "#8f2f28", "#5e1f1c"], glass = ["#9fd2d0", "#6fa3a6", "#41686c"];
+        box(-.34, -.30, 0, .68, .60, 3, rubber);
+        box(-.38, -.34, 3, .76, .68, 36, red);
+        box(-.33, .34, 9, .44, .04, 26, glass);
+        for (const z of [14, 20, 26, 32]) edge([-.32, .385, z], [.10, .385, z], "#e9d27a");
+        box(.15, .34, 18, .17, .04, 12, ["#2c2a26", "#22201d", "#171512"]);
+        mark([.24, .39, 27], powered ? "#9be07a" : "#7b8a72", 3, 2);
+        box(-.30, .34, 4, .60, .05, 4, ["#3a3532", "#2a2624", "#1b1918"]);
+        box(-.38, -.34, 39, .76, .68, 3, ["#e9d27a", "#c4ad5c", "#8a7840"]);
         break;
       }
       case "fridge": {
@@ -1456,6 +1468,7 @@ const View = (() => {
           kind === "barrel" ? Sim.rainBottles(o) > 0 :
           kind === "radio" ? Boolean(state.flags.radio) :
           kind === "cart" ? Boolean(o.opened) :
+          kind === "vending" ? state.waves?.phase === "intermission" :
           kind === "fridge" && Sim.hasPower(state, o);
         drawFurniture(furniture, x, y, variant, powered);
         if (kind === "generator" && powered) glow(x, y, "#9dca77", 30, .35);
@@ -1463,6 +1476,11 @@ const View = (() => {
       }
     }
     const f = (dx, dy, z, w, d, h, c) => box(x + dx, y + dy, z, w, d, h, c);
+    if (kind === "vending") {                                 // fast and classic looks: the same red cabinet, plainer
+      f(-.38,-.34,0,.76,.68,36,["#c0473a","#8f2f28","#5e1f1c"]);
+      f(-.33,.32,9,.44,.06,26,["#9fd2d0","#6fa3a6","#41686c"]);
+      return;
+    }
     if (kind === "fungus") {
       const sap = state.atmosphere.awake ? olive : ["#c3c98b","#778752","#566449"];
       for (const [dx,dy,h] of [[-.28,.1,2],[.07,-.14,4],[.13,.19,3]]) f(dx,dy,1,.13,.12,h,sap);
@@ -3639,7 +3657,7 @@ const View = (() => {
     }
   }
 
-  const visible = (state, x, y, optics) => Sim.canSee(state, x, y, optics);
+  const visible = (state, x, y, optics) => Sim.canSee(state, x, y, optics) || Sim.evaRoomShown(state, x, y);
 
   // Ground cache: the static art of the ground (colour, marks, rocks) is drawn once per 8x8 block of tiles
   // into an offscreen canvas and reused every frame, instead of redrawing ~1000 polygons per frame.

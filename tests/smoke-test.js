@@ -3550,8 +3550,9 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   run(s, 1000);
   check("waves: first wave starts after the intermission", s.waves?.wave === 1 && s.waves.phase === "active", JSON.stringify(s.waves));
   check("waves: wave infected spawn", s.world.enemies.some(z => z.origin === "wave" && z.hp > 0));
-  { const house = Sim.arenaHouse(s), cx = house.x + house.w / 2, cy = house.y + house.h / 2;
-    check("waves: infected head for the farmhouse", s.world.enemies.filter(z => z.origin === "wave").every(z => z.chaseX === cx && z.chaseY === cy)); }
+  { const eva = s.world.npc, p = s.player;   // layout 2: straight for Eva's bed, unless they have seen the survivor
+    check("waves: infected head for Eva's bed", s.world.enemies.filter(z => z.origin === "wave").every(z => z.chaseX === eva.x && z.chaseY === eva.y || Math.hypot(z.chaseX - p.x, z.chaseY - p.y) < 3),
+      JSON.stringify(s.world.enemies.map(z => [z.chaseX, z.chaseY]))); }
   s.waves.points = 100;
   check("waves: medical items are for sale", ["bandage", "painkiller", "disinfectant", "splint"].every(id => Data.waves.stash.some(e => e.id === id)));
   check("waves: stash refuses during a wave", !Sim.buyWave(s, "ammo") && s.waves.points === 100);
@@ -3696,6 +3697,51 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("arena: Eva asleep survives a save", Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(fresh("waves"))))).world.npc.mode === "asleep");
   const story = JSON.parse(JSON.stringify(Sim.snapshot(fresh("survival")))); story.npc.mode = "asleep";
   check("arena: Story/Survival refuse a sleeping Eva", (() => { try { Sim.restore(story); return false; } catch { return true; } })());
+}
+// Eva's bedroom (farmhouse layout 2): a small room in the corner opposite the east window, walled all round, no window, one
+// door that starts closed. The two windows open on the living room from opposite walls. Infected go for her, must break
+// that door, and reaching her bed still leaves time (a drain, not an instant loss). End-of-wave numbers for the summary.
+{
+  const s = fresh("waves"), w = s.world, house = Sim.arenaHouse(s), bed = Sim.arenaBed(s), eva = w.npc, room = Data.waves.bedroom;
+  const door = w.objects.find(o => o.id === "arena-bedroom-door");
+  const windows = w.objects.filter(o => o.action === "door" && o.kind === "window" && o.building === house.id);
+  const inRoom = (x, y) => x > house.x && y > house.y && x <= house.x + room.w && y <= house.y + room.h;
+  const edge = [];
+  for (let y = house.y; y <= house.y + room.h + 1; y++) for (let x = house.x; x <= house.x + room.w + 1; x++)
+    if (!inRoom(x, y)) edge.push(World.tileAt(w, x + .5, y + .5));
+  check("bedroom: layout 2 on a new run, Eva's bed inside the room", w.arenaLayout === 2 && inRoom(Math.floor(bed.x), Math.floor(bed.y)) && eva.x === bed.x && eva.y === bed.y);
+  check("bedroom: walled all round, the only opening is its door", edge.every(t => t.kind === "wall" || t.doorId === door.id) &&
+    edge.filter(t => t.doorId).length === 1, edge.filter(t => t.kind !== "wall").map(t => t.x + "," + t.y + ":" + t.kind).join(" "));
+  check("bedroom: no window opens into it", windows.every(o => !inRoom(Math.floor(o.x), Math.floor(o.y)) && !edge.includes(World.tileAt(w, o.x, o.y))));
+  check("bedroom: its door starts closed and unbarred", door && door.open === false && door.boards === 0 && door.hp === room.doorHp && World.tileAt(w, door.x, door.y).solid);
+  const east = windows.find(o => Math.floor(o.x) === house.x + house.w - 1), west = windows.find(o => Math.floor(o.x) === house.x);
+  check("bedroom: two farmhouse windows on opposite walls, the room in the corner away from the east one", windows.length === 2 && east && west &&
+    bed.x < house.x + house.w / 2);
+  const open = World.route(w, house.x + 6.5, house.y + 8.5, bed.x, bed.y, 0, false), forced = World.route(w, house.x + 6.5, house.y + 8.5, bed.x, bed.y, 0, "force");
+  check("bedroom: no way to the bed without the door; with it the way runs through the door", !open.length && forced.some(q => Math.floor(q.x) === Math.floor(door.x) && Math.floor(q.y) === Math.floor(door.y)));
+  check("bedroom: the vending machine stands in the farmhouse, outside the room", (() => { const v = w.objects.find(o => o.action === "vending");
+    return v && v.solid && v.building === house.id && !inRoom(Math.floor(v.x), Math.floor(v.y)) && Sim.reachableObject !== undefined; })());
+  check("bedroom: the survivor starts on open floor outside it", !World.tileAt(w, s.player.x, s.player.y).solid && !inRoom(Math.floor(s.player.x), Math.floor(s.player.y)));
+  // A wave with nobody defending: the infected break in, then her door, then drain her; the alerts name her door.
+  Object.assign(s.player, {x:40.5, y:40.5, path:[]});
+  run(s, 2); s.waves.timer = 0;
+  let broke = null, attacked = null, t = 0;
+  for (; t < 200 && s.mode === "play"; t += .05) { s.player.hp = 100; Sim.tick(s, .05, idle);
+    if (broke === null && door.broken) broke = t; if (attacked === null && s.waves.evaThreat > 0) attacked = t; }
+  check("bedroom: the infected break her door before they reach her", broke !== null && attacked !== null && broke < attacked, broke + " / " + attacked);
+  check("bedroom: on screen, her door is named when they break it", s.messages.some(m => /EVA'S DOOR/.test(m.text ?? m)));
+  check("bedroom: reaching her bed is not an instant loss", s.mode === "dead" && t - attacked >= Data.waves.eva.seconds.waves - .6, (t - attacked).toFixed(1) + " s");
+  // Summary numbers when a wave is cleared
+  const r = fresh("waves"); run(r, 2); r.waves.timer = 0; run(r, 2);
+  const z = r.world.enemies.find(e => e.origin === "wave" && e.hp > 0);
+  r.waves.budget = 0; for (const e of r.world.enemies) if (e !== z) e.hp = 0;
+  if (z) { z.hp = 0; Sim.waveKill(r, z); }
+  run(r, 2);
+  const sum = r.waves.summary;
+  check("wave summary: kills, points with the clear bonus, time, Eva and survivor health", Boolean(z && sum && sum.wave === 1 && sum.kills === 1 &&
+    sum.bonus === Data.waves.clearBonus.base + Data.waves.clearBonus.perWave && sum.points >= sum.bonus + (Data.waves.points[z.kind] ?? Data.waves.points.default) &&
+    Number.isFinite(sum.seconds) && sum.eva === 100 && sum.hp === 100), JSON.stringify(sum));
+  check("wave summary: not part of the save", JSON.parse(JSON.stringify(Sim.snapshot(r))).waves.summary === undefined);
 }
 // Endless Siege spawns: about five tiles out from the nearest outside wall, outside the house, never on the survivor, every
 // spot with a way in through a real entrance.

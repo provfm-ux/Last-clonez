@@ -195,3 +195,22 @@ npm run build:demo            # dist/Last_CloneZ_Demo_20_Waves.html
 ```
 
 Previews no jogo normal: `index.html?farm=c` (chão e vedação C) e `index.html?demo=1` (demo).
+
+## Ronda seguinte: quarto da Eva, máquina de venda, resumo de vaga e guia curto
+
+- Casa do Arcade, layout 2 (`Data.waves.bedroom`, `arenaBedroom` em sim.js):
+  - quarto 3×3 no canto noroeste, oposto à janela leste, todo em parede e sem janela;
+  - a única entrada é a "Bedroom door" (150 HP), que começa fechada;
+  - uma "West window" nova na parede oeste: as duas janelas ficam na sala, em lados opostos;
+  - o kit de tábuas e pregos vai para junto da porta da frente e a máquina de venda ocupa o lugar antigo da cama.
+- Os infetados das vagas vão direitos à cama da Eva e arrombam a porta do quarto. Aviso próprio: "EVA'S DOOR".
+- Junto à cama, a vida da Eva continua a descer aos poucos (10 s em Moderate), nunca morte instantânea.
+- O quarto é sempre desenhado (só na view), para a Eva e o que está à porta dela nunca desaparecerem.
+- Gravações antigas do Arcade sem `arenaLayout` carregam no layout 1 e mantêm o botão Stash, porque esse layout não tem máquina.
+- A loja só abre na máquina de venda, entre vagas, e fica trancada durante uma vaga.
+- Fim de vaga: menu com abates, pontos (com o bónus), total, tempo, vida do jogador e da Eva, mais "Prepare the house" e "Next wave now".
+- Guia de início:
+  - mais curto, cabe num ecrã de telemóvel;
+  - completo só na primeira partida de Arcade (`clonez-arcade-guide-seen`); depois, só uma linha de lembrete;
+  - o botão "?" mostra-o sempre.
+- Por testar num Android físico: ler o quarto e a máquina à escala real.

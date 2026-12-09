@@ -3022,7 +3022,10 @@ const Sim = (() => {
   // The arena map: a square of Westfields cut round the farmhouse. Only the farmhouse stands; the other houses become grass,
   // exits, cars, stores, story notes and the fungal nest go, trees stay. Done the same way on a reload, before the save is laid over it.
   const arenaSize = 44;
-  function arenaWorld(s) {
+  // Farmhouse layout revision in the arcade. 1: the open farmhouse of the first arcade saves (kept so they still load).
+  // 2: Eva's closed bedroom in the north-west corner, a second window in the west wall and the vending machine.
+  const arenaLayout = 2;
+  function arenaWorld(s, layout = arenaLayout) {
     const world = s.world, house = arenaHouse(s);
     if (!house || world.arenaProps) return;
     const size = Math.min(arenaSize, world.width, world.height);
@@ -3044,6 +3047,8 @@ const Sim = (() => {
     Object.assign(world, {width:size, height:size, tiles, objects, buildings:[house], homes:[], nest:null, routing:undefined, enemies:[],
       hotspots:world.hotspots.filter(inside).map(h => ({x:h.x - x0, y:h.y - y0})), start:{x:house.x + 5.5, y:house.y + 4.5},
       explored:new Uint8Array(size * size), initialPopulation:0, basePopulation:0});
+    world.arenaLayout = layout;
+    if (layout >= 2) arenaBedroom(s, house);
     const bed = arenaBed(s), cfg = Data.waves.house;
     world.npc = bed ? sleepingEva(bed) : Object.assign(world.npc, {x:world.start.x, y:world.start.y});
     // The farmhouse prepares a defence: the pantry becomes a maintenance box, the seed cabinet a small reserve.
@@ -3054,6 +3059,43 @@ const Sim = (() => {
     s.waypoint = "";
     World.sync(world);
     arenaProps(s);
+  }
+  // Layout 2: a small bedroom walled off in the corner opposite the east window. No window and no gap: its only way in is
+  // a door that starts closed, so the infected must break it. Both farmhouse windows (east, and a new one in the west wall)
+  // open on the living room. The kit moves by the front door and the vending machine takes the bed's old place.
+  // Tiles and objects are laid the same way on every load, so the save's object list matches them.
+  function arenaBedroom(s, house) {
+    const world = s.world, x0 = house.x, y0 = house.y, room = Data.waves.bedroom;
+    const tile = (dx, dy) => World.tileAt(world, x0 + dx + .5, y0 + dy + .5);
+    for (let dy = 1; dy <= room.h + 1; dy++) for (let dx = 1; dx <= room.w + 1; dx++) {
+      const wall = dx === room.w + 1 || dy === room.h + 1;
+      Object.assign(tile(dx, dy), {kind:wall ? "wall" : "floor", baseKind:wall ? "wall" : "floor", solid:wall, baseSolid:wall,
+        outside:false, rear:false, room:wall ? null : "Bedroom", wallAxis:dy === room.h + 1 ? "x" : "y", doorId:null});
+    }
+    for (let dy = 0; dy <= room.h + 1; dy++) for (let dx = 0; dx <= room.w + 1; dx++) world.explored[(y0 + dy) * world.width + x0 + dx] = 1;   // on the map from the start
+    const object = (id, kind, name, dx, dy, props) => {
+      const o = {id, kind, name, x:x0 + dx + .5, y:y0 + dy + .5, zone:house.id, building:house.id, tint:.5, active:true, solid:false, ...props};
+      world.objects.push(o);
+      return o;
+    };
+    const opening = (id, kind, name, dx, dy, hp, axis) => {
+      const o = object(id, kind, name, dx, dy, {action:"door", open:false, hp, boards:0});
+      Object.assign(tile(dx, dy), {kind:"door", baseKind:"door", solid:true, baseSolid:true, doorId:o.id, wallAxis:axis});
+    };
+    opening("arena-bedroom-door", "door", "Bedroom door", room.door, room.h + 1, room.doorHp, "x");
+    opening("arena-west-window", "window", "West window", 0, room.window, 45, "y");
+    const move = (name, dx, dy) => { const o = world.objects.find(o => o.name === name); if (o) Object.assign(o, {x:x0 + dx + .5, y:y0 + dy + .5}); };
+    move("Farmhouse bed", ...room.bed);
+    move("Farm pantry", ...room.kit);
+    move("Returned maintenance pouch", ...room.pouch);
+    object("arena-vending", "vending", "Vending machine", ...room.vending, {action:"vending", solid:true});
+  }
+  // Eva's bedroom is always drawn (view only): the survivor knows it and the lamp is on, so Eva and anything at her door
+  // stay on screen through its walls. Not sight for the sim: nothing is targeted or shot through a wall.
+  function evaRoomShown(s, x, y) {
+    if (!(s.world.arenaLayout >= 2)) return false;
+    const h = arenaHouse(s), r = Data.waves.bedroom, dx = Math.floor(x) - h.x, dy = Math.floor(y) - h.y;
+    return dx >= 0 && dy >= 0 && dx <= r.w + 1 && dy <= r.h + 1;    // the room with its four walls
   }
   // Eva in the arcade: asleep in the farmhouse bed for the whole run. She never wakes, moves or talks.
   const sleepingEva = bed => ({id:"eva", name:"Eva", x:bed.x, y:bed.y, hp:100, mode:"asleep", path:[], moving:false, resting:true});
@@ -3143,7 +3185,9 @@ const Sim = (() => {
     const runner = !demo && !brute && runnerWave(w.wave) && rng() < Data.waves.runnerShare;    // runners only from wave 50, never a whole wave
     if (z.kind === "walker" && (brute || runner)) { z.kind = brute ? "brute" : "runner"; z.stats = Data.infected[z.kind]; }
     z.hp = Math.round(z.stats.hp * waveHealth(w.wave, demo) * waveScale(s));
-    const house = arenaHouse(s), target = house ? {x:house.x + house.w / 2, y:house.y + house.h / 2} : s.world.base?.door ?? s.player;   // straight into the farmhouse
+    const house = arenaHouse(s), eva = arenaBed(s) && s.world.npc?.mode === "asleep" ? s.world.npc : null;
+    // Straight for Eva's bed (through a door or window, then her bedroom door), or into the farmhouse on the old layout.
+    const target = eva && s.world.arenaLayout >= 2 ? {x:eva.x, y:eva.y} : house ? {x:house.x + house.w / 2, y:house.y + house.h / 2} : s.world.base?.door ?? s.player;
     Object.assign(z, {alert:72, chaseX:target.x, chaseY:target.y, replan:0});
     s.world.enemies.push(z);
     s.atmosphere.rng = rng.state();
@@ -3222,12 +3266,19 @@ const Sim = (() => {
       if (w.timer > 0) return;
       w.wave++; w.phase = "active"; w.budget = Math.max(1, Math.round(waveCount(w.wave, demo) * waveScale(s))); w.spawnTimer = 0;
       w.alerts = {}; w.evaThreat = 0;
+      w.from = {kills:w.kills, points:w.points, at:s.elapsed};   // for the end-of-wave summary (not saved)
       clearWaveBodies(s);
       notify(s, w.wave === Data.waves.runnersFrom ? "Wave " + w.wave + ". Runners join them. Hold the doors." : "Wave " + w.wave + ". They are coming.", true);
       return;
     }
     openingAlerts(s);
     if (evaDanger(s, dt)) return;
+    const eva = s.world.arenaLayout >= 2 && s.world.npc?.mode === "asleep" ? s.world.npc : null;
+    // Back to Eva: one that lost the survivor, or reached a noise or the spot it last saw them, and is not on a door or near the survivor.
+    if (eva) for (const z of waveLiving(s)) {
+      const arrived = !z.bash && !z.path?.length && Math.hypot(z.x - z.chaseX, z.y - z.chaseY) < 1.2 && distance(z, s.player) > 2.5;
+      if ((!(z.alert > 0) || arrived) && (z.chaseX !== eva.x || z.chaseY !== eva.y)) Object.assign(z, {alert:30, chaseX:eva.x, chaseY:eva.y, replan:0});
+    }
     const living = waveLiving(s).length;
     if (w.budget > 0) {
       w.spawnTimer -= dt;
@@ -3238,13 +3289,16 @@ const Sim = (() => {
     } else if (living === 0) {
       const bonus = cfg.clearBonus.base + cfg.clearBonus.perWave * w.wave;
       w.phase = "intermission"; w.timer = demo ? cfg.demo.intermission : cfg.intermission; w.points += bonus; w.evaThreat = 0; w.evaNear = false;
+      const from = w.from ?? {kills:w.kills, points:w.points - bonus, at:s.elapsed};
+      w.summary = {wave:w.wave, kills:w.kills - from.kills, points:w.points - from.points, bonus, seconds:Math.round(s.elapsed - from.at),
+        eva:Math.ceil(s.world.npc?.mode === "asleep" ? s.world.npc.hp : 100), hp:Math.ceil(s.player.hp)};   // before her health comes back
       if (s.world.npc?.mode === "asleep" && s.world.npc.hp < 100) { s.world.npc.hp = 100; notify(s, "Eva sleeps on. She is all right."); }
       if (demo && w.wave >= cfg.demo.last) {                        // the demo is won: wave 20 cleared, survivor and Eva alive
         w.phase = "complete"; w.timer = 0;
         notify(s, "Wave " + w.wave + " cleared. Eva is safe. Demo complete.", true);
         return;
       }
-      notify(s, "Wave " + w.wave + " cleared. +" + bonus + " points. Stash open.", true);
+      notify(s, "Wave " + w.wave + " cleared. +" + bonus + " points. The vending machine is open.", true);
       const aid = cfg.aid, house = arenaHouse(s);
       if (s.difficulty === aid.mode && !w.aided && house && s.player.hp > 0 && s.player.hp <= aid.hp) {   // Easy: one kit per run
         w.aided = true;
@@ -3277,11 +3331,11 @@ const Sim = (() => {
       const o = z.bash && s.world.objects.find(o => o.id === z.bash);
       if (!o || o.building !== house.id || w.alerts[o.id]) continue;
       w.alerts[o.id] = "hit";
-      notify(s, (o.kind === "window" ? "WINDOW" : "DOOR") + ": they are breaking in.", true);
+      notify(s, o.id === "arena-bedroom-door" ? "EVA'S DOOR: they are breaking into her bedroom!" : (o.kind === "window" ? "WINDOW" : "DOOR") + ": they are breaking in.", true);
     }
     for (const o of s.world.objects) if (w.alerts[o.id] === "hit" && o.broken) {
       w.alerts[o.id] = "broken";
-      notify(s, (o.kind === "window" ? "WINDOW" : "DOOR") + " broken. They are inside.", true);
+      notify(s, o.id === "arena-bedroom-door" ? "EVA'S DOOR broken. Get to her bed!" : (o.kind === "window" ? "WINDOW" : "DOOR") + " broken. They are inside.", true);
     }
   }
   // Eva in her bed: infected must keep at her for Data.waves.eva.grace seconds to kill her. Pushing them back past `reach`
@@ -5158,7 +5212,9 @@ const Sim = (() => {
       if (z.alert > 0 && z.replan <= 0 && routes >= Data.routeBudget) z.replan = .02;
       else if (z.alert > 0 && z.replan <= 0) {
         routes++;
-        z.path = World.route(s.world, z.x, z.y, z.chaseX, z.chaseY, 0, "force");
+        // Arcade: one going for Eva stops on a side of her bed (orthogonal), inside her reach, not on a corner.
+        const toEva = z.origin === "wave" && npc?.mode === "asleep" && z.chaseX === npc.x && z.chaseY === npc.y;
+        z.path = World.route(s.world, z.x, z.y, z.chaseX, z.chaseY, toEva ? 1.05 : 0, "force");
         z.replan = .7 + s.world.rng() * .4;
       } else if (z.alert <= 0) {
         z.wander -= dt;
@@ -5630,7 +5686,7 @@ const Sim = (() => {
 
   function snapshotZone(s) {
     const a = s.atmosphere;
-    return {booksStocked:s.world.booksStocked, coverage:s.world.coverage, routeCoverage:s.world.routeCoverage, mapRevision:Regions.mapRevision,ledgerRevision:Chronicle.revision,fieldRevision:s.world.legacyField ? 3 : FieldStories.revision,atmosphere:{...a,pending:a.pending?{...a.pending}:null,alarm:a.alarm?{...a.alarm}:null},
+    return {...(s.world.arenaLayout ? {arenaLayout:s.world.arenaLayout} : {}), booksStocked:s.world.booksStocked, coverage:s.world.coverage, routeCoverage:s.world.routeCoverage, mapRevision:Regions.mapRevision,ledgerRevision:Chronicle.revision,fieldRevision:s.world.legacyField ? 3 : FieldStories.revision,atmosphere:{...a,pending:a.pending?{...a.pending}:null,alarm:a.alarm?{...a.alarm}:null},
       tracks:(s.world.tracks ?? []).filter(t => s.minutes-t.minute<=trackLifetime).map(t=>({...t})),
       waypoint:s.waypoint,mapPins:s.mapPins.map(pin => ({...pin})),npc:{...s.world.npc,path:[],moving:false},
       objects:s.world.objects,enemies:s.world.enemies.map(({stats,path,...enemy}) => ({...enemy,path:[]})),
@@ -5708,7 +5764,11 @@ const Sim = (() => {
       try { built = create(data.seed, data.difficulty, data.role, data.generator, rules, region); } finally { legacyFieldLayout = false; }
     }
     const s = built, p = data.player;
-    if (Data.modes[data.difficulty]?.arena) arenaWorld(s);
+    if (Data.modes[data.difficulty]?.arena) {
+      const layout = data.arenaLayout ?? 1;               // saved before the bedroom: the open farmhouse it was played on
+      if (![1, arenaLayout].includes(layout)) throw new Error("Invalid arena layout.");
+      arenaWorld(s, layout);
+    }
     s.regionStates = {...regionStates};
     s.ledger = Chronicle.restore(data.ledger,data.minutes);
     s.world.coverage = data.coverage === true;
@@ -6061,7 +6121,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {startWave, buyWave, waveKill, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {evaRoomShown, startWave, buyWave, waveKill, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

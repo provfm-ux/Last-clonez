@@ -546,30 +546,31 @@
       button(demoMode ? "Back" : "Back to main menu", demoMode ? "demo-title" : "new") + button("Share your run", "share-run") + "</div>", "dead");
     body.querySelector('[data-action="waves-mode-' + state.difficulty + '"]')?.focus();
   }
-  // Arcade guide: the goal, Eva's bed, waves and points, the stash, power-ups, the house and the controls. Shown before the first
-  // wave of a fresh run (Start button) and from the help button during any arcade run. Never on Continue.
+  // Arcade guide: the goal, Eva's bedroom, waves, the vending machine and the controls, short enough for one phone screen.
+  // The full guide comes before the first wave of the player's first arcade run only (Start button); later runs get one line,
+  // and the help button shows it again at any time. Never on Continue.
+  const arcadeGuideKey = "clonez-arcade-guide-seen";
   function arcadeGuide(mode = state?.difficulty, first = false) {
     const W = Data.waves, demo = Data.modes[mode]?.demo, secs = W.eva.seconds[mode] ?? W.eva.seconds.waves, easy = mode === W.aid.mode;
-    const goal = demo ? "Keep Eva safe for 20 waves. Clear wave 20 with you and Eva alive to win." :
-      "Survive as many waves as you can. The run ends if you die or the infected kill Eva.";
-    show(first ? "How to play · Kill zombies" : "How to play · Arcade", '<div class="arcade-guide"><p><strong>' + goal + "</strong></p>" +
-      "<h3>Eva</h3><ul><li>Eva sleeps in the farmhouse bed, marked by a ring and an arrow. She never wakes up.</li>" +
-      "<li>An infected within " + W.eva.warn + " tiles of her bed sets off a warning: INFECTED NEAR EVA.</li>" +
-      "<li>Infected at her bed drain her health: " + secs + " s of attack and she dies. Drive them off to stop it. Her health comes back when the wave is cleared.</li></ul>" +
-      "<h3>Waves and points</h3><ul><li>The infected come from outside, about five tiles from the walls, and break doors and windows to get in.</li>" +
-      "<li>Every kill gives points; clearing a wave gives a bonus. The bar above the map shows the wave, infected left and points.</li>" +
-      "<li>Some kills drop a power-up. Walk over it before it fades: Max Ammo, Double Points, Insta-Kill or Kaboom.</li></ul>" +
-      "<h3>Between waves</h3><ul><li>The stash opens with weapons, ammo, planks, nails and medicine. The countdown stops while it is open.</li>" +
-      "<li>Close it to repair the house. Reopen it from Pause until the wave starts, or press Next wave now.</li>" +
-      "<li>Mystery box: a random weapon. Pack-a-Punch: a stronger equipped weapon, once.</li></ul>" +
-      "<h3>The house</h3><ul><li>Planks and nails are in the maintenance box by the entrance. Tap a door or window and choose Reinforce to barricade it.</li>" +
-      "<li>Bandages and a splint wait in the hall cupboard." + (easy ? " On Easy, finish a wave with " + W.aid.hp + " HP or less and an emergency kit (+" + W.aid.heal + " HP) appears once in the house." : "") + "</li></ul>" +
-      '<h3>Controls</h3><dl class="help-grid"><dt>Move</dt><dd>Drag the stick / WASD</dd><dt>Attack</dt><dd>Attack / Space</dd><dt>Shove</dt><dd>Shove / X</dd>' +
-      "<dt>Use, barricade</dt><dd>Tap the object / F</dd><dt>Run</dt><dd>Run / Shift</dd><dt>Weapons</dt><dd>Tap a belt slot / 1–4</dd><dt>Bandage</dt><dd>Health / R</dd></dl></div>" +
+    show(first ? "How to play · Kill zombies" : "How to play · Arcade", '<div class="arcade-guide"><p><strong>' +
+      (demo ? "Keep Eva safe for 20 waves." : "Survive the waves. You lose if you die or Eva dies.") + "</strong></p><ul>" +
+      "<li><b>Eva</b> sleeps in the closed bedroom. The infected must break its door. At her bed they kill her in " + secs + " s of attack: kill or shove them first.</li>" +
+      "<li><b>Waves</b>: they come from the fields and break doors and windows. Kills earn points. Walk over power-ups to take them.</li>" +
+      "<li><b>Between waves</b>: buy weapons, ammo, planks and medicine at the <b>vending machine</b>. Tap a door or window and Reinforce it (planks and nails in the maintenance box)." +
+      (easy ? " On Easy, an emergency kit appears once if you end a wave on " + W.aid.hp + " HP or less." : "") + "</li></ul>" +
+      '<dl class="help-grid"><dt>Move</dt><dd>Stick / WASD</dd><dt>Attack · Shove</dt><dd>Attack · Shove / Space · X</dd>' +
+      "<dt>Use, buy, reinforce</dt><dd>Tap it / F</dd><dt>Weapons</dt><dd>Belt slot / 1–4</dd><dt>Bandage</dt><dd>Health / R</dd></dl></div>" +
       (first ? button("Start", "waves-intro", false, "primary") : ""), first ? "eva-intro" : "help");
     if (first) body.querySelector('[data-action="waves-intro"]')?.focus();
   }
-  const showEvaIntro = mode => arcadeGuide(mode, true);
+  function showEvaIntro(mode) {
+    if (read(arcadeGuideKey) === "1") {
+      Sim.notify(state, (Data.modes[mode]?.demo ? "Keep Eva safe for 20 waves. " : "Keep Eva safe in her bedroom. ") + "Buy at the vending machine between waves. Help (?) has the rules.", true);
+      return;
+    }
+    write(arcadeGuideKey, "1");
+    arcadeGuide(mode, true);
+  }
   function startWaves(mode) {
     forget(slotKey(mode));
     write(arcadeKey, mode);
@@ -577,7 +578,7 @@
     runLevel = null;
     $("difficulty").value = mode; $("start-point").value = "shelter";
     start(false, true);
-    if (state.world.npc?.mode === "asleep") { Sim.notify(state, Data.modes[mode]?.demo ? "Keep Eva safe for 20 waves." : "Eva is asleep in the bed. Keep the infected away from her.", true); showEvaIntro(mode); }
+    if (state.world.npc?.mode === "asleep") showEvaIntro(mode);
     $("difficulty").value = previous;
     rememberSetup();
   }
@@ -1205,7 +1206,7 @@
     if (o.action === "bed") return Sim.sleepReady(state) ? "Sleep" : "Rest";
     return ({bed:"Rest", barrel:"Collector", campfire:"Campfire", radio:"Radio", garden:"Garden", tap:"Tap", generator:"Generator",
       harvest:"Chop", dismantle:"Salvage", workbench:"Build", travel:"Cross", spring:"Fill", forage:"Forage", fish:"Fish",
-      "ledger-record":"Read", "ledger-event":"Investigate", "ledger-desk":"Dispatch",fungus:"Inspect",mushroom:"Inspect","field-note":"Read","campaign-page":"Read","grotto-plate":"Read","westfields-ledger":"Read","ai-terminal":"Talk","vic-diary":"Read","cinema-statue":"Take","eva-diary":"Read","cinema-note":"Read","ironworks-terminal":"Read","ironworks-cage":"Dismantle",crib:"Look",landmark:"Look"}[o.action] || "Use");
+      "ledger-record":"Read", "ledger-event":"Investigate", "ledger-desk":"Dispatch",fungus:"Inspect",mushroom:"Inspect","field-note":"Read","campaign-page":"Read","grotto-plate":"Read","westfields-ledger":"Read","ai-terminal":"Talk","vic-diary":"Read","cinema-statue":"Take","eva-diary":"Read","cinema-note":"Read","ironworks-terminal":"Read","ironworks-cage":"Dismantle",crib:"Look",landmark:"Look",vending:"Buy"}[o.action] || "Use");
   }
 
   function canTalk() {
@@ -1223,16 +1224,34 @@
   // The objective line: Easy names the job in hand and the day count, Story and others their pinned goal, Survival nothing.
   // Waves: the stash opens between waves (sim.js updateWaves). Buying spends points; "Next wave now" skips the countdown.
   let waveShopOpen = false;
+  // The vending machine in the farmhouse is the shop: walk up to it between waves (and before the first). Locked during a wave.
+  // Runs saved on the first arcade layout have no machine: their break keeps the Stash button (summary and Pause).
+  const noVending = () => arcade() && state.waves?.phase === "intermission" && !state.world.objects.some(o => o.action === "vending");
+  function vendingMachine() {
+    if (state.waves?.phase === "intermission") return waveShop();
+    Sim.notify(state, "The vending machine is locked during a wave. Clear it first.", true);
+    updateHud();
+  }
   function waveShop() {
     const w = state.waves;
-    const rows = Data.waves.stash.map(item => button("Wall buy · " + Data.items[item.id].name + " · " + item.price + " pts", "wave-buy-" + item.id, w.points < item.price)).join("");
+    const rows = Data.waves.stash.map(item => button(Data.items[item.id].name + (item.qty > 1 ? " ×" + item.qty : "") + " · " + item.price + " pts", "wave-buy-" + item.id, w.points < item.price)).join("");
     const box = button("Mystery box · " + Data.waves.box.price + " pts", "wave-box", w.points < Data.waves.box.price);
     const held = state.player.bag.find(item => Data.items[item.id].damage && (state.player.weaponUid === undefined ? item.id === state.player.weapon : item.uid === state.player.weaponUid));
     const pap = button(held && !held.pap ? "Pack-a-Punch " + Data.items[held.id].name + " · " + Data.waves.pap.price + " pts" : "Pack-a-Punch (unavailable)", "wave-pap", !held || held.pap || w.points < Data.waves.pap.price);
     waveShopOpen = true;
-    show("Stash", "<p>Wave " + w.wave + " cleared. " + w.points + " points. Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" +
-      '<p class="level-note">The countdown is paused while the stash is open. Close it to prepare the house; reopen it from Pause until the wave starts. Every purchase is saved at once.</p>' +
-      rows + box + pap + button("Next wave now", "wave-start"), "waves");
+    show("Vending machine", "<p>" + w.points + " points · " + (w.wave ? "wave " + (w.wave + 1) : "first wave") + " in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" +
+      '<p class="level-note">Time stops while it is open. Every purchase is saved at once.</p>' +
+      rows + box + pap + '<div class="item-actions">' + button("Close", "resume") + button("Next wave now", "wave-start") + "</div>", "waves");
+  }
+  // End of a wave: what it took, then the choice to prepare the house or go straight on. Shown once per cleared wave.
+  function waveSummary(sum) {
+    const w = state.waves, time = Math.floor(sum.seconds / 60) + ":" + String(sum.seconds % 60).padStart(2, "0");
+    show("Wave " + sum.wave + " cleared", '<dl class="help-grid">' +
+      "<dt>Kills</dt><dd>" + sum.kills + "</dd><dt>Points earned</dt><dd>+" + sum.points + " (clear bonus " + sum.bonus + ")</dd>" +
+      "<dt>Total points</dt><dd>" + w.points + "</dd><dt>Time</dt><dd>" + time + "</dd>" +
+      "<dt>Your health</dt><dd>" + sum.hp + "%</dd><dt>Eva</dt><dd>" + (sum.eva < 100 ? sum.eva + "% · healed now" : "unhurt") + "</dd></dl>" +
+      "<p>Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s. Buy at the vending machine and repair the doors and windows.</p>" +
+      '<div class="item-actions">' + button("Prepare the house", "resume", false, "primary") + (noVending() ? button("Stash", "wave-shop") : "") + button("Next wave now", "wave-start") + "</div>", "waves");
   }
   function hudGoal() {
     if (state.waves) {
@@ -1240,7 +1259,7 @@
       if (!w.wave) return "First wave in " + Math.ceil(Math.max(0, w.timer)) + "s · keep Eva safe";
       const evaHp = Math.ceil(state.world.npc?.mode === "asleep" ? state.world.npc.hp : 100);
       const eva = (w.evaThreat ?? 0) > 0 ? "EVA ATTACKED " + evaHp + "% · " : w.evaNear ? "INFECTED NEAR EVA · " : evaHp < 100 ? "Eva " + evaHp + "% · " : "";
-      return eva + "Wave " + w.wave + " · " + (w.phase === "intermission" ? "stash open" : left + " left") + " · " + w.points + " pts" +
+      return eva + "Wave " + w.wave + " · " + (w.phase === "intermission" ? "break" : left + " left") + " · " + w.points + " pts" +
         ((w.doublepoints ?? 0) > 0 ? " · DOUBLE POINTS" : "") + ((w.instakill ?? 0) > 0 ? " · INSTA-KILL" : "");
     }
     const run = state.longHaul;
@@ -1253,8 +1272,9 @@
   function updateHud() {
     document.body.classList.toggle("arcade", Boolean(Data.modes[state.difficulty]?.parallel));   // arcade: no journal, no hints
     const phase = state.waves?.phase;
-    if (phase !== "intermission" && waveShopOpen) { waveShopOpen = false; if (phase === "active") close(); }
-    if (phase === "intermission" && state.waves.wave > 0 && !waveShopOpen) waveShop();
+    if (phase !== "intermission" && waveShopOpen) { waveShopOpen = false; if (phase === "active" && dialog.open && dialogView === "waves") close(); }
+    const sum = state.waves?.summary;
+    if (sum && phase === "intermission" && !sum.shown && !dialog.open) { sum.shown = true; waveSummary(sum); }
     if ((state.waves?.wave ?? 0) >= Data.waves.surviveWave && !Data.modes[state.difficulty]?.demo) { try { localStorage.setItem("clonez-waves-survived", "1"); } catch {} }
     const mapName = $("map-card-name"), regionName = Regions.definitions[state.world.region].name.toUpperCase();
     if (mapName && mapName.textContent !== regionName) mapName.textContent = regionName;
@@ -2375,6 +2395,7 @@
       return;
     }
     if (o.action === "workbench") { crafting(); return; }
+    if (o.action === "vending") { vendingMachine(); return; }
     if (o.action === "garden") { gardenPanel(o, id); return; }
     if (o.action === "campfire" || o.action === "barrel" && o.rawRain) { stationPanel(o, id); return; }
     const result = feedback ? '<p class="bag-feedback" role="status">' + esc(feedback) + "</p>" : "";
@@ -2611,8 +2632,7 @@
     const intro = auto ? '<p class="auto-pause-note">Parent mode paused the game: ' + autoPause + " seconds with no touch or key, so we froze the apocalypse. " +
       "Kids? Doorbell? Something boiling over? Go. The infected will wait (they are very patient, being dead).</p>" +
       "<p>Nothing moves until you press Resume. Playing without interruptions? Turn parent mode off here, or change its delay in Pause or Options.</p>" : "<p>The game is paused.</p>";
-    const resume = button("Resume", "resume", false, "primary") +
-      (arcade() && state.waves?.phase === "intermission" && state.waves.wave > 0 ? button("Stash", "wave-shop") : "");   // reopen it during the break
+    const resume = button("Resume", "resume", false, "primary") + (noVending() ? button("Stash", "wave-shop") : "");
     // Short like most pause menus: Resume, Save and exit, then one door each for settings and the save file. Rarely used
     // switches live on the Settings screen, so the pause menu fits a phone without scrolling.
     show(auto ? "Paused (auto)" : "Paused", intro + '<div class="item-actions pause-resume">' + resume + (auto ? button("Turn off parent mode", "auto-pause-off") : "") + "</div>" +

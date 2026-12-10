@@ -3533,6 +3533,35 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   while (early.waves.budget > 0 && guard++ < 4000) { early.player.hp = 100; for (const z of early.world.enemies) if (z.origin === "wave") z.hp = 0; Sim.tick(early, .1, idle); }
   check("cota antes da 50: nenhum runner", early.world.enemies.filter(z => z.origin === "wave" && z.kind === "runner").length === 0);
 }
+{ // LCZ-030: um aviso de cada vez, por urgência; uma dica pedida pelo jogador aparece sempre
+  const s = fresh("waves"); s.elapsed = 50;
+  Sim.notify(s, "Eva is under attack!", true); Sim.notify(s, "Picked up 2 nails.");
+  const kept = s.notice.text === "Eva is under attack!" && s.messages.some(m => m.text === "Picked up 2 nails.");
+  Sim.notify(s, "West window is breaking!", true);
+  const evaFirst = s.notice.text === "Eva is under attack!";
+  Sim.notify(s, "Read the page.", false, true);
+  check("avisos: Eva fica na faixa acima de notícias e outras ameaças, vai tudo ao histórico; dica pedida passa à frente",
+    kept && evaFirst && s.notice.text === "Read the page.");
+  s.elapsed += 5; Sim.notify(s, "Picked up a plank.");
+  check("avisos: aviso expirado não volta nem bloqueia", s.notice.text === "Picked up a plank.");
+}
+{ // LCZ-026/010: no Arcade a cama da Eva não é ação e o save não guarda rastros
+  const s = fresh("waves"), bed = Sim.arenaBed(s);
+  if (bed) Object.assign(s.player, {x:bed.x + .8, y:bed.y, path:[]});
+  const before = s.player.resting;
+  check("arcade: Use na cama da Eva não dorme nem descansa", !bed || (!Sim.contextual(s, bed) && s.player.resting === before && !s.sleepRun));
+  s.world.tracks = [{x:3.5, y:3.5, minute:s.minutes, kind:"walker", direction:0, examined:false}];
+  check("arcade: o save não guarda rastros", (JSON.parse(JSON.stringify(Sim.snapshot(s))).tracks ?? []).length === 0);
+}
+{ // LCZ-037: resultado do sono e da espera: duração real, hora ao acordar e cansaço comparado
+  const s = fresh("survival");
+  s.player.fatigue = 82; Sim.beginSleep(s); s.minutes += 125; s.player.fatigue = 7; Sim.wake(s, "");
+  const slept = s.messages.at(-1)?.text ?? "";
+  s.player.fatigue = 82; s.waitRun = {start:s.minutes, end:s.minutes + 60, hp0:s.player.hp, fatigue0:82}; s.minutes += 60; s.player.fatigue = 79; Sim.endWait(s, "");
+  const waited = s.messages.at(-1)?.text ?? "";
+  check("sono: 'Slept 2 h 5 min · HH:MM · Well rested'; espera: 'Waited 1 h · Still tired'",
+    /^Slept 2 h 5 min · \d\d:\d\d · Well rested$/.test(slept) && waited === "Waited 1 h · Still tired", slept + " | " + waited);
+}
 { // runners no jogo principal: o mix normal ("mixed") tem alguns runners, raros (menos de 10 %); "walkers" continua sem nenhum
   const make = mix => { const w = fresh("training").world; return Array.from({length:2000}, (_, i) => World.infected(w, "rm" + i, 5, 5, mix, context.Level.seeded(i + 1)).kind); };
   const mixed = make("mixed"), calm = make("walkers"), share = mixed.filter(k => k === "runner").length / mixed.length;

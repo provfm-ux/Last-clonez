@@ -988,6 +988,9 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .text-larger :is(.stage-top, .hud-stack) { zoom:1.25; }
 .text-large .stage-bottom { zoom:1.06; }
 .text-larger .stage-bottom { zoom:1.12; }
+/* LCZ-031: with bigger text the event strip grows to fit (up to 3 lines) instead of clipping the warning. */
+.text-large .hud-strip, .text-larger .hud-strip { height:auto; min-height:24px; }
+.text-large #event-text, .text-larger #event-text { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
 /* Left-handed: mirror the stick and the action buttons (and what sits beside them). */
 .left-handed .move-stick { left:auto; right:var(--touch-inset); }
 .left-handed .touch-controls { right:auto; left:var(--touch-inset); }

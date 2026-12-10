@@ -1236,12 +1236,13 @@
   }
   function waveShop() {
     const w = state.waves;
-    const rows = Data.waves.stash.map(item => button(Data.items[item.id].name + (item.qty > 1 ? " ×" + item.qty : "") + " · " + item.price + " pts", "wave-buy-" + item.id, w.points < item.price)).join("");
-    const box = button("Mystery box · " + Data.waves.box.price + " pts", "wave-box", w.points < Data.waves.box.price);
+    const short = price => w.points < price ? " · need " + (price - w.points) + " more" : "";   // why a purchase is unavailable
+    const rows = Data.waves.stash.map(item => button(Data.items[item.id].name + (item.qty > 1 ? " ×" + item.qty : "") + " · " + item.price + " pts" + short(item.price), "wave-buy-" + item.id, w.points < item.price)).join("");
+    const box = button("Mystery box · " + Data.waves.box.price + " pts" + short(Data.waves.box.price), "wave-box", w.points < Data.waves.box.price);
     const held = state.player.bag.find(item => Data.items[item.id].damage && (state.player.weaponUid === undefined ? item.id === state.player.weapon : item.uid === state.player.weaponUid));
     const pap = button(held && !held.pap ? "Pack-a-Punch " + Data.items[held.id].name + " · " + Data.waves.pap.price + " pts" : "Pack-a-Punch (unavailable)", "wave-pap", !held || held.pap || w.points < Data.waves.pap.price);
     waveShopOpen = true;
-    show("Vending machine", "<p>" + w.points + " points · " + (w.wave ? "wave " + (w.wave + 1) : "first wave") + " in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" +
+    show("Groceries Shopping", "<p>" + w.points + " points · " + (w.wave ? "wave " + (w.wave + 1) : "first wave") + " in " + Math.ceil(Math.max(0, w.timer)) + "s.</p>" +
       '<p class="level-note">Time stops while it is open. Every purchase is saved at once.</p>' +
       rows + box + pap + '<div class="item-actions">' + button("Close", "resume") + button("Next wave now", "wave-start") + "</div>", "waves");
   }
@@ -1252,10 +1253,16 @@
       "<dt>Kills</dt><dd>" + sum.kills + "</dd><dt>Points earned</dt><dd>+" + sum.points + " (clear bonus " + sum.bonus + ")</dd>" +
       "<dt>Total points</dt><dd>" + w.points + "</dd><dt>Time</dt><dd>" + time + "</dd>" +
       "<dt>Your health</dt><dd>" + sum.hp + "%</dd><dt>Eva</dt><dd>" + (sum.eva < 100 ? sum.eva + "% · healed now" : "unhurt") + "</dd></dl>" +
-      "<p>Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s. Buy at the vending machine and repair the doors and windows.</p>" +
+      "<p>Next wave in " + Math.ceil(Math.max(0, w.timer)) + "s. Buy at Groceries Shopping and repair the doors and windows.</p>" +
       '<div class="item-actions">' + button("Prepare the house", "resume", false, "primary") + (noVending() ? button("Stash", "wave-shop") : "") + button("Next wave now", "wave-start") + "</div>", "waves");
   }
   function hudGoal() {
+    const rest = state.sleepRun ?? state.waitRun;          // LCZ-037: while asleep or waiting, how long so far and how to stop
+    if (rest) {
+      const mins = Math.max(0, Math.round(state.minutes - rest.start)), h = Math.floor(mins / 60);
+      const span = h ? h + " h " + (mins % 60) + " min" : mins + " min";
+      return (state.sleepRun ? "Sleeping · " : "Waiting · ") + span + " · tap or move to " + (state.sleepRun ? "wake up" : "stop waiting");
+    }
     if (state.waves) {
       const w = state.waves, left = w.budget + state.world.enemies.filter(z => z.hp > 0 && z.origin === "wave").length;
       if (!w.wave) return "First wave in " + Math.ceil(Math.max(0, w.timer)) + "s · keep Eva safe";
@@ -1288,7 +1295,7 @@
     $("lesson").hidden = !lesson;
     const inRun = active() && !lesson;
     const onScreen = showObjective || Boolean(state.opening);   // the opening always shows its steps and Skip
-    const goal = inRun && onScreen ? hudGoal() : "";
+    const goal = inRun && (onScreen || state.waves || state.sleepRun || state.waitRun) ? hudGoal() : "";   // Arcade: wave and Eva status stay even with objectives off (LCZ-030)
     if (state.flags?.openingDone && !read(openingKey)) write(openingKey, "1");
     const tip = inRun ? Sim.openingHint(state) || (!state.longHaul ? Sim.campaignTip(state) : "") : "";   // campaign: always a next step, whatever the guide toggle says
     const radio = inRun ? Sim.radioChecklist(state) : "";
@@ -1653,7 +1660,7 @@
     $("nearby-count").textContent = candidates.reduce((n, item) => n + item.qty, 0) + " items";
     $("bag-weight").textContent = formatWeight(Sim.weight(state.player.bag)) + " / " + Sim.capacity(state) + " kg";
     const source = selected.length === 1 ? selected[0] : null;
-    $("source-status").textContent = source?.kind === "fridge" ? Sim.hasPower(state, source) ? "Powered · food stays fresh longer here" : "No power · food spoils at room temperature" : "";
+    $("source-status").textContent = source?.kind === "fridge" && !Data.modes[state.difficulty]?.waves ? Sim.hasPower(state, source) ? "Powered · food stays fresh longer here" : "No power · food spoils at room temperature" : "";
     $("bag-notes").innerHTML = [...new Set(selected.map(o => Sim.unreadClueAt(state, o)).filter(Boolean))].map(id =>
       button("Read " + esc(Data.story[id].title), "clue-" + id)).join("");
     $("bag-notes").hidden = !$("bag-notes").innerHTML;
@@ -1931,7 +1938,7 @@
   }
 
   function diary() {
-    if (state.waves) { Sim.notify(state, "The survival journal is not kept in the Arcade."); return; }   // LCZ-003: Arcade/demo have no journal
+    if (Data.modes[state.difficulty]?.waves) { Sim.notify(state, "The survival journal is not kept in the Arcade."); return; }   // LCZ-003: Arcade/demo have no journal
     const eva = state.world.npc.mode;
     const evaRegion = Object.keys(state.regionStates).find(id => state.regionStates[id].npc.mode !== "away");
     const evaStatus = eva === "away" ? "stayed in " + (Regions.definitions[evaRegion]?.name ?? "Cold Vale") :
@@ -2253,7 +2260,7 @@
 
   function npcPanel() {
     const n = state.world.npc, near = Sim.distance(state.player, n) <= 1.85;
-    if (state.waves && n.mode === "asleep") return;   // Arcade/demo: Eva sleeps in her bed; no Follow/Wait/talk (LCZ-026)
+    if (Data.modes[state.difficulty]?.waves && n.mode === "asleep") return;   // Arcade/demo: Eva sleeps in her bed; no Follow/Wait/talk (LCZ-026)
     if (n.mode === "injured") {
       show("Eva", "<p>“It started at the bus depot. When they came in, I sent the walking wounded home. Then a few of the others started walking too.”</p>" +
         "<p>Give Eva a bandage and canned food so she can leave the clinic with you.</p>" +
@@ -2599,6 +2606,9 @@
       return;
     }
     const o = choices[0];
+    // LCZ-034: Arcade/demo, one unambiguous door or window in reach: one deliberate tap opens or closes it, no modal mid-wave.
+    if (state.waves?.phase === "active" && o && choices.length === 1 && !talk && o.action === "door" &&
+        !(Sim.available(state, "wood") > 0 && Sim.available(state, "nails") > 0)) { if (Sim.contextual(state, o)) save(); updateHud(); return; }   // with boards and nails, the panel keeps Reinforce
     if (taskTarget(o) || o && choices.length === 1 && !talk) objectPanel(o);
     else if (!talk && choices.length > 1 && choices.every(choice => choice.action === "loot" && choice.kind !== "car")) bag("nearby");
     else if (choices.length) interactions(choices, talk);
@@ -3272,7 +3282,7 @@
       lastTap = null; return;
     }
     if (hit.npc) {
-      if (state.waves && hit.npc.mode === "asleep") { lastTap = null; return; }   // Arcade/demo: Eva is not a target (LCZ-026)
+      if (Data.modes[state.difficulty]?.waves && hit.npc.mode === "asleep") { lastTap = null; return; }   // Arcade/demo: Eva is not a target (LCZ-026)
       if (state.player.vehicle) { Sim.notify(state, "Exit the vehicle to talk to Eva."); return; }
       state.target = null;
       if (Sim.distance(state.player, hit.npc) <= 1.85) npcPanel();
@@ -3356,7 +3366,7 @@
   const handlers = {
     "opening-btn":opening, "intro-btn":startLesson,
     "opening-skip": () => { if (Sim.skipOpening(state)) { updateHud(); save(); } },
-    "hint-hide": () => { hiddenHint = $("guide-hint").textContent; updateHud(); }, "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
+    "hint-hide": () => { hiddenHint = $("guide-hint").textContent; updateHud(); }, "hint-btn": () => { const text = Sim.askHint(state); if (text) { Sim.notify(state, text, false, true); updateHud(); } }, "lesson-exit":() => endLesson(true), "prologue-btn":() => startPrologue(), "afterlife-exit":endAfterlife,
     "start-btn": () => { runLevel = null; start(); }, "waves-btn": wavesMenu, "story-btn": () => chooseLevel("story"), "recommended-btn": () => chooseLevel("survival"), "longhaul-btn": () => start(true), "easy-first-btn": () => start(true), "continue-btn": resumeSaved, "new-run-btn": () => showNewRunChoices(true), "rules-btn": () => worldRulesEditor(),
     "setup-assists": () => difficultyPanel(), "map-btn": () => map(), "journal-btn": diary, "diary-btn": diary,
     "help-btn": help, "pause-btn": pause, "search-btn": nearbyAction, "attack-btn": () => strike(),

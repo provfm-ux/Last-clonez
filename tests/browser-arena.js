@@ -113,8 +113,8 @@ async function main() {
       await use();
       await page.waitForTimeout(400);
       const pick = await page.locator("dialog[open]").textContent();
-      if (!/Vending machine/.test(pick)) await page.locator('dialog[open] [data-action]', {hasText: "Vending machine"}).first().click();
-      await page.locator("#dialog-title", {hasText: "Vending machine"}).waitFor();
+      if (!/Groceries Shopping/.test(pick)) await page.locator('dialog[open] [data-action]', {hasText: "Vending machine"}).first().click();
+      await page.locator("#dialog-title", {hasText: "Groceries Shopping"}).waitFor();
       assert.match(await page.locator("dialog[open]").textContent(), /Time stops while it is open/);
       await page.locator('dialog[open] [data-action="wave-start"]').click();
       await page.waitForFunction(() => window.__s.waves.phase === "active");
@@ -128,7 +128,7 @@ async function main() {
       await page.evaluate(() => { const s = window.__s; s.waves.budget = 0; for (const z of s.world.enemies) z.hp = 0; });
       await page.locator("#dialog-title", {hasText: "Wave 1 cleared"}).waitFor();
       const sum = await page.locator("dialog[open]").textContent();
-      for (const part of [/Kills/, /Points earned/, /clear bonus/, /Total points/, /Eva/, /vending machine/]) assert.match(sum, part, "summary " + part);
+      for (const part of [/Kills/, /Points earned/, /clear bonus/, /Total points/, /Eva/, /Groceries Shopping/]) assert.match(sum, part, "summary " + part);
       assert.equal(await page.locator('dialog[open] [data-action="wave-shop"]').count(), 0, "no Stash button: the machine is the shop");
       await page.locator('dialog[open] [data-action="resume"]').click();
       await page.waitForTimeout(600);

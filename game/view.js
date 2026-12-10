@@ -2858,7 +2858,7 @@ const View = (() => {
   }
 
   // Something drawn after the player hides them: a wall tile or tall solid furniture just in front (screen-below) of them.
-  const tallFurniture = new Set(["wardrobe", "fridge", "shelf", "cupboard", "locker", "bookcase", "sideboard", "generator", "tent", "car"]);
+  const tallFurniture = new Set(["wardrobe", "fridge", "shelf", "cupboard", "locker", "bookcase", "sideboard", "generator", "tent", "car", "vending"]);   // vending: LCZ-018A, the Arcade shop hid the survivor
   function occluded(world, a) {
     const tx = Math.floor(a.x), ty = Math.floor(a.y);
     for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) {
@@ -4590,8 +4590,16 @@ const View = (() => {
           ctx.strokeText(effect.text,x,y);ctx.fillStyle=effect.color;ctx.fillText(effect.text,x,y);ctx.globalAlpha=1;ctx.lineWidth=1;
           continue;
         }
-        const [x,y]=p(effect.x,effect.y,25+(1-effect.life)*23);
-        ctx.globalAlpha=Math.min(1,effect.life*2);ctx.fillStyle=effect.color;ctx.font="800 15px monospace";ctx.textAlign="center";ctx.fillText(effect.text,x,y);ctx.globalAlpha=1;
+        if ((effect.span ?? 0) >= 3) {                                    // long jokes (the wave-100 snore) keep their size, over the bed
+          const [x,y]=p(effect.x,effect.y,25+(1-effect.life)*23);
+          ctx.globalAlpha=Math.min(1,effect.life*2);ctx.fillStyle=effect.color;ctx.font="800 15px monospace";ctx.textAlign="center";ctx.fillText(effect.text,x,y);ctx.globalAlpha=1;
+          continue;
+        }
+        // LCZ-036: hit words and numbers are cosmetic: about 25% smaller, at most 60% opaque, beside the body at chest height
+        // (one side per effect), never centred over the survivor or an infected.
+        const [x,y]=p(effect.x,effect.y,22+(1-effect.life)*12), side=effect.side??=((Math.floor((effect.x+effect.y)*7)&1)?1:-1);
+        ctx.globalAlpha=Math.min(.6,effect.life*1.2);ctx.fillStyle=effect.color;ctx.font="800 11px monospace";ctx.textAlign=side>0?"left":"right";
+        ctx.fillText(effect.text,x+side*12,y);ctx.globalAlpha=1;ctx.textAlign="center";
       }
     }
     if (darkLook) {

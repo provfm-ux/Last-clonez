@@ -80,7 +80,7 @@ def build(out_dir, only=None):
             if len(px):
                 r.setdefault("refs", {})["beard"] = [int(v) for v in px.mean(0).round()]
             done.append(tier)
-            for anim in ("walk", "run", "sneak", "strike", "hurt", "climb", "death", "struggle", "shove", "search", "strike_bat", "fire_pistol", "fire_shotgun", "fire_rifle"):
+            for anim in ("walk", "run", "sneak", "strike", "hurt", "climb", "death", "struggle", "shove", "search", "strike_bat", "fire_pistol", "fire_shotgun", "fire_rifle", "wield_pipe", "wield_golfclub", "wield_crowbar", "wield_shovel", "wield_machete", "wield_axe", "wield_knife", "wield_spear"):
                 e, key = ch.get(anim, {}).get(tier), anim + "Mask"
                 if e and r.get(key):
                     apply(os.path.join(out_dir, r[key]), e.get("frames", 1), e["cell"])

@@ -335,12 +335,21 @@ DRAWN = ("walk", "run", "sneak", "strike", "climb", "death", "struggle", "shove"
 # facing direction) per frame and direction; the game puts the muzzle flash at the tip of the shot frame (0) and leaves it
 # there while the recoil lifts the gun (a flash is instantaneous; the recoil frames' tips are rougher).
 #   strike_bat:  guard (bat on the shoulder), raised, swing (contact), follow-through.
+#   wield_*: melee swings, same frame order as strike_bat (guard, raised, contact, follow-through); chops use the same four.
 #   fire_pistol: aim (the shot: the game draws the flash at the tip), recoil, settling, aim. Drawn flash frame skipped.
 WEAPON_ANIMS = {
     "strike_bat": {"pick": (3, 5, 6, 7),   # the drawn timing differs per view: guard, raised, contact, follow-through picked by eye
                    "dirs": {"protagonist": {"N": (1, 2, 6, 7), "NE": (1, 2, 6, 7), "E": (2, 5, 6, 7), "SE": (2, 4, 6, 7), "S": (3, 5, 6, 7)},
                             "survivor_female": {"N": (1, 3, 6, 7), "NE": (1, 2, 4, 5), "E": (2, 5, 6, 7), "SE": (2, 5, 6, 7), "S": (3, 5, 6, 7)}},
                    "colours": ((0x77, 0x52, 0x39), (0xb1, 0x8a, 0x5a), (0x4f, 0x35, 0x24), (0xd0, 0x8a, 0x48))},
+    "wield_pipe": {"pick": (3, 5, 6, 7), "colours": ((0x74, 0x7f, 0x80), (0x39, 0x44, 0x46), (0xa6, 0xb0, 0xad))},
+    "wield_golfclub": {"pick": (3, 5, 6, 7), "colours": ((0x39, 0x44, 0x46), (0x74, 0x7f, 0x80), (0xa6, 0xb0, 0xad))},
+    "wield_crowbar": {"pick": (3, 5, 6, 7), "colours": ((0x87, 0x56, 0x4a), (0xa5, 0x6e, 0x5b), (0xa6, 0xb0, 0xad))},
+    "wield_shovel": {"pick": (3, 5, 6, 7), "colours": ((0xb1, 0x8a, 0x5a), (0x74, 0x7f, 0x80), (0xa6, 0xb0, 0xad))},
+    "wield_machete": {"pick": (3, 5, 6, 7), "colours": ((0x39, 0x44, 0x46), (0x74, 0x7f, 0x80), (0xa6, 0xb0, 0xad))},
+    "wield_axe": {"pick": (3, 5, 6, 7), "colours": ((0x77, 0x52, 0x39), (0x39, 0x44, 0x46), (0xa6, 0xb0, 0xad))},
+    "wield_knife": {"pick": (3, 5, 6, 7), "colours": ((0x77, 0x52, 0x39), (0xa6, 0xb0, 0xad), (0x74, 0x7f, 0x80))},
+    "wield_spear": {"pick": (3, 5, 6, 7), "colours": ((0xb1, 0x8a, 0x5a), (0x74, 0x7f, 0x80), (0xa6, 0xb0, 0xad))},
     "fire_rifle": {"pick": (1, 3, 6, 7), "colours": ((0x77, 0x52, 0x39), (0xb1, 0x8a, 0x5a), (0x39, 0x44, 0x46), (0x74, 0x7f, 0x80)),
                    "tips": True},
     "fire_shotgun": {"pick": (1, 4, 5, 6), "colours": ((0x77, 0x52, 0x39), (0xb1, 0x8a, 0x5a), (0x74, 0x7f, 0x80), (0x39, 0x44, 0x46)),

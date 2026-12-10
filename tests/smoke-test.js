@@ -3513,6 +3513,26 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   let rejected = false; try { Sim.restore(bad); } catch { rejected = true; }
   check("resumo da vaga: valor inválido no save é recusado, não aceite em silêncio", rejected);
 }
+{ // LCZ-015/035: a partir da vaga 50 walkers são ≥85 % da vaga (arredondado para cima), runners ≤10 % (para baixo), zero antes da 50
+  const s = fresh("waves"); s.elapsed = 100;
+  s.waves = {wave:50, phase:"active", timer:0, budget:40, total:40, specials:0, runners:0, spawnTimer:0, points:0, kills:0};
+  let guard = 0;
+  while (s.waves.budget > 0 && guard++ < 4000) {
+    s.player.hp = 100;
+    for (const z of s.world.enemies) if (z.origin === "wave") z.hp = 0;   // keep the cap free; spawns come from the quota only
+    Sim.tick(s, .1, idle);
+  }
+  const wave = s.world.enemies.filter(z => z.origin === "wave"), count = k => wave.filter(z => z.kind === k).length;
+  const walkers = count("walker"), specials = wave.length - walkers;
+  check("cota da vaga 50: spawn completo, walkers ≥ 85 % e especiais dentro da cota (runners ≤ 10 %)",
+    wave.length === 40 && walkers >= 34 && specials <= 6 && count("runner") <= 4 && s.waves.runners === count("runner"),
+    "spawned " + wave.length + " walkers " + walkers + " runners " + count("runner") + " guard " + guard);
+  const early = fresh("waves"); early.elapsed = 100;
+  early.waves = {wave:20, phase:"active", timer:0, budget:30, total:30, specials:0, runners:0, spawnTimer:0, points:0, kills:0};
+  guard = 0;
+  while (early.waves.budget > 0 && guard++ < 4000) { early.player.hp = 100; for (const z of early.world.enemies) if (z.origin === "wave") z.hp = 0; Sim.tick(early, .1, idle); }
+  check("cota antes da 50: nenhum runner", early.world.enemies.filter(z => z.origin === "wave" && z.kind === "runner").length === 0);
+}
 { // runners no jogo principal: o mix normal ("mixed") tem alguns runners, raros (menos de 10 %); "walkers" continua sem nenhum
   const make = mix => { const w = fresh("training").world; return Array.from({length:2000}, (_, i) => World.infected(w, "rm" + i, 5, 5, mix, context.Level.seeded(i + 1)).kind); };
   const mixed = make("mixed"), calm = make("walkers"), share = mixed.filter(k => k === "runner").length / mixed.length;

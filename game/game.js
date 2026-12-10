@@ -1267,7 +1267,7 @@
     const run = state.longHaul;
     if (!run) return Sim.pinnedGoal(state) ?? "";
     const next = run.complete ? null : Sim.longHaulGoals(state).find(g => !g.done && g.text !== "Survive 30 days");
-    return (next ? next.text + " · " : "") + "Day " + run.days + "/30" + (run.complete ? " · complete" : "");
+    return (next ? next.text + " · " : "") + "Day " + Math.max(1, run.days) + "/30" + (run.complete ? " · complete" : "");   // LCZ-032: never "Day 0/30"
   }
 
   let hiddenHint = "";

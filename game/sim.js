@@ -3179,11 +3179,16 @@ const Sim = (() => {
     const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)];
     const demo = isDemo(s), walkersOnly = w.wave < (demo ? Data.waves.demo.mixFrom : 3);
     const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, walkersOnly ? "walkers" : "mixed", rng, "wave");
-    if (z.kind === "runner") { z.kind = "walker"; z.stats = Data.infected.walker; }
     const b = Data.waves.brutes, roll = demo ? 1 : rng();                  // later waves: walkers give way to brutes, then runners
     const brute = !demo && w.wave >= b.from && roll < Math.min(b.max, (w.wave - b.from + 1) * b.perWave);
-    const runner = !demo && !brute && runnerWave(w.wave) && rng() < Data.waves.runnerShare;    // runners only from wave 50, never a whole wave
-    if (z.kind === "walker" && (brute || runner)) { z.kind = brute ? "brute" : "runner"; z.stats = Data.infected[z.kind]; }
+    const runner = !demo && !brute && runnerWave(w.wave) && rng() < Data.waves.runnerShare;
+    // Quota (LCZ-015, LCZ-035): walkers are at least 85% of the wave, rounded up; specials share the rest;
+    // runners are at most 10%, rounded down, and only from wave 50. Counters are saved, so Continue keeps them.
+    const total = w.total ?? w.budget, specialCap = total - Math.ceil(total * .85), runnerCap = Math.floor(total * .10);
+    const specials = w.specials ?? 0, runners = w.runners ?? 0;
+    z.kind = "walker"; z.stats = Data.infected.walker;                     // the mix's own specials are replaced by this quota
+    if (brute && specials < specialCap) { z.kind = "brute"; z.stats = Data.infected.brute; w.specials = specials + 1; }
+    else if (runner && specials < specialCap && runners < runnerCap) { z.kind = "runner"; z.stats = Data.infected.runner; w.specials = specials + 1; w.runners = runners + 1; }
     z.hp = Math.round(z.stats.hp * waveHealth(w.wave, demo) * waveScale(s));
     const house = arenaHouse(s), eva = arenaBed(s) && s.world.npc?.mode === "asleep" ? s.world.npc : null;
     // Straight for Eva's bed (through a door or window, then her bedroom door), or into the farmhouse on the old layout.
@@ -3265,6 +3270,7 @@ const Sim = (() => {
       w.timer -= dt;
       if (w.timer > 0) return;
       w.wave++; w.phase = "active"; w.budget = Math.max(1, Math.round(waveCount(w.wave, demo) * waveScale(s))); w.spawnTimer = 0;
+      w.total = w.budget; w.specials = 0; w.runners = 0;   // the wave's quota (see spawnWaveInfected)
       w.alerts = {}; w.evaThreat = 0;
       w.from = {kills:w.kills, points:w.points, at:s.elapsed};   // for the end-of-wave summary (not saved)
       clearWaveBodies(s);
@@ -5706,7 +5712,8 @@ const Sim = (() => {
       fungalAlert:s.fungalAlert ? {...s.fungalAlert} : null, nextFungalAlert:s.nextFungalAlert,
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
       waves:s.waves ? {wave:s.waves.wave, phase:s.waves.phase, timer:s.waves.timer, budget:s.waves.budget, spawnTimer:s.waves.spawnTimer,
-        points:s.waves.points, kills:s.waves.kills, doublepoints:s.waves.doublepoints ?? 0, instakill:s.waves.instakill ?? 0,
+        points:s.waves.points, kills:s.waves.kills, total:s.waves.total, specials:s.waves.specials, runners:s.waves.runners,
+        doublepoints:s.waves.doublepoints ?? 0, instakill:s.waves.instakill ?? 0,
         drops:(s.waves.drops ?? []).map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})), ...(s.waves.snored ? {snored:true} : {}), ...(s.waves.aided ? {aided:true} : {}),
         from:s.waves.from ? {...s.waves.from} : undefined, summary:s.waves.summary ? {...s.waves.summary} : undefined} : undefined,   // an arcade run picks up where it left off, with the wave summary
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
@@ -6057,10 +6064,13 @@ const Sim = (() => {
           (Data.waves.drops.kinds.includes(d.kind) || d.kind === "aid" && w.aided === true)) || [timer(w.doublepoints), timer(w.instakill)].some(Number.isNaN) ||
           [w.snored, w.aided].some(v => v !== undefined && typeof v !== "boolean")) throw new Error("Invalid waves state.");
       const finite = (v, keys) => keys.every(k => Number.isFinite(v?.[k]) && v[k] >= 0);
+      const quota = [w.total, w.specials, w.runners].every(v => v === undefined || Number.isInteger(v) && v >= 0);
+      if (!quota || w.runners > (w.specials ?? 0)) throw new Error("Invalid waves state.");
       if (w.from !== undefined && !finite(w.from, ["kills", "points", "at"]) ||
           w.summary !== undefined && !finite(w.summary, ["wave", "kills", "points", "bonus", "seconds", "eva", "hp"])) throw new Error("Invalid waves state.");
       s.waves = {wave:w.wave, phase:w.phase, timer:w.timer, budget:w.budget, spawnTimer:w.spawnTimer, points:w.points, kills:w.kills,
         ...(w.from ? {from:{...w.from}} : {}), ...(w.summary ? {summary:{...w.summary}} : {}),
+        ...(w.total !== undefined ? {total:w.total, specials:w.specials ?? 0, runners:w.runners ?? 0} : {}),
         doublepoints:timer(w.doublepoints), instakill:timer(w.instakill), drops:drops.map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})),
         ...(w.snored ? {snored:true} : {}), ...(w.aided ? {aided:true} : {})};
     }

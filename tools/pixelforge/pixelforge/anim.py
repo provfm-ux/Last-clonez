@@ -341,6 +341,8 @@ WEAPON_ANIMS = {
                    "dirs": {"protagonist": {"N": (1, 2, 6, 7), "NE": (1, 2, 6, 7), "E": (2, 5, 6, 7), "SE": (2, 4, 6, 7), "S": (3, 5, 6, 7)},
                             "survivor_female": {"N": (1, 3, 6, 7), "NE": (1, 2, 4, 5), "E": (2, 5, 6, 7), "SE": (2, 5, 6, 7), "S": (3, 5, 6, 7)}},
                    "colours": ((0x77, 0x52, 0x39), (0xb1, 0x8a, 0x5a), (0x4f, 0x35, 0x24), (0xd0, 0x8a, 0x48))},
+    "fire_rifle": {"pick": (1, 3, 6, 7), "colours": ((0x77, 0x52, 0x39), (0xb1, 0x8a, 0x5a), (0x39, 0x44, 0x46), (0x74, 0x7f, 0x80)),
+                   "tips": True},
     "fire_shotgun": {"pick": (1, 4, 5, 6), "colours": ((0x77, 0x52, 0x39), (0xb1, 0x8a, 0x5a), (0x74, 0x7f, 0x80), (0x39, 0x44, 0x46)),
                      "tips": True},
     "fire_pistol": {"pick": (3, 7, 5, 4), "dirs": {"protagonist": {"S": (3, 5, 4, 3)}},   # protagonist S: smoke over the recoil

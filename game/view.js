@@ -2442,7 +2442,7 @@ const View = (() => {
   const chopPhase = t => t > .17 ? 7 : t > .09 ? 8 : 9;                                // swing time left -> chop phase
   // Per-weapon player sheets (tools/pixelforge anim WEAPON_ANIMS): the weapon is drawn in the sprite, so drawHeldWeapon is skipped.
   // strike_bat: 0 guard, 1 raised, 2 swing (contact), 3 follow-through. fire_pistol: 0 aim (the shot), 1 recoil, 2 settling, 3 aim.
-  const weaponAnims = {bat: "strike_bat", pistol: "fire_pistol", shotgun: "fire_shotgun"};
+  const weaponAnims = {bat: "strike_bat", pistol: "fire_pistol", shotgun: "fire_shotgun", leverrifle: "fire_rifle"};
   const weaponAnim = (id, generic, frame) => weaponAnims[id] ? [weaponAnims[id], frame, generic] : generic;
   const weaponExtent = 36;
 

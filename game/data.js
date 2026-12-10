@@ -492,7 +492,7 @@ const Data = (() => {
     home:"Run home. Shove (X), Run (Shift). No need to fight.",
     door:"Close the shelter door: Use (F).",
     broadcast:"87.6 FM · If the dead stand up, shut the door and stay in. Eva will call you.",
-    done:"Home. Door shut.",
+    done:"Home. Door shut. The practice morning ends here: the real run starts fresh, with its own kit.",   // Easy guided (audit)
     easyLead:"87.6 FM · Eva here. Stay at the shelter today. Clear the road outside it first: there's a bat by your door.",
     skip:"Skip prologue", start:"Start the game", finish:"Finish prologue",
     walkerHp:40

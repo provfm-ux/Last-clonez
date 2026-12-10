@@ -377,7 +377,7 @@ const Data = (() => {
     vicDown:"Vic goes down at last, and the tower falls quiet. In his jacket: a hand-drawn map. A fortress, a road, and five coordinates marked in a hand you recognise from the rumour.",
     vicHelmet:"The assistant stands down. Vic's helmet unlocks, his legs give way, and the first friend lies still at last.",
     diaryEarly:"The pages are stuck together with something dark. You cannot make sense of them yet. Come back from day 15.",
-    diaryRead:"VIC'S DIARY · He was the first one. ‘Patchwork called me Playtester 04. I was the swab. I am the test.’ The last page: ‘The rumour was us. We built the fortress for the end of the world, then started it.’",
+    diaryRead:"VIC'S DIARY · Pip was the first infected. He asked for the undo and it was too late. ‘Eddie, the depot driver, was the second. First confirmed case. Patchwork filed him as TEST DRIVER 04. I wrote his name down and nothing changed.’ The last page: ‘The rumour was us. We built the fortress for the end of the world, then started it.’",
     pipCoat:"The scorched firefighter's coat tears off Pip's back in strips. Underneath, the skin is raw and it steams. Get him near a fire.",
     pipHarpoon:"The harpoon goes in under the ribs and Pip drops.",
     pipBraced:"The coat soaks it up. Keep hitting: it will not hold forever.",

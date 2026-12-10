@@ -41,6 +41,10 @@ const fresh = mode => Sim.createControl(mode, "carer", "shelter");
   const run = Sim.createControl("training","carer","shelter",undefined,profile);
   const saved = JSON.parse(JSON.stringify(Sim.snapshot(run)));
   const loaded = Sim.restore(saved);
+  // Story canon (docs/HISTORIA.md, chronicle): Pip is the first infected; Eddie is the first confirmed case and TEST DRIVER 04. Vic's diary must not claim either.
+  const diaryText = Data.campaignText.diaryRead;
+  check("diário de Vic: Pip é o primeiro infetado, não Vic", /Pip was the first infected/.test(diaryText) && !/He was the first one/.test(diaryText));
+  check("diário de Vic: Playtester 04 pertence a Eddie, o primeiro caso confirmado", /Eddie/.test(diaryText) && !/Playtester 04/.test(diaryText));
   check("personalização do sobrevivente persiste da criação ao carregamento",
     Object.entries(profile).every(([field,value]) => loaded.player[field] === value));
   for (const key of Object.keys(Data.survivorStyle)) delete saved.player[key];

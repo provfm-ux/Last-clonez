@@ -3388,6 +3388,22 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const shot = Sim.attack(fields, z);
   check("espingarda: só dispara cartuchos de espingarda (as balas de 9 mm não servem) e gasta um por tiro",
     Sim.weapon(fields).id === "leverrifle" && dry === "No ammo" && shot && Sim.quantity(p.bag, "rifleammo") === 1 && Sim.quantity(p.bag, "ammo") === 5, dry);
+  {                                                                      // espingarda: um cartucho, um cone de chumbo que atinge todos no cone
+    const q = make("coldvale"), g = q.player, qw = q.world;
+    g.bag.push({id:"shotgun", uid:"test-shotgun", condition:100, qty:1}, {id:"shells", qty:2});
+    Sim.use(q, g.bag.length - 2);
+    const a = World.infected(qw, "test-shot-a", g.x + 1.2, g.y, "walkers", context.Level.seeded(7));
+    const b = World.infected(qw, "test-shot-b", g.x + 2.1, g.y + .15, "walkers", context.Level.seeded(8));
+    const off = World.infected(qw, "test-shot-off", g.x, g.y + 2.4, "walkers", context.Level.seeded(9));
+    for (const z of [a, b, off]) { z.hp = 200; z.stats = {...z.stats, hp: 200}; qw.enemies.push(z); }
+    const hp0 = [a.hp, b.hp, off.hp], dmg = Sim.weaponProblem(q);
+    q.aim = 1; g.cooldown = 0;
+    const fired = Sim.attack(q, a);
+    const hurt = [a.hp < hp0[0], b.hp < hp0[1]], untouched = off.hp === hp0[2];
+    check("espingarda: um cartucho por disparo, o chumbo atinge o que está no cone e deixa o resto", fired && dmg === "" &&
+      Sim.quantity(g.bag, "shells") === 1 && hurt.every(Boolean) && untouched, hurt + " " + untouched);
+    check("espingarda: depois do tiro espera a cadência da arma", g.cooldown > 0.5, String(g.cooldown));
+  }
   const town = make("coldvale"), tin = town.world.objects.find(o => o.id === "piece-rounds");
   const qty = tin ? Sim.quantity(tin.loot, "rifleammo") : 0;
   const hidden = tin && !tin.active;

@@ -4583,6 +4583,41 @@ const Sim = (() => {
     }
   }
 
+  // Shotgun: one shell, a cone of w.pellets pellets w.spread radians wide. Every infected in the cone and in range takes the
+  // pellets that land on its body (each pellet rolls the aim chance); a blast that misses everything still costs the shell.
+  function shotBlast(s, z, w, item) {
+    const p = s.player, base = Math.atan2(z.y - p.y, z.x - p.x), n = w.pellets, step = n > 1 ? w.spread / (n - 1) : 0;
+    let struck = 0;
+    for (const e of s.world.enemies) {
+      if (e.hp <= 0 || e.dormant || e.docile) continue;
+      const d = distance(p, e);
+      if (d < .01 || d > w.range || !canSee(s, e.x, e.y)) continue;
+      const a = Math.atan2(e.y - p.y, e.x - p.x) - base, off = Math.atan2(Math.sin(a), Math.cos(a)), half = .3 / d;   // a body about .6 wide
+      let landed = 0;
+      for (let i = 0; i < n; i++) if (Math.abs(-w.spread / 2 + i * step - off) <= half && s.world.rng() < aimChance(s, e)) landed++;
+      if (!landed) continue;
+      struck++;
+      const down = e.kind === "armored" && (e.downUntil ?? 0) > s.elapsed;
+      const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[e.kind] ?? 1;
+      const amount = Math.round(w.damage * landed * matchup * damageFactor(s) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1));
+      const dealt = bossDamage(s, e, amount);
+      e.hp = Math.max(0, e.hp - dealt);
+      e.flash = .2;
+      if (e.hp > 0) {
+        hearZombie(s, "hit", e);
+        if (!e.stats.boss && e.kind !== "brute") e.stagger = Math.max(e.stagger, .28);
+        e.alert = 9; e.chaseX = p.x; e.chaseY = p.y; e.replan = 0;
+      }
+      s.effects.push({x: e.x, y: e.y, text: "−" + dealt, color: "#efc785", life: .8});
+      if (!e.hp) { defeat(s, e); if (s.target === e) endPursuit(s); }
+    }
+    if (!struck) s.effects.push({x: z.x, y: z.y, text: "MISS", color: "#d2cfb6", life: .8});
+    addXp(s, "combat", struck ? 1.5 * struck : .2);
+    addXp(s, "marksmanship", struck ? 3 : 1);
+    if (w.wear > 0) addXp(s, "maintenance", .25);
+    return struck;
+  }
+
   function attack(s, z) {
     const p = s.player, item = weapon(s), w = Data.items[item.id] || fists;
     if (p.vehicle || p.cooldown > 0 || !inAttackRange(s, z, w.range)) return false;
@@ -4611,6 +4646,7 @@ const Sim = (() => {
     const hit = !w.firearm || s.world.rng() < aimChance(s, z);
     hear(s,w.firearm ? "shot" : "swing",p);                 // the swing whooshes; the impact below is flesh, not the weapon ringing
     if (w.firearm) s.effects.push({x: p.x, y: p.y, text: "", life: .9, span: .9, shot: {dx: z.x - p.x, dy: z.y - p.y}});   // flash + smoke
+    if (w.pellets) { shotBlast(s, z, w, item); return true; }
     const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
     const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
     let amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1)) : 0;

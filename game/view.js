@@ -354,7 +354,7 @@ const View = (() => {
   let itemAtlas = null, itemIndex = null;
   function setItemIcons(index) { itemIndex = index?.icons && Number.isInteger(index.cols) ? index : null; }
   function itemAtlasReady() {
-    if (!itemAtlas && itemIndex && typeof Image !== "undefined") { itemAtlas = new Image(); itemAtlas.src = "assets/icons/items.png?v=icons-6"; }
+    if (!itemAtlas && itemIndex && typeof Image !== "undefined") { itemAtlas = new Image(); itemAtlas.src = "assets/icons/items.png?v=icons-7"; }
     return Boolean(itemAtlas?.complete && itemAtlas.naturalWidth > 0);
   }
   function groundReady() {
@@ -2419,6 +2419,7 @@ const View = (() => {
     spear: [[1,0,12,1,lightWood],[12,-1,3,3,steel],[15,0,1,1,lightSteel]],
     axe: [[1,0,10,2,woodGrip],[8,-3,4,4,darkSteel],[11,-4,2,5,lightSteel]],
     pistol: [[1,-2,7,2,darkSteel],[2,-3,6,1,steel],[2,0,2,3,darkSteel]],
+    shotgun: [[-4,-1,6,3,woodGrip],[2,-2,8,2,darkSteel],[2,0,8,1,steel],[9,-1,3,2,lightWood],[-2,-1,2,1,lightWood]],
     leverrifle: [[-3,-1,5,3,woodGrip],[-2,-1,3,1,lightWood],[2,-2,4,3,darkSteel],[3,1,2,2,darkSteel],[6,-1,6,2,woodGrip],[6,-2,11,1,darkSteel],[16,-3,1,1,steel]],
     knife: [[1,0,2,2,woodGrip],[3,-1,4,2,lightSteel],[7,-1,1,1,steel]],
     machete: [[1,0,3,2,darkSteel],[4,-2,7,3,steel],[5,-2,7,1,lightSteel]],
@@ -2437,11 +2438,11 @@ const View = (() => {
   const weaponSprites = new Map();
   const weaponAngles = [-1.15, -.45, .38, .95, 0, -.25, 1.28, -1.9, -.35, 1.2];   // 7-9: overhead chop (raised, mid, down)
   const chopWeapons = new Set(["axe", "hatchet", "foundrymaul"]);
-  const guns = new Set(["pistol", "leverrifle"]);                                      // aimed and fired: no swing
+  const guns = new Set(["pistol", "leverrifle", "shotgun"]);                                      // aimed and fired: no swing
   const chopPhase = t => t > .17 ? 7 : t > .09 ? 8 : 9;                                // swing time left -> chop phase
   // Per-weapon player sheets (tools/pixelforge anim WEAPON_ANIMS): the weapon is drawn in the sprite, so drawHeldWeapon is skipped.
   // strike_bat: 0 guard, 1 raised, 2 swing (contact), 3 follow-through. fire_pistol: 0 aim (the shot), 1 recoil, 2 settling, 3 aim.
-  const weaponAnims = {bat: "strike_bat", pistol: "fire_pistol"};
+  const weaponAnims = {bat: "strike_bat", pistol: "fire_pistol", shotgun: "fire_shotgun"};
   const weaponAnim = (id, generic, frame) => weaponAnims[id] ? [weaponAnims[id], frame, generic] : generic;
   const weaponExtent = 36;
 

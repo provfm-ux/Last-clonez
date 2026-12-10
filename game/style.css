@@ -364,7 +364,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .item-top .icon { width:18px; height:18px; color:#caba88; }
 /* Item icons (tools/pixelforge icons): 16 px pixel art at 2x on a slot tinted by the item's group. */
 .item-icon { flex:none; width:32px; height:32px; box-sizing:content-box; border:1px solid #4a5248; border-radius:5px;
-  image-rendering:pixelated; background:url("assets/icons/items.png?v=icons-6") 0 0 / 384px auto no-repeat padding-box; background-color:#262b26; }
+  image-rendering:pixelated; background:url("assets/icons/items.png?v=icons-7") 0 0 / 384px auto no-repeat padding-box; background-color:#262b26; }
 .item-icon.group-food { background-color:#2f3d24; border-color:#6f8f44; }
 .item-icon.group-medical { background-color:#43221f; border-color:#b04a4a; }
 .item-icon.group-weapons { background-color:#2c3236; border-color:#7d8a93; }
@@ -560,7 +560,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 /* Belt: the same item atlas as the inventory, at 1x (16 px cells, 12 per row). */
 .belt-glyph { display:grid; place-items:center; width:16px; height:16px; font-style:normal; }
 .belt-art { display:block; width:16px; height:16px; image-rendering:pixelated;
-  background:url("assets/icons/items.png?v=icons-6") calc(var(--ix, 0) * -16px) calc(var(--iy, 0) * -16px) / 192px auto no-repeat; }
+  background:url("assets/icons/items.png?v=icons-7") calc(var(--ix, 0) * -16px) calc(var(--iy, 0) * -16px) / 192px auto no-repeat; }
 .belt-art[hidden] { display:none; }
 .belt-slot span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
 .belt-slot small { color:#b1bf9d; font:650 10px var(--mono); white-space:nowrap; }
@@ -988,6 +988,9 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 .text-larger :is(.stage-top, .hud-stack) { zoom:1.25; }
 .text-large .stage-bottom { zoom:1.06; }
 .text-larger .stage-bottom { zoom:1.12; }
+/* LCZ-031: with bigger text the event strip grows to fit (up to 3 lines) instead of clipping the warning. */
+.text-large .hud-strip, .text-larger .hud-strip { height:auto; min-height:24px; }
+.text-large #event-text, .text-larger #event-text { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
 /* Left-handed: mirror the stick and the action buttons (and what sits beside them). */
 .left-handed .move-stick { left:auto; right:var(--touch-inset); }
 .left-handed .touch-controls { right:auto; left:var(--touch-inset); }
@@ -1059,7 +1062,7 @@ dialog.wide { width:min(840px,calc(100% - 24px)); }
 }
 
 /* Arcade (parallel) mode: no journal, no campaign hints. */
-body.arcade .briefing, body.arcade #hint-btn, body.arcade #hint-hide { display: none !important; }
+body.arcade .briefing, body.arcade #hint-btn, body.arcade #hint-hide, body.arcade #journal-btn { display: none !important; }
 body.arcade .world-clock, body.arcade .vital.fatigue { display: none !important; }
 body.arcade #destination-btn, body.arcade .map-card .legend span:nth-child(n+2) { display: none !important; }
 /* Arcade entry on the title screen: a different colour so it reads as its own mode. */

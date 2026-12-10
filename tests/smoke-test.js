@@ -3388,6 +3388,22 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   const shot = Sim.attack(fields, z);
   check("espingarda: só dispara cartuchos de espingarda (as balas de 9 mm não servem) e gasta um por tiro",
     Sim.weapon(fields).id === "leverrifle" && dry === "No ammo" && shot && Sim.quantity(p.bag, "rifleammo") === 1 && Sim.quantity(p.bag, "ammo") === 5, dry);
+  {                                                                      // espingarda: um cartucho, um cone de chumbo que atinge todos no cone
+    const q = make("coldvale"), g = q.player, qw = q.world;
+    g.bag.push({id:"shotgun", uid:"test-shotgun", condition:100, qty:1}, {id:"shells", qty:2});
+    Sim.use(q, g.bag.length - 2);
+    const a = World.infected(qw, "test-shot-a", g.x + 1.2, g.y, "walkers", context.Level.seeded(7));
+    const b = World.infected(qw, "test-shot-b", g.x + 2.1, g.y + .15, "walkers", context.Level.seeded(8));
+    const off = World.infected(qw, "test-shot-off", g.x, g.y + 2.4, "walkers", context.Level.seeded(9));
+    for (const z of [a, b, off]) { z.hp = 200; z.stats = {...z.stats, hp: 200}; qw.enemies.push(z); }
+    const hp0 = [a.hp, b.hp, off.hp], dmg = Sim.weaponProblem(q);
+    q.aim = 1; g.cooldown = 0;
+    const fired = Sim.attack(q, a);
+    const hurt = [a.hp < hp0[0], b.hp < hp0[1]], untouched = off.hp === hp0[2];
+    check("espingarda: um cartucho por disparo, o chumbo atinge o que está no cone e deixa o resto", fired && dmg === "" &&
+      Sim.quantity(g.bag, "shells") === 1 && hurt.every(Boolean) && untouched, hurt + " " + untouched);
+    check("espingarda: depois do tiro espera a cadência da arma", g.cooldown > 0.5, String(g.cooldown));
+  }
   const town = make("coldvale"), tin = town.world.objects.find(o => o.id === "piece-rounds");
   const qty = tin ? Sim.quantity(tin.loot, "rifleammo") : 0;
   const hidden = tin && !tin.active;
@@ -3500,6 +3516,68 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     let any = false; for (let i = 0; i < 20; i++) { w.player.hp = 100; Sim.tick(w, .05, idle); any ||= w.world.enemies.some(e => e.locked); }
     check("perseguição: no cerco arcade ninguém faz lock", !any);
   } }
+{ // LCZ-024: o resumo da vaga e a referência do início da vaga sobrevivem a Continue (save/restore)
+  const s = fresh("waves"); s.elapsed = 100;
+  s.waves = {wave:4, phase:"intermission", timer:5, budget:0, spawnTimer:0, points:300, kills:9};
+  s.waves.from = {kills:3, points:120, at:s.elapsed - 28};
+  s.waves.summary = {wave:4, kills:6, points:180, bonus:40, seconds:28, eva:100, hp:72};
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("resumo da vaga: sobrevive a Continue com tempo, baixas e referência do início",
+    back.waves.summary?.seconds === 28 && back.waves.summary?.kills === 6 && back.waves.from?.at === s.elapsed - 28 && back.waves.from?.kills === 3,
+    JSON.stringify(back.waves.summary));
+  const bad = JSON.parse(JSON.stringify(Sim.snapshot(s))); bad.waves.summary.seconds = "x";
+  let rejected = false; try { Sim.restore(bad); } catch { rejected = true; }
+  check("resumo da vaga: valor inválido no save é recusado, não aceite em silêncio", rejected);
+}
+{ // LCZ-015/035: a partir da vaga 50 walkers são ≥85 % da vaga (arredondado para cima), runners ≤10 % (para baixo), zero antes da 50
+  const s = fresh("waves"); s.elapsed = 100;
+  s.waves = {wave:50, phase:"active", timer:0, budget:40, total:40, specials:0, runners:0, spawnTimer:0, points:0, kills:0};
+  let guard = 0;
+  while (s.waves.budget > 0 && guard++ < 4000) {
+    s.player.hp = 100;
+    for (const z of s.world.enemies) if (z.origin === "wave") z.hp = 0;   // keep the cap free; spawns come from the quota only
+    Sim.tick(s, .1, idle);
+  }
+  const wave = s.world.enemies.filter(z => z.origin === "wave"), count = k => wave.filter(z => z.kind === k).length;
+  const walkers = count("walker"), specials = wave.length - walkers;
+  check("cota da vaga 50: spawn completo, walkers ≥ 85 % e especiais dentro da cota (runners ≤ 10 %)",
+    wave.length === 40 && walkers >= 34 && specials <= 6 && count("runner") <= 4 && s.waves.runners === count("runner"),
+    "spawned " + wave.length + " walkers " + walkers + " runners " + count("runner") + " guard " + guard);
+  const early = fresh("waves"); early.elapsed = 100;
+  early.waves = {wave:20, phase:"active", timer:0, budget:30, total:30, specials:0, runners:0, spawnTimer:0, points:0, kills:0};
+  guard = 0;
+  while (early.waves.budget > 0 && guard++ < 4000) { early.player.hp = 100; for (const z of early.world.enemies) if (z.origin === "wave") z.hp = 0; Sim.tick(early, .1, idle); }
+  check("cota antes da 50: nenhum runner", early.world.enemies.filter(z => z.origin === "wave" && z.kind === "runner").length === 0);
+}
+{ // LCZ-030: um aviso de cada vez, por urgência; uma dica pedida pelo jogador aparece sempre
+  const s = fresh("waves"); s.elapsed = 50;
+  Sim.notify(s, "Eva is under attack!", true); Sim.notify(s, "Picked up 2 nails.");
+  const kept = s.notice.text === "Eva is under attack!" && s.messages.some(m => m.text === "Picked up 2 nails.");
+  Sim.notify(s, "West window is breaking!", true);
+  const evaFirst = s.notice.text === "Eva is under attack!";
+  Sim.notify(s, "Read the page.", false, true);
+  check("avisos: Eva fica na faixa acima de notícias e outras ameaças, vai tudo ao histórico; dica pedida passa à frente",
+    kept && evaFirst && s.notice.text === "Read the page.");
+  s.elapsed += 5; Sim.notify(s, "Picked up a plank.");
+  check("avisos: aviso expirado não volta nem bloqueia", s.notice.text === "Picked up a plank.");
+}
+{ // LCZ-026/010: no Arcade a cama da Eva não é ação e o save não guarda rastros
+  const s = fresh("waves"), bed = Sim.arenaBed(s);
+  if (bed) Object.assign(s.player, {x:bed.x + .8, y:bed.y, path:[]});
+  const before = s.player.resting;
+  check("arcade: Use na cama da Eva não dorme nem descansa", !bed || (!Sim.contextual(s, bed) && s.player.resting === before && !s.sleepRun));
+  s.world.tracks = [{x:3.5, y:3.5, minute:s.minutes, kind:"walker", direction:0, examined:false}];
+  check("arcade: o save não guarda rastros", (JSON.parse(JSON.stringify(Sim.snapshot(s))).tracks ?? []).length === 0);
+}
+{ // LCZ-037: resultado do sono e da espera: duração real, hora ao acordar e cansaço comparado
+  const s = fresh("survival");
+  s.player.fatigue = 82; Sim.beginSleep(s); s.minutes += 125; s.player.fatigue = 7; Sim.wake(s, "");
+  const slept = s.messages.at(-1)?.text ?? "";
+  s.player.fatigue = 82; s.waitRun = {start:s.minutes, end:s.minutes + 60, hp0:s.player.hp, fatigue0:82}; s.minutes += 60; s.player.fatigue = 79; Sim.endWait(s, "");
+  const waited = s.messages.at(-1)?.text ?? "";
+  check("sono: 'Slept 2 h 5 min · HH:MM · Well rested'; espera: 'Waited 1 h · Still tired'",
+    /^Slept 2 h 5 min · \d\d:\d\d · Well rested$/.test(slept) && waited === "Waited 1 h · Still tired", slept + " | " + waited);
+}
 { // runners no jogo principal: o mix normal ("mixed") tem alguns runners, raros (menos de 10 %); "walkers" continua sem nenhum
   const make = mix => { const w = fresh("training").world; return Array.from({length:2000}, (_, i) => World.infected(w, "rm" + i, 5, 5, mix, context.Level.seeded(i + 1)).kind); };
   const mixed = make("mixed"), calm = make("walkers"), share = mixed.filter(k => k === "runner").length / mixed.length;
@@ -3741,7 +3819,7 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("wave summary: kills, points with the clear bonus, time, Eva and survivor health", Boolean(z && sum && sum.wave === 1 && sum.kills === 1 &&
     sum.bonus === Data.waves.clearBonus.base + Data.waves.clearBonus.perWave && sum.points >= sum.bonus + (Data.waves.points[z.kind] ?? Data.waves.points.default) &&
     Number.isFinite(sum.seconds) && sum.eva === 100 && sum.hp === 100), JSON.stringify(sum));
-  check("wave summary: not part of the save", JSON.parse(JSON.stringify(Sim.snapshot(r))).waves.summary === undefined);
+  check("wave summary: kept in the save so Continue shows it again (LCZ-024)", JSON.parse(JSON.stringify(Sim.snapshot(r))).waves.summary?.kills === 1);
 }
 // Endless Siege spawns: about five tiles out from the nearest outside wall, outside the house, never on the survivor, every
 // spot with a way in through a real entrance.

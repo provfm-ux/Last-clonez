@@ -63,6 +63,13 @@ arm, `wide: 1` when the sleeve is the colour of the torso; `params` (`arm_w`, `a
 `idle: true` (or a list of views) keeps the idle pose where the arms already point forward (brute, runner, elderly_female,
 woman). After any change look at a before/after sheet of both tiers (a loose hand at the hip, a cut into the torso, a lump at
 the hem), then run `tests/test_reach.py` and `tests/test_looks.py`.
+Per-weapon player animations (`anim.WEAPON_ANIMS`: `strike_bat`, `fire_pistol`): Pixel Lab `animate-pixminimax` frames with the weapon
+drawn in the hand, in `sources/ai/<id>/<name>/<DIR>_1..8.png` (N NE E SE S; `_1` = the input frame, the `strike/<DIR>_1.png` idle cell;
+W SW NW mirrored). `pick` / per-view `dirs` choose the 4 frames the game shows (the drawn timing differs per view: look at a contact sheet).
+The weapon keeps its own colours and stays out of the recolour masks; a gun stores `tips` (muzzle at the shot). Build only these:
+`anim --only protagonist survivor_female --names strike_bat fire_pistol`, then `readable`, then `beard --only protagonist`; then keep only the
+new keys in `index.json` and the new files (`readable`/`beard` re-encode the other masks pixel-identically). `view.js` `weaponAnims` maps
+a weapon id to its sheet (the generic `strike` stands in until it loads) and skips the held-weapon overlay.
 Rest poses: `python3 -m pixelforge poses -o ../../game/assets/characters` (sheet in sources/rest_poses_sheet.png).
 
 Readability pass (art style B, the one style of the game): `python3 -m pixelforge readable -o ../../game/assets/characters` adds a dark

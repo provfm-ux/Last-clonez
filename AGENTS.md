@@ -34,6 +34,14 @@ Tone: dark, grim zombie survival. Player-facing text is English.
 8. Releases: bump the version in `game/data.js` and the `?v=` in `game/index.html`, add 3-6 lines to `CHANGELOG.md`,
    and add a save fixture for the new version: `node scripts/save-fixture.js game v<version> survival campaign` (loaded by `npm test`).
 
+## Bug-fix workflow (batch)
+1. Group the reported bugs by root cause. Fix all groups in one pass, not one bug per turn.
+2. Investigate first: read only the code lines needed (`caveman:investigate-first`). Use `docs/CODE_INDEX.md`.
+3. Minimal patch per group (`caveman:surgical-patch`). Keep saves compatible (hard rules 1 and 2).
+4. Add one regression test per bug in `tests/`. Run `npm test` once. Run `npm run test:compat` if save code changed.
+5. Check real play with `node scripts/playtest.js` or `/playtest` when UI or flow changed.
+6. Final review of the diff (`ecc:code-review`). Bump `?v=` for each changed `game/*.js` (rule 7).
+
 ## Where things are
 See `docs/ARCHITECTURE.md` (module roles, invariants) and `docs/CONTENT_GUIDE.md` (how to add content).
 Backlog of ready-made tasks: `docs/TASKS.md`. Long-term plan: `docs/ROADMAP.md` (29 KB) and `CHANGELOG.md` are large: `grep` them, never read them whole.

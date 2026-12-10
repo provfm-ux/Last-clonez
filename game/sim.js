@@ -108,9 +108,13 @@ const Sim = (() => {
     for (let i = bag.length - 1; i >= 0; i--) if (bag[i].qty <= 0) bag.splice(i, 1);
   }
 
-  function notify(s, text, danger = false) {
+  function notify(s, text, danger = false, asked = false) {   // asked: the player pressed for it (Show hint), so it always shows
     s.messages.push({text, danger, time: s.minutes, lang: "en"});
     if (s.messages.length > 7) s.messages.shift();
+    // LCZ-030: one banner, by urgency. A live warning about Eva outranks other warnings, and any warning outranks routine news;
+    // the lower one still goes to the message log, it just does not take the banner while the higher one lasts.
+    const rank = n => !n?.danger ? 0 : /\bEva\b/.test(n.text) ? 2 : 1;
+    if (!asked && s.notice && s.notice.until > s.elapsed && rank(s.notice) > rank({text, danger})) return;
     s.notice = {text, danger, until: s.elapsed + 4};
   }
 
@@ -1371,7 +1375,7 @@ const Sim = (() => {
       if (!s.player.bag.some(i => i.id === recipe.tool && (i.condition ?? 100) > 0)) {
         return "Bring a usable " + Data.items[recipe.tool].name.toLowerCase() + ".";
       }
-      if (s.player.vehicle || !recipe.build && !nearby(s).some(o => o.action === "workbench")) {
+      if (s.player.vehicle || !recipe.build && !nearby(s).some(o => o.action === "workbench" || Data.modes[s.difficulty]?.waves && o.name === Data.waves.house.kit.name)) {   // Arcade: the maintenance box is the farm workbench (LCZ-009)
         return recipe.build ? "Exit the vehicle to build." : "Work within reach of a workbench.";
       }
     }
@@ -3179,11 +3183,16 @@ const Sim = (() => {
     const rng = Level.seeded(s.atmosphere.rng), point = spots[Math.floor(rng() * spots.length)];
     const demo = isDemo(s), walkersOnly = w.wave < (demo ? Data.waves.demo.mixFrom : 3);
     const z = World.infected(s.world, "a" + s.atmosphere.serial++, point.x, point.y, walkersOnly ? "walkers" : "mixed", rng, "wave");
-    if (z.kind === "runner") { z.kind = "walker"; z.stats = Data.infected.walker; }
     const b = Data.waves.brutes, roll = demo ? 1 : rng();                  // later waves: walkers give way to brutes, then runners
     const brute = !demo && w.wave >= b.from && roll < Math.min(b.max, (w.wave - b.from + 1) * b.perWave);
-    const runner = !demo && !brute && runnerWave(w.wave) && rng() < Data.waves.runnerShare;    // runners only from wave 50, never a whole wave
-    if (z.kind === "walker" && (brute || runner)) { z.kind = brute ? "brute" : "runner"; z.stats = Data.infected[z.kind]; }
+    const runner = !demo && !brute && runnerWave(w.wave) && rng() < Data.waves.runnerShare;
+    // Quota (LCZ-015, LCZ-035): walkers are at least 85% of the wave, rounded up; specials share the rest;
+    // runners are at most 10%, rounded down, and only from wave 50. Counters are saved, so Continue keeps them.
+    const total = w.total ?? w.budget, specialCap = total - Math.ceil(total * .85), runnerCap = Math.floor(total * .10);
+    const specials = w.specials ?? 0, runners = w.runners ?? 0;
+    z.kind = "walker"; z.stats = Data.infected.walker;                     // the mix's own specials are replaced by this quota
+    if (brute && specials < specialCap) { z.kind = "brute"; z.stats = Data.infected.brute; w.specials = specials + 1; }
+    else if (runner && specials < specialCap && runners < runnerCap) { z.kind = "runner"; z.stats = Data.infected.runner; w.specials = specials + 1; w.runners = runners + 1; }
     z.hp = Math.round(z.stats.hp * waveHealth(w.wave, demo) * waveScale(s));
     const house = arenaHouse(s), eva = arenaBed(s) && s.world.npc?.mode === "asleep" ? s.world.npc : null;
     // Straight for Eva's bed (through a door or window, then her bedroom door), or into the farmhouse on the old layout.
@@ -3265,6 +3274,7 @@ const Sim = (() => {
       w.timer -= dt;
       if (w.timer > 0) return;
       w.wave++; w.phase = "active"; w.budget = Math.max(1, Math.round(waveCount(w.wave, demo) * waveScale(s))); w.spawnTimer = 0;
+      w.total = w.budget; w.specials = 0; w.runners = 0;   // the wave's quota (see spawnWaveInfected)
       w.alerts = {}; w.evaThreat = 0;
       w.from = {kills:w.kills, points:w.points, at:s.elapsed};   // for the end-of-wave summary (not saved)
       clearWaveBodies(s);
@@ -3298,7 +3308,7 @@ const Sim = (() => {
         notify(s, "Wave " + w.wave + " cleared. Eva is safe. Demo complete.", true);
         return;
       }
-      notify(s, "Wave " + w.wave + " cleared. +" + bonus + " points. The vending machine is open.", true);
+      notify(s, "Wave " + w.wave + " cleared. +" + bonus + " points. Groceries Shopping is open.", true);
       const aid = cfg.aid, house = arenaHouse(s);
       if (s.difficulty === aid.mode && !w.aided && house && s.player.hp > 0 && s.player.hp <= aid.hp) {   // Easy: one kit per run
         w.aided = true;
@@ -4310,6 +4320,7 @@ const Sim = (() => {
     if (o.action === "door") return door(s, o);
     if (o.action === "landmark") return inspectLandmark(s, o);
     if (o.action === "bed") {
+      if (Data.modes[s.difficulty]?.waves && o.name === "Farmhouse bed") return false;   // Arcade/demo: Eva's bed is scenery, not a rest or sleep action (LCZ-026)
       if (threats(s).length) { notify(s, "Infected are nearby. Find a safer place to rest.", true); return false; }
       if (!p.resting && sleepReady(s)) {
         if (!startSleep(s)) return false;
@@ -4572,6 +4583,41 @@ const Sim = (() => {
     }
   }
 
+  // Shotgun: one shell, a cone of w.pellets pellets w.spread radians wide. Every infected in the cone and in range takes the
+  // pellets that land on its body (each pellet rolls the aim chance); a blast that misses everything still costs the shell.
+  function shotBlast(s, z, w, item) {
+    const p = s.player, base = Math.atan2(z.y - p.y, z.x - p.x), n = w.pellets, step = n > 1 ? w.spread / (n - 1) : 0;
+    let struck = 0;
+    for (const e of s.world.enemies) {
+      if (e.hp <= 0 || e.dormant || e.docile) continue;
+      const d = distance(p, e);
+      if (d < .01 || d > w.range || !canSee(s, e.x, e.y)) continue;
+      const a = Math.atan2(e.y - p.y, e.x - p.x) - base, off = Math.atan2(Math.sin(a), Math.cos(a)), half = .3 / d;   // a body about .6 wide
+      let landed = 0;
+      for (let i = 0; i < n; i++) if (Math.abs(-w.spread / 2 + i * step - off) <= half && s.world.rng() < aimChance(s, e)) landed++;
+      if (!landed) continue;
+      struck++;
+      const down = e.kind === "armored" && (e.downUntil ?? 0) > s.elapsed;
+      const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[e.kind] ?? 1;
+      const amount = Math.round(w.damage * landed * matchup * damageFactor(s) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1));
+      const dealt = bossDamage(s, e, amount);
+      e.hp = Math.max(0, e.hp - dealt);
+      e.flash = .2;
+      if (e.hp > 0) {
+        hearZombie(s, "hit", e);
+        if (!e.stats.boss && e.kind !== "brute") e.stagger = Math.max(e.stagger, .28);
+        e.alert = 9; e.chaseX = p.x; e.chaseY = p.y; e.replan = 0;
+      }
+      s.effects.push({x: e.x, y: e.y, text: "−" + dealt, color: "#efc785", life: .8});
+      if (!e.hp) { defeat(s, e); if (s.target === e) endPursuit(s); }
+    }
+    if (!struck) s.effects.push({x: z.x, y: z.y, text: "MISS", color: "#d2cfb6", life: .8});
+    addXp(s, "combat", struck ? 1.5 * struck : .2);
+    addXp(s, "marksmanship", struck ? 3 : 1);
+    if (w.wear > 0) addXp(s, "maintenance", .25);
+    return struck;
+  }
+
   function attack(s, z) {
     const p = s.player, item = weapon(s), w = Data.items[item.id] || fists;
     if (p.vehicle || p.cooldown > 0 || !inAttackRange(s, z, w.range)) return false;
@@ -4600,6 +4646,7 @@ const Sim = (() => {
     const hit = !w.firearm || s.world.rng() < aimChance(s, z);
     hear(s,w.firearm ? "shot" : "swing",p);                 // the swing whooshes; the impact below is flesh, not the weapon ringing
     if (w.firearm) s.effects.push({x: p.x, y: p.y, text: "", life: .9, span: .9, shot: {dx: z.x - p.x, dy: z.y - p.y}});   // flash + smoke
+    if (w.pellets) { shotBlast(s, z, w, item); return true; }
     const down = z.kind === "armored" && (z.downUntil ?? 0) > s.elapsed;   // shoved over: the armour no longer covers it
     const matchup = down ? Data.specialInfected.armored.exposed : Data.combatStyles[w.combat].damage[z.kind] ?? 1;
     let amount = hit ? Math.round(w.damage * matchup * damageFactor(s) * (w.firearm ? 1 : 1 + level(s, "strength") * .03) * (item.condition < 20 ? .8 : 1) * (item.pap ? Data.waves.pap.multiplier : 1)) : 0;
@@ -5044,7 +5091,7 @@ const Sim = (() => {
 
   function leaveTrack(s,z,previousX,previousY) {
     const world = s.world;
-    if (world.underground || !z.moving || distance(z,s.player)>13) return;
+    if (world.underground || Data.modes[s.difficulty]?.waves || !z.moving || distance(z,s.player)>13) return;   // no tracks in the Arcade/demo (LCZ-010)
     const tile = World.tileAt(world,z.x,z.y);
     if (!tile || tile.building || !["grass","sand","field","trail"].includes(tile.surface)) return;
     const x = tile.x+.5, y = tile.y+.5, anchor = trackTrail.get(z);
@@ -5439,7 +5486,7 @@ const Sim = (() => {
         break;
       }
     }
-    if (lured && here && s.lureNote !== here) { s.lureNote = here; notify(s, "The open door is drawing infected toward you. Close it.", true); }
+    if (lured && here && s.lureNote !== here) { s.lureNote = here; notify(s, "The open door is drawing infected toward you." + (assistLevel(s) === "off" ? "" : " Close it."), true); }   // LCZ-006: state only when help is off
     if (!here) s.lureNote = null;
   }
 
@@ -5537,7 +5584,7 @@ const Sim = (() => {
     p.resting = true; p.sleeping = true; s.quiet = false; s.dash = false; p.path = [];
     // Sleep lasts up to 10 h, and a night's sleep at least until first light (06:30; a 20:00 bedtime no longer wakes at 06:00).
     const end = isNight(s) ? Math.min(Math.max(waitTarget(s, "dawn"), s.minutes + 600), s.minutes + 720) : s.minutes + 600;
-    s.sleepRun = {start: s.minutes, end, hp0: p.hp, hour: Math.floor(s.minutes / 60)};
+    s.sleepRun = {start: s.minutes, end, hp0: p.hp, hour: Math.floor(s.minutes / 60), fatigue0: p.fatigue};
     if (s.liveSleep) notify(s, "You fall asleep. Time passes quickly: move or tap to wake up.");
   }
   function sleepStep(s, ticks) {                         // true while still asleep
@@ -5572,8 +5619,17 @@ const Sim = (() => {
     noise(s, door.x, door.y, 6);
     return true;
   }
+  // LCZ-037: one result line after sleeping or waiting: cause, real duration in h and min, the clock when sleeping, and how
+  // tired you are now compared with before ("Well rested", "Less tired", "Still tired"). No promise of healing.
+  function restLine(s, verb, start, fatigue0, cause) {
+    const mins = Math.max(0, Math.round(s.minutes - start)), h = Math.floor(mins / 60), m = mins % 60;
+    const span = h ? h + " h" + (m ? " " + m + " min" : "") : m + " min", f = s.player.fatigue;
+    const feel = f < 20 ? "Well rested" : Number.isFinite(fatigue0) && f < fatigue0 - 5 ? "Less tired" : "Still tired";
+    const n = Math.floor(s.minutes % 1440), clock = String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+    return [cause.trim().replace(/\.$/, ""), verb + " " + span, verb === "Slept" ? clock : "", feel].filter(Boolean).join(" · ");
+  }
   function wake(s, cause = "") {
-    const p = s.player, start = s.sleepRun?.start ?? s.minutes;
+    const p = s.player, start = s.sleepRun?.start ?? s.minutes, fatigue0 = s.sleepRun?.fatigue0;
     s.sleepRun = null;
     p.sleeping = false; p.resting = false;
     const gear = s.sleepGear; s.sleepGear = null;
@@ -5588,7 +5644,7 @@ const Sim = (() => {
       notify(s, "You wake up stiff from the hard ground.");
     }
     if (s.guideStep !== undefined && s.mode === "play" && s.minutes - start >= 60) s.firstSleep = true;
-    if (s.mode === "play") { const h = Math.round((s.minutes - start) / 6) / 10; notify(s, cause + "You slept " + h + (h === 1 ? " hour." : " hours.")); }
+    if (s.mode === "play") notify(s, restLine(s, "Slept", start, fatigue0, cause));
     return false;
   }
   // Waiting without sleep: sit on a seat or lie on a bed and let time run fast (like sleep, but awake: no tiredness is
@@ -5620,7 +5676,7 @@ const Sim = (() => {
     const p = s.player, end = typeof length === "string" ? waitTarget(s, length) : s.minutes + Math.max(15, Math.min(720, Number(length) || 60));
     endPursuit(s);
     p.resting = true; p.path = []; s.target = null; s.interaction = null; s.dash = false;
-    s.waitRun = {start: s.minutes, end: Math.min(end, s.minutes + 720), hp0: p.hp};
+    s.waitRun = {start: s.minutes, end: Math.min(end, s.minutes + 720), hp0: p.hp, fatigue0: p.fatigue};
     notify(s, "You " + (isSeat(o) ? "sit" : "lie down") + " and wait. Time passes quickly: move or tap to stop.");
     return true;
   }
@@ -5638,9 +5694,9 @@ const Sim = (() => {
     return true;
   }
   function endWait(s, cause = "") {
-    const start = s.waitRun?.start ?? s.minutes;
+    const start = s.waitRun?.start ?? s.minutes, fatigue0 = s.waitRun?.fatigue0;
     s.waitRun = null;
-    if (s.mode === "play") { const h = Math.round((s.minutes - start) / 6) / 10; notify(s, cause + "You waited " + h + (h === 1 ? " hour." : " hours.")); }
+    if (s.mode === "play") notify(s, restLine(s, "Waited", start, fatigue0, cause));
     return false;
   }
 
@@ -5687,7 +5743,7 @@ const Sim = (() => {
   function snapshotZone(s) {
     const a = s.atmosphere;
     return {...(s.world.arenaLayout ? {arenaLayout:s.world.arenaLayout} : {}), booksStocked:s.world.booksStocked, coverage:s.world.coverage, routeCoverage:s.world.routeCoverage, mapRevision:Regions.mapRevision,ledgerRevision:Chronicle.revision,fieldRevision:s.world.legacyField ? 3 : FieldStories.revision,atmosphere:{...a,pending:a.pending?{...a.pending}:null,alarm:a.alarm?{...a.alarm}:null},
-      tracks:(s.world.tracks ?? []).filter(t => s.minutes-t.minute<=trackLifetime).map(t=>({...t})),
+      tracks:Data.modes[s.difficulty]?.waves ? [] : (s.world.tracks ?? []).filter(t => s.minutes-t.minute<=trackLifetime).map(t=>({...t})),   // Arcade saves keep no tracks
       waypoint:s.waypoint,mapPins:s.mapPins.map(pin => ({...pin})),npc:{...s.world.npc,path:[],moving:false},
       objects:s.world.objects,enemies:s.world.enemies.map(({stats,path,...enemy}) => ({...enemy,path:[]})),
       incoming:(s.world.incoming ?? []).map(z => ({...z,path:[]})),
@@ -5705,8 +5761,10 @@ const Sim = (() => {
       fungalAlert:s.fungalAlert ? {...s.fungalAlert} : null, nextFungalAlert:s.nextFungalAlert,
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
       waves:s.waves ? {wave:s.waves.wave, phase:s.waves.phase, timer:s.waves.timer, budget:s.waves.budget, spawnTimer:s.waves.spawnTimer,
-        points:s.waves.points, kills:s.waves.kills, doublepoints:s.waves.doublepoints ?? 0, instakill:s.waves.instakill ?? 0,
-        drops:(s.waves.drops ?? []).map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})), ...(s.waves.snored ? {snored:true} : {}), ...(s.waves.aided ? {aided:true} : {})} : undefined,   // an arcade run picks up where it left off
+        points:s.waves.points, kills:s.waves.kills, total:s.waves.total, specials:s.waves.specials, runners:s.waves.runners,
+        doublepoints:s.waves.doublepoints ?? 0, instakill:s.waves.instakill ?? 0,
+        drops:(s.waves.drops ?? []).map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})), ...(s.waves.snored ? {snored:true} : {}), ...(s.waves.aided ? {aided:true} : {}),
+        from:s.waves.from ? {...s.waves.from} : undefined, summary:s.waves.summary ? {...s.waves.summary} : undefined} : undefined,   // an arcade run picks up where it left off, with the wave summary
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
         ridge:{nights:s.campaign.ridge.nights, night:s.campaign.ridge.night && {...s.campaign.ridge.night}}, eva:s.campaign.eva, grotto:s.campaign.grotto, fields:{...s.campaign.fields}, fathill:{...s.campaign.fathill}, chat:{...s.campaign.chat, log:s.campaign.chat.log.map(l => ({...l}))}, opt:[...s.campaign.opt], tide:{...s.campaign.tide}, epilogue:s.campaign.epilogue} : undefined,
       difficultyOptions:s.difficultyOptions, difficultyChanges:s.difficultyChanges,
@@ -6054,7 +6112,14 @@ const Sim = (() => {
       if (!Array.isArray(drops) || drops.length > 50 || !drops.every(d => d && Number.isFinite(d.x) && Number.isFinite(d.y) && Number.isFinite(d.life) &&
           (Data.waves.drops.kinds.includes(d.kind) || d.kind === "aid" && w.aided === true)) || [timer(w.doublepoints), timer(w.instakill)].some(Number.isNaN) ||
           [w.snored, w.aided].some(v => v !== undefined && typeof v !== "boolean")) throw new Error("Invalid waves state.");
+      const finite = (v, keys) => keys.every(k => Number.isFinite(v?.[k]) && v[k] >= 0);
+      const quota = [w.total, w.specials, w.runners].every(v => v === undefined || Number.isInteger(v) && v >= 0);
+      if (!quota || w.runners > (w.specials ?? 0)) throw new Error("Invalid waves state.");
+      if (w.from !== undefined && !finite(w.from, ["kills", "points", "at"]) ||
+          w.summary !== undefined && !finite(w.summary, ["wave", "kills", "points", "bonus", "seconds", "eva", "hp"])) throw new Error("Invalid waves state.");
       s.waves = {wave:w.wave, phase:w.phase, timer:w.timer, budget:w.budget, spawnTimer:w.spawnTimer, points:w.points, kills:w.kills,
+        ...(w.from ? {from:{...w.from}} : {}), ...(w.summary ? {summary:{...w.summary}} : {}),
+        ...(w.total !== undefined ? {total:w.total, specials:w.specials ?? 0, runners:w.runners ?? 0} : {}),
         doublepoints:timer(w.doublepoints), instakill:timer(w.instakill), drops:drops.map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})),
         ...(w.snored ? {snored:true} : {}), ...(w.aided ? {aided:true} : {})};
     }

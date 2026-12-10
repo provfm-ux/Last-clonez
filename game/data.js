@@ -37,6 +37,8 @@ const Data = (() => {
     pistol: {combat:"firearm", name:"Pistol", group:"Weapons", weight:.9, damage:62, range:7, delay:.68, effort:1, noise:20, wear:.25, firearm:true, icon:"aim"},
     leverrifle: {combat:"firearm", name:"Lever-action rifle", group:"Weapons", weight:3.4, damage:120, range:9, delay:1.35, effort:2, noise:28, wear:.2, firearm:true,
       ammo:"rifleammo", aim:.12, icon:"aim", detail:"Hung on the wall of the Malt house for as long as anyone can remember. Everyone said it was only for show. Drops nearly anything in one shot, if you can find rounds for it"},
+    shotgun: {combat:"firearm", name:"Pump shotgun", group:"Weapons", weight:3.6, damage:15, pellets:6, spread:.55, range:5.5, delay:1.1, effort:3, noise:34, wear:.25, firearm:true,
+      ammo:"shells", aim:.08, icon:"aim", detail:"Loud, short-ranged and kind to anyone who can hit a crowd. Every pellet that lands on a body counts, so the closer they bunch, the worse it gets for them"},
     knife: {combat:"quick", name:"Kitchen knife", group:"Weapons", weight:.35, damage:18, range:1.05, delay:.35, effort:3, noise:1.5, wear:.8, icon:"bat"},
     machete: {combat:"heavy", name:"Machete", group:"Weapons", weight:1.1, damage:37, range:1.5, delay:.6, effort:7, noise:4, wear:.3, icon:"bat"},
     shovel: {combat:"heavy", name:"Garden shovel", group:"Weapons", weight:2.4, damage:33, range:1.5, delay:.82, effort:10, noise:5, wear:.22, icon:"bat"},
@@ -99,6 +101,7 @@ const Data = (() => {
     ammo: {name:"9 mm rounds", group:"Materials", weight:.02, icon:"aim"},
     vinyl: {name:"Vinyl record", group:"Equipment", weight:.25, use:"record", icon:"radio", detail:"Throw it at an infected. It will do nothing at all"},
     cd: {name:"Compact disc", group:"Equipment", weight:.05, use:"record", icon:"radio", detail:"Throw it at an infected. It will do even less than a record"},
+    shells: {name:"Shotgun shells", group:"Materials", weight:.04, icon:"aim", detail:"Buckshot. A shell is one blast, and a blast can hit more than one infected"},
     rifleammo: {name:"Rifle cartridges", group:"Materials", weight:.03, icon:"aim", detail:"For the lever-action rifle. Almost nobody kept these. Count every one"},
     fuel: {name:"Fuel", group:"Materials", weight:.8, icon:"bolt"},
     part: {name:"Radio component", group:"Materials", weight:.2, icon:"radio"},
@@ -252,11 +255,12 @@ const Data = (() => {
     stash:[
       {id:"ammo", price:15, qty:10}, {id:"machete", price:40}, {id:"axe", price:60},
       {id:"rifleammo", price:25, qty:10}, {id:"pistol", price:120, starter:{ammo:6}}, {id:"leverrifle", price:250, starter:{rifleammo:5}},
+      {id:"shells", price:22, qty:6}, {id:"shotgun", price:210, starter:{shells:4}},
       {id:"wood", price:20, qty:2}, {id:"nails", price:10, qty:4},
       {id:"bandage", price:15, qty:2}, {id:"painkiller", price:20, qty:2}, {id:"disinfectant", price:25}, {id:"splint", price:30}
     ],
     // Mystery box: fixed price, random weapon from the pool (seeded from the run's rng, not the shared one).
-    box:{price:80, pool:["machete", "axe", "pistol", "leverrifle", "pipe", "hatchet", "foundrymaul", "shovel"]},
+    box:{price:80, pool:["machete", "axe", "pistol", "leverrifle", "shotgun", "pipe", "hatchet", "foundrymaul", "shovel"]},
     // Pack-a-Punch: upgrades the equipped weapon once (sim.js attack damage x multiplier).
     pap:{price:150, multiplier:1.5}
   };
@@ -492,7 +496,7 @@ const Data = (() => {
     home:"Run home. Shove (X), Run (Shift). No need to fight.",
     door:"Close the shelter door: Use (F).",
     broadcast:"87.6 FM · If the dead stand up, shut the door and stay in. Eva will call you.",
-    done:"Home. Door shut.",
+    done:"Home. Door shut. The practice morning ends here: the real run starts fresh, with its own kit.",   // Easy guided (audit)
     easyLead:"87.6 FM · Eva here. Stay at the shelter today. Clear the road outside it first: there's a bat by your door.",
     skip:"Skip prologue", start:"Start the game", finish:"Finish prologue",
     walkerHp:40

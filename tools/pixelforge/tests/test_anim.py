@@ -97,4 +97,23 @@ f[100:118, 150:166] = (90, 80, 60, 255)
 for x in range(10, 50, 8): f[30:33, x:x + 3] = (90, 80, 60, 255)
 out = anim._despeckle(f.copy(), body_col)
 check(out[100:118, 150:166, 3].all() and not out[30:33, 10:50, 3].any(), "despeckle drops a spray of drops, keeps a detached hand")
+# Per-weapon sheets: the weapon keeps its own colours and is never in the recolour mask; a gun's muzzle is the weapon pixel
+# furthest along the facing direction.
+pal = np.array([[90, 80, 60], [40, 35, 30], [119, 82, 57]], np.int32)      # body, body, the bat colour (n_extra = 1)
+f = np.zeros((40, 40, 4), np.uint8)
+f[5:35, 5:15] = (90, 80, 60, 255)
+f[18:20, 15:35] = (125, 85, 55, 255)                     # a bat held out to the right
+w = anim._weapon_pixels(f, pal, 1)
+check(w[18:20, 15:35].all() and not w[5:35, 5:15].any(), "weapon pixels: the bat, not the body")
+check(anim._tip(f, w, (14, 19), "E")[0] == 34 and anim._tip(f, w, (14, 19), "W")[0] == 15, "gun tip: furthest along the facing")
+for cid in ("protagonist", "survivor_female"):
+    for name, spec in anim.WEAPON_ANIMS.items():
+        for tier in ("game", "mini"):
+            e = idx[cid].get(name, {}).get(tier)
+            check(e and e["frames"] == 4 and e.get("outline"), f"{cid} {name} {tier}: 4-frame outlined atlas")
+            check(bool(e.get("tips")) == bool(spec.get("tips")), f"{cid} {name} {tier}: muzzle tips only for guns")
+            a = np.array(Image.open(os.path.join(real, e["file"])).convert("RGBA"))
+            m = np.array(Image.open(os.path.join(real, idx[cid]["recolor"][tier][name + "Mask"])))
+            loose = (a[..., 3] > 0) & (m == 0) & (np.abs(a[..., :3].astype(np.int32) - (20, 16, 14)).sum(-1) > 0)   # not the outline
+            check(loose.sum() > 8 * 4 * 6, f"{cid} {name} {tier}: the weapon stays out of the recolour mask ({loose.sum()} px)")
 print("Tudo OK")

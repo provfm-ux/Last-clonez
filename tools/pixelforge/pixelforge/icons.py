@@ -255,6 +255,7 @@ WEAPON_ART = {       # the held-weapon art of game/view.js (weaponArt), so the i
     "axe": [[1, 0, 10, 2, WOOD_GRIP], [8, -3, 4, 4, WDSTEEL], [11, -4, 2, 5, WLSTEEL]],
     "leverrifle": [[-3, -1, 5, 3, WOOD_GRIP], [-2, -1, 3, 1, LIGHT_WOOD], [2, -2, 4, 3, WDSTEEL], [3, 1, 2, 2, WDSTEEL],
                    [6, -1, 6, 2, WOOD_GRIP], [6, -2, 11, 1, WDSTEEL], [16, -3, 1, 1, WSTEEL]],
+    "shotgun": [[-4, -1, 6, 3, WOOD_GRIP], [2, -2, 8, 2, WDSTEEL], [2, 0, 8, 1, WSTEEL], [9, -1, 3, 2, LIGHT_WOOD], [-2, -1, 2, 1, LIGHT_WOOD]],
     "knife": [[1, 0, 2, 2, WOOD_GRIP], [3, -1, 4, 2, WLSTEEL], [7, -1, 1, 1, WSTEEL]],
     "machete": [[1, 0, 3, 2, WDSTEEL], [4, -2, 7, 3, WSTEEL], [5, -2, 7, 1, WLSTEEL]],
     "shovel": [[1, 0, 9, 2, LIGHT_WOOD], [9, -2, 4, 5, WSTEEL], [12, -1, 2, 3, WLSTEEL]],
@@ -1064,6 +1065,15 @@ def rifleammo(i):
         i.rect(x + 1, 3, x + 1, 5, i.m("#a0643a"))
         i.px(x + 1, 2, "#c98a5a")
         i.rect(x, 14, x + 2, 14, i.m("#7a5a28"))
+
+
+@recipe
+def shells(i):
+    """Shotgun shells: three red hulls with brass heads, side by side."""
+    for x in (2, 6, 10):
+        i.rect(x, 5, x + 2, 13, i.m("#b5382c"))
+        i.rect(x, 12, x + 2, 14, i.m("#c9a24e"))
+        i.px(x + 1, 4, "#d9573f")
 
 
 @recipe

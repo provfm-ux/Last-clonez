@@ -62,6 +62,7 @@ def main(argv=None):
     an = sub.add_parser("anim", help="strike / run / sneak / hurt for the player characters, from sources/clean (then run readable)")
     an.add_argument("-o", "--out", default="out/chars")
     an.add_argument("--only", nargs="*")
+    an.add_argument("--names", nargs="*", help="only these animations (e.g. strike_bat fire_pistol); default: all")
     rd = sub.add_parser("readable", help="outline + contrast on the finished atlases (sheets -> reach -> poses -> anim -> readable -> looks)")
     rd.add_argument("-o", "--out", default="out/chars")
     rd.add_argument("--only", nargs="*")
@@ -120,7 +121,7 @@ def main(argv=None):
         return
     if a.cmd == "anim":
         from .anim import build as build_anim
-        build_anim(a.out, a.only)
+        build_anim(a.out, a.only, a.names)
         return
     if a.cmd == "icons":
         from .icons import build as build_icons, sheet as icons_sheet

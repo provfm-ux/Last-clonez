@@ -3500,6 +3500,19 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
     let any = false; for (let i = 0; i < 20; i++) { w.player.hp = 100; Sim.tick(w, .05, idle); any ||= w.world.enemies.some(e => e.locked); }
     check("perseguição: no cerco arcade ninguém faz lock", !any);
   } }
+{ // LCZ-024: o resumo da vaga e a referência do início da vaga sobrevivem a Continue (save/restore)
+  const s = fresh("waves"); s.elapsed = 100;
+  s.waves = {wave:4, phase:"intermission", timer:5, budget:0, spawnTimer:0, points:300, kills:9};
+  s.waves.from = {kills:3, points:120, at:s.elapsed - 28};
+  s.waves.summary = {wave:4, kills:6, points:180, bonus:40, seconds:28, eva:100, hp:72};
+  const back = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
+  check("resumo da vaga: sobrevive a Continue com tempo, baixas e referência do início",
+    back.waves.summary?.seconds === 28 && back.waves.summary?.kills === 6 && back.waves.from?.at === s.elapsed - 28 && back.waves.from?.kills === 3,
+    JSON.stringify(back.waves.summary));
+  const bad = JSON.parse(JSON.stringify(Sim.snapshot(s))); bad.waves.summary.seconds = "x";
+  let rejected = false; try { Sim.restore(bad); } catch { rejected = true; }
+  check("resumo da vaga: valor inválido no save é recusado, não aceite em silêncio", rejected);
+}
 { // runners no jogo principal: o mix normal ("mixed") tem alguns runners, raros (menos de 10 %); "walkers" continua sem nenhum
   const make = mix => { const w = fresh("training").world; return Array.from({length:2000}, (_, i) => World.infected(w, "rm" + i, 5, 5, mix, context.Level.seeded(i + 1)).kind); };
   const mixed = make("mixed"), calm = make("walkers"), share = mixed.filter(k => k === "runner").length / mixed.length;
@@ -3741,7 +3754,7 @@ if (args[1]) { // compatibilidade: gravação de uma versão antiga abre nesta? 
   check("wave summary: kills, points with the clear bonus, time, Eva and survivor health", Boolean(z && sum && sum.wave === 1 && sum.kills === 1 &&
     sum.bonus === Data.waves.clearBonus.base + Data.waves.clearBonus.perWave && sum.points >= sum.bonus + (Data.waves.points[z.kind] ?? Data.waves.points.default) &&
     Number.isFinite(sum.seconds) && sum.eva === 100 && sum.hp === 100), JSON.stringify(sum));
-  check("wave summary: not part of the save", JSON.parse(JSON.stringify(Sim.snapshot(r))).waves.summary === undefined);
+  check("wave summary: kept in the save so Continue shows it again (LCZ-024)", JSON.parse(JSON.stringify(Sim.snapshot(r))).waves.summary?.kills === 1);
 }
 // Endless Siege spawns: about five tiles out from the nearest outside wall, outside the house, never on the survivor, every
 // spot with a way in through a real entrance.

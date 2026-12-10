@@ -4310,6 +4310,7 @@ const Sim = (() => {
     if (o.action === "door") return door(s, o);
     if (o.action === "landmark") return inspectLandmark(s, o);
     if (o.action === "bed") {
+      if (s.waves && o.name === "Farmhouse bed") return false;   // Arcade/demo: Eva's bed is scenery, not a rest or sleep action (LCZ-026)
       if (threats(s).length) { notify(s, "Infected are nearby. Find a safer place to rest.", true); return false; }
       if (!p.resting && sleepReady(s)) {
         if (!startSleep(s)) return false;
@@ -5706,7 +5707,8 @@ const Sim = (() => {
       longHaul:s.longHaul ? {...s.longHaul} : undefined,
       waves:s.waves ? {wave:s.waves.wave, phase:s.waves.phase, timer:s.waves.timer, budget:s.waves.budget, spawnTimer:s.waves.spawnTimer,
         points:s.waves.points, kills:s.waves.kills, doublepoints:s.waves.doublepoints ?? 0, instakill:s.waves.instakill ?? 0,
-        drops:(s.waves.drops ?? []).map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})), ...(s.waves.snored ? {snored:true} : {}), ...(s.waves.aided ? {aided:true} : {})} : undefined,   // an arcade run picks up where it left off
+        drops:(s.waves.drops ?? []).map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})), ...(s.waves.snored ? {snored:true} : {}), ...(s.waves.aided ? {aided:true} : {}),
+        from:s.waves.from ? {...s.waves.from} : undefined, summary:s.waves.summary ? {...s.waves.summary} : undefined} : undefined,   // an arcade run picks up where it left off, with the wave summary
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
         ridge:{nights:s.campaign.ridge.nights, night:s.campaign.ridge.night && {...s.campaign.ridge.night}}, eva:s.campaign.eva, grotto:s.campaign.grotto, fields:{...s.campaign.fields}, fathill:{...s.campaign.fathill}, chat:{...s.campaign.chat, log:s.campaign.chat.log.map(l => ({...l}))}, opt:[...s.campaign.opt], tide:{...s.campaign.tide}, epilogue:s.campaign.epilogue} : undefined,
       difficultyOptions:s.difficultyOptions, difficultyChanges:s.difficultyChanges,
@@ -6054,7 +6056,11 @@ const Sim = (() => {
       if (!Array.isArray(drops) || drops.length > 50 || !drops.every(d => d && Number.isFinite(d.x) && Number.isFinite(d.y) && Number.isFinite(d.life) &&
           (Data.waves.drops.kinds.includes(d.kind) || d.kind === "aid" && w.aided === true)) || [timer(w.doublepoints), timer(w.instakill)].some(Number.isNaN) ||
           [w.snored, w.aided].some(v => v !== undefined && typeof v !== "boolean")) throw new Error("Invalid waves state.");
+      const finite = (v, keys) => keys.every(k => Number.isFinite(v?.[k]) && v[k] >= 0);
+      if (w.from !== undefined && !finite(w.from, ["kills", "points", "at"]) ||
+          w.summary !== undefined && !finite(w.summary, ["wave", "kills", "points", "bonus", "seconds", "eva", "hp"])) throw new Error("Invalid waves state.");
       s.waves = {wave:w.wave, phase:w.phase, timer:w.timer, budget:w.budget, spawnTimer:w.spawnTimer, points:w.points, kills:w.kills,
+        ...(w.from ? {from:{...w.from}} : {}), ...(w.summary ? {summary:{...w.summary}} : {}),
         doublepoints:timer(w.doublepoints), instakill:timer(w.instakill), drops:drops.map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})),
         ...(w.snored ? {snored:true} : {}), ...(w.aided ? {aided:true} : {})};
     }

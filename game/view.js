@@ -3269,10 +3269,7 @@ const View = (() => {
     ctx.translate(0, 6 * scale);                    // the sprite stands on its feet: move its middle to the bed's middle
     microActor(Object.assign(Object.create(a), {moving:false, swing:0, resting:false, mode:"wait"}), false, state, true, 0, 0, scale * .8, clock);
     ctx.restore();
-    const danger = (state.waves?.evaThreat ?? 0) > 0;
-    ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(uy, ux));   // always a pale dashed ring round the bed: she is the one to guard
-    ctx.strokeStyle = danger ? "#ff4b3a" : a.hp < 50 ? "#e8a04c" : "#b8d8b1"; ctx.globalAlpha = danger ? 1 : .85; ctx.lineWidth = 2.5; ctx.setLineDash([5, 3]);
-    ctx.beginPath(); ctx.ellipse(0, 0, length * .75, length * .38, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    const danger = (state.waves?.evaThreat ?? 0) > 0;   // no ring: she is a sprite, not an interaction highlight (LCZ-033)
     if (!danger && Math.floor(clock * 1.5) % 3 !== 0) {
       ctx.save(); ctx.font = "bold 10px monospace"; ctx.fillStyle = "#b8c7e0"; ctx.fillText("z", hx + 6, hy - 14 - (clock * 6 % 8)); ctx.restore();
     }

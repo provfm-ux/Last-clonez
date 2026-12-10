@@ -1931,6 +1931,7 @@
   }
 
   function diary() {
+    if (state.waves) { Sim.notify(state, "The survival journal is not kept in the Arcade."); return; }   // LCZ-003: Arcade/demo have no journal
     const eva = state.world.npc.mode;
     const evaRegion = Object.keys(state.regionStates).find(id => state.regionStates[id].npc.mode !== "away");
     const evaStatus = eva === "away" ? "stayed in " + (Regions.definitions[evaRegion]?.name ?? "Cold Vale") :
@@ -2252,6 +2253,7 @@
 
   function npcPanel() {
     const n = state.world.npc, near = Sim.distance(state.player, n) <= 1.85;
+    if (state.waves && n.mode === "asleep") return;   // Arcade/demo: Eva sleeps in her bed; no Follow/Wait/talk (LCZ-026)
     if (n.mode === "injured") {
       show("Eva", "<p>“It started at the bus depot. When they came in, I sent the walking wounded home. Then a few of the others started walking too.”</p>" +
         "<p>Give Eva a bandage and canned food so she can leave the clinic with you.</p>" +
@@ -3270,6 +3272,7 @@
       lastTap = null; return;
     }
     if (hit.npc) {
+      if (state.waves && hit.npc.mode === "asleep") { lastTap = null; return; }   // Arcade/demo: Eva is not a target (LCZ-026)
       if (state.player.vehicle) { Sim.notify(state, "Exit the vehicle to talk to Eva."); return; }
       state.target = null;
       if (Sim.distance(state.player, hit.npc) <= 1.85) npcPanel();

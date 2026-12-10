@@ -43,9 +43,9 @@ const Expedition = (() => {
       color:"#665b53",surface:"concrete",style:"iron",cold:.09,
       lead:"Follow the service apron southeast from Ironworks.",
       brief:"The depot lost its driver. The schedule still had him arriving twice.",
-      packet:["The missing passenger","The forwarding office put Eddie down as returned. His crew drove the empties out and carried the people by hand. The surviving register has a time and a witness instead of a green tick."],
+      packet:["The missing passenger","The forwarding office put the driver down as returned. His crew drove the empties out and carried the people by hand. The surviving register has a time and a witness instead of a green tick."],
       sites:[
-        ["North Signal Box","Eddie","a rejected driver badge","Eddie’s badge scanned after he’d dropped it through the floor. His replacement badge said TEST DRIVER 04."],
+        ["North Signal Box","Driver","a rejected driver badge","A badge scanned after it was dropped through the floor. The replacement badge said Playtester 04."],
         ["Brake Yard","Ken","a brake inspection tag","The abandoned wagon passed inspection after it rolled away."],
         ["Goods Receipt Shed","Rae","a crate marked empty","The weight of the crate went up every time someone put an ear to it."],
         ["Cooling Plant","June","a humming freezer lid","A label says to raise the alarm if the sample thaws. Somebody crossed out ‘if’."],
@@ -54,7 +54,7 @@ const Expedition = (() => {
         ["East Carriage Works","Jean","a carriage reservation","Jean moved all the names to the rear carriage except her own."],
         ["Scrap Auction","Cory","a lot marked withdrawn","A bidding card offers one tin of beans for a working horn and silence in the rest of the yard."],
         ["Forwarding Office","Hugh","a circular delivery docket","Every office stamped the docket RETURN TO SENDER. The sender had the only working telephone."],
-        ["Dispatch Platform","Nell","a handwritten passenger roll","There are names where the computer puts totals. Nell left a space where Eddie should be."]
+        ["Dispatch Platform","Nell","a handwritten passenger roll","There are names where the computer puts totals. Nell left a space where the driver should be."]
       ]},
     lowtide:{name:"Lowtide Marsh",host:"coast",hostExit:[103,27],hostArrival:[102,27],tag:"MARSH",
       color:"#596862",surface:"sand",style:"coast",cold:.31,

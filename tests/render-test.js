@@ -9,6 +9,7 @@ const files = [...html.matchAll(/<script src="([a-z-]+)\.js/g)].map(m => m[1]).f
 const pascal = f => f.split("-").map(w => w[0].toUpperCase() + w.slice(1)).join("");
 const counts = {};
 let heldWeapon = null, heldWeaponAt = null;
+const heldDraws = [];                                                  // centres of every held-weapon sprite drawn
 const infectedFrames = [], survivorFrames = [], charDraws = [], charRequests = [], fxDraws = [];
 const lookDraws = [];                                                       // zombie looks: recoloured sheets drawn (canvas.look = "file|look")
 const putLog = [];                                                          // every putImageData (recoloured atlases)
@@ -62,12 +63,12 @@ const mk = owner => new Proxy({globalAlpha:1, savedAlpha:[]}, {
         propSprites.push(args[0]);
       }
       if (k === "drawImage" && args.length === 5) lastBlit = args;
-      if (k === "drawImage" && args.length === 3 && args[0]?.width === 36 && args[0]?.height === 36) { heldWeapon = args[0]; heldWeaponAt = [args[1], args[2]]; }
+      if (k === "drawImage" && args.length === 3 && args[0]?.width === 36 && args[0]?.height === 36) { heldWeapon = args[0]; heldWeaponAt = [args[1], args[2]]; heldDraws.push([args[1] + 18, args[2] + 18]); }
       if (k === "drawImage" && args.length === 9 && args[3] === 24 && args[4] === 40) {
         infectedFrames.push(args.slice(1, 7));
       }
       if (k === "drawImage" && args.length === 9 && typeof args[0]?._s === "string" && args[0]._s.includes("assets/characters/")) charDraws.push(args);
-      if (k === "drawImage" && args.length === 9 && args[3] === 64 && args[4] === 48) fxDraws.push(args);   // a cell of the fx atlas
+      if (k === "drawImage" && args.length === 9 && args[3] === 64 && args[4] === 48) fxDraws.push(Object.assign(args, {at: t.at}));   // a cell of the fx atlas
       if (k === "drawImage" && args.length === 9 && typeof args[0]?.look === "string") lookDraws.push(args);
       if (k === "drawImage" && args.length === 9 && args[3] === 36 && args[4] === 48) {
         counts.actorBlit = (counts.actorBlit || 0) + 1;
@@ -705,7 +706,7 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
           for (const t of Object.values(c.tiers)) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
           for (const t of Object.values(c.walk ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
           for (const t of Object.values(c.reach ?? {})) if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1]; }
-          for (const anim of ["run", "sneak", "strike", "hurt", "climb", "death", "death_headless", "grab", "knocked", "scream", "feed", "struggle", "shove", "search"]) for (const t of Object.values(c[anim] ?? {}))
+          for (const anim of ["run", "sneak", "strike", "strike_bat", "fire_pistol", "hurt", "climb", "death", "death_headless", "grab", "knocked", "scream", "feed", "struggle", "shove", "search"]) for (const t of Object.values(c[anim] ?? {}))
             if (v.endsWith("/" + t.file)) { this.naturalWidth = t.cell[0] * 8; this.naturalHeight = t.cell[1] * t.frames; }
         }
       }
@@ -1030,7 +1031,7 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       const p = cs.player, info = charIndex.characters.find(c => c.id === "protagonist");
       const drawn = name => charDraws.filter(a => a[0]._s.endsWith("protagonist_" + name + "_mini.png")).at(-1);
       const row = d => d ? d[2] / d[4] : -1;
-      p.moving = false; p.flash = 0; cs.swingVisual = {weapon: "bat", dx: 1, dy: 0};
+      p.moving = false; p.flash = 0; cs.swingVisual = {weapon: "pipe", dx: 1, dy: 0};   // no sheet of its own: the generic strike
       const rows = [], hands = [];
       for (const left of [.17, .1, .03]) {                                  // the swing counts down: raised, swing, follow-through
         p.swing = left; charDraws.length = 0; heldWeaponAt = null; View.render(cs, 1 + left, 1 / 60);
@@ -1040,7 +1041,34 @@ check("outer district shares the isometric renderer",districtDraw.fill > 0);
       }
       check("animações do jogador: o golpe usa o atlas de golpe (levantado, golpe, acompanhamento)", rows.join() === "1,2,3", rows.join());
       check("animações do jogador: a arma acompanha a mão em cada frame do golpe", hands.every(Boolean), hands.join());
-      p.swing = 0;
+      // Per-weapon sheets (LCZ-027/028): the bat swings and the pistol fires with their own drawn frames, weapon in the sprite
+      // (no held weapon drawn on top), same timing as the generic strike; the shot's flash comes out of the drawn muzzle.
+      const batRows = [], batHeld = [];
+      cs.swingVisual = {weapon: "bat", dx: 1, dy: 0};
+      for (const left of [.17, .1, .03]) {
+        p.swing = left; charDraws.length = 0; heldDraws.length = 0; View.render(cs, 1.5 + left, 1 / 60);
+        const d = drawn("strike_bat"), r = row(d), hand = info.strike_bat?.mini.hands[r]?.[3], z = d ? d[7] / d[3] : 0;
+        const at = d && hand && [d[5] + hand[0] * z, d[6] + hand[1] * z];   // a bat lying on the ground nearby does not count
+        batRows.push(r); batHeld.push(Boolean(at) && !drawn("strike") && !heldDraws.some(h => Math.hypot(h[0] - at[0], h[1] - at[1]) <= 2));
+      }
+      check("animação por arma: o taco usa strike_bat (levantado, contacto, acompanhamento) sem arma desenhada por cima",
+        batRows.join() === "1,2,3" && batHeld.every(Boolean), batRows.join() + " " + batHeld.join());
+      cs.swingVisual = {weapon: "pistol", dx: 1, dy: 0};
+      const gunRows = [];
+      for (const left of [.17, .12, .05]) {
+        p.swing = left; charDraws.length = 0; heldWeaponAt = null; View.render(cs, 1.8 + left, 1 / 60);
+        gunRows.push(row(drawn("fire_pistol")));
+      }
+      p.swing = .17; cs.effects.push({x: p.x, y: p.y, text: "", life: .9, span: .9, shot: {dx: 1, dy: 0}});
+      charDraws.length = 0; fxDraws.length = 0; View.render(cs, 1.99, 1 / 60);
+      const gd = drawn("fire_pistol"), tip = info.fire_pistol?.mini.tips?.[0]?.[3], flash = fxDraws.filter(f => f[2] === 0).map(f => ({x: f.at[0], y: f.at[1]}))[0];
+      cs.effects.pop();
+      const z = gd ? gd[7] / gd[3] : 0;
+      const atTip = Boolean(gd && tip && flash) && Math.abs(flash.x - (gd[5] + tip[0] * z)) <= 1.5 && Math.abs(flash.y - (gd[6] + tip[1] * z)) <= 1.5;
+      check("animação por arma: a pistola usa fire_pistol (mira, recuo, assentar) e o clarão sai do cano desenhado, uma vez",
+        gunRows.join() === "0,1,2" && atTip && fxDraws.filter(f => f[2] === 0).length === 1,
+        gunRows.join() + (flash && gd && tip ? " clarão " + flash.x.toFixed(1) + "," + flash.y.toFixed(1) + " cano " + (gd[5] + tip[0] * z).toFixed(1) + "," + (gd[6] + tip[1] * z).toFixed(1) : " sem dados"));
+      p.swing = 0; cs.swingVisual = null;
       cs.running = true; p.moving = true; charDraws.length = 0;
       for (let i = 0; i < 10; i++) { p.x += .2; View.render(cs, 2 + i / 60, 1 / 60); }
       const runRows = new Set(charDraws.filter(a => a[0]._s.endsWith("protagonist_run_mini.png")).map(row));

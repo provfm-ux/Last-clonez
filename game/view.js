@@ -41,11 +41,13 @@ const View = (() => {
   }
   const screenDir = (dx, dy) => [(dx - dy) * halfW, (dx + dy) * halfH];
   // A shot: a flash at the muzzle with a warm glow on the ground for the first tenth of a second, then a smoke puff rising.
-  function drawShot(effect) {
+  // With a drawn gun (per-weapon sheet) the flash comes out of the muzzle the sprite shows (charTip of the player this frame).
+  function drawShot(effect, soft = false) {
     const e = (effect.span || .9) - effect.life, {dx, dy} = effect.shot, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
-    const wx = effect.x + ux * .45, wy = effect.y + uy * .45, [mx, my] = p(wx, wy, 20), [sx, sy] = screenDir(ux, uy);
+    const wx = effect.x + ux * .45, wy = effect.y + uy * .45, [sx, sy] = screenDir(ux, uy);
+    const [mx, my] = playerMuzzle ?? p(wx, wy, 20);
     if (e < .12) {
-      glow(wx, wy, "#ffcf7a", 70, (1 - e / .12) * .55);
+      glow(wx, wy, "#ffcf7a", 70, (1 - e / .12) * (soft ? .25 : .55));   // Options > Reduce flicker: a softer flash
       fxCell(0, Math.min(3, Math.floor(e / .03)), mx, my, .9, Math.atan2(sy, sx));
     }
     if (e > .05 && e < .85) {
@@ -2437,6 +2439,10 @@ const View = (() => {
   const chopWeapons = new Set(["axe", "hatchet", "foundrymaul"]);
   const guns = new Set(["pistol", "leverrifle"]);                                      // aimed and fired: no swing
   const chopPhase = t => t > .17 ? 7 : t > .09 ? 8 : 9;                                // swing time left -> chop phase
+  // Per-weapon player sheets (tools/pixelforge anim WEAPON_ANIMS): the weapon is drawn in the sprite, so drawHeldWeapon is skipped.
+  // strike_bat: 0 guard, 1 raised, 2 swing (contact), 3 follow-through. fire_pistol: 0 aim (the shot), 1 recoil, 2 settling, 3 aim.
+  const weaponAnims = {bat: "strike_bat", pistol: "fire_pistol"};
+  const weaponAnim = (id, generic, frame) => weaponAnims[id] ? [weaponAnims[id], frame, generic] : generic;
   const weaponExtent = 36;
 
   function drawHeldWeapon(id, x, y, side, phase) {
@@ -2543,6 +2549,8 @@ const View = (() => {
   const charVectors = [[0, -1], [.7, -.7], [1, 0], [.7, .7], [0, 1], [-.7, .7], [-1, 0], [-.7, -.7]];
   const charImages = new Map(), charEntries = new Map();
   let charHand = null;                               // screen position of the weapon hand of the sprite drawn last (player only)
+  let charTip = null;                                // screen position of the drawn muzzle of the sprite drawn last (per-weapon sheet)
+  let playerMuzzle = null;                           // the player's charTip this frame, where drawShot puts the flash
   let charAnim = null;                               // baked player animation of the sprite drawn last ("strike", "run"...), or null
   let charTier = "mini", charState = 0;              // 0 not started, 1 loading, 2 ready, -1 unavailable
   // Sprites must survive a deploy (playtest: they vanished after an update until a reload). The index is revalidated and its
@@ -2936,7 +2944,7 @@ const View = (() => {
   function preloadCharacters() {
     const rest = [];
     for (const c of charEntries.values()) {
-      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "hurt", "reach", "climb", "death", "death_headless", "grab", "knocked", "scream", "feed", "struggle", "shove", "search"])
+      for (const anim of ["tiers", "walk", "run", "sneak", "strike", "strike_bat", "fire_pistol", "hurt", "reach", "climb", "death", "death_headless", "grab", "knocked", "scream", "feed", "struggle", "shove", "search"])
         if (c[anim]?.[charTier]) (anim === "tiers" || anim === "walk" ? charImage : f => rest.push(f))(c[anim][charTier].file);
       for (const [key, file] of Object.entries(c.recolor?.[charTier] ?? {}))
         if (typeof file === "string" && file.endsWith(".png")) (key === "mask" || key === "walkMask" ? charImage : f => rest.push(f))(file);
@@ -2968,7 +2976,7 @@ const View = (() => {
   // anim (player only): [name, frame] of a baked animation (tools/pixelforge anim): "strike" 0 guard 1 raised 2 swing 3 follow-through,
   // "hurt" 0 snap back 1 recover, "run" / "sneak" cycles (frame left out: follows the stride). Falls back to walk / idle until loaded.
   function drawCharacter(a, isPlayer, x, y, scale, direction, stride, clock, reachSide = 0, anim = null) {
-    charHand = null; charAnim = null;
+    charHand = null; charAnim = null; charTip = null;
     if (!charactersReady()) return false;
     const entry = charEntries.get(characterFor(a, isPlayer)), t = entry?.tiers[charTier];
     if (!t) return false;
@@ -2976,8 +2984,12 @@ const View = (() => {
     // until then the walk or idle sheet stands in (never the procedural figure).
     const rcs = isPlayer && entry.recolor?.[charTier];
     const maskReady = (key, img) => !rcs?.[key] || decoded(charImage(rcs[key]), [img.naturalWidth / 8, 1], img.naturalHeight);
-    const named = anim && entry[anim[0]]?.[charTier], namedImg = named && charImage(named.file);
-    const posed = Boolean(namedImg && decoded(namedImg, named.cell, named.frames) && maskReady(anim[0] + "Mask", namedImg));
+    let named = anim && entry[anim[0]]?.[charTier], namedImg = named && charImage(named.file);
+    let posed = Boolean(namedImg && decoded(namedImg, named.cell, named.frames) && maskReady(anim[0] + "Mask", namedImg));
+    if (!posed && anim?.[2]) {                         // a per-weapon sheet not loaded (or not drawn for this character): the generic one
+      anim = anim[2]; named = entry[anim[0]]?.[charTier]; namedImg = named && charImage(named.file);
+      posed = Boolean(namedImg && decoded(namedImg, named.cell, named.frames) && maskReady(anim[0] + "Mask", namedImg));
+    }
     // Reaching (infected holding on, or winding up / swinging without a drawn strike): arms out. Straight on (S, N) the
     // diagonal towards the victim.
     const reachSrc = !posed && reachSide && entry.reach?.[charTier], reachImg = reachSrc && charImage(reachSrc.file);
@@ -3045,6 +3057,8 @@ const View = (() => {
     }
     const hand = posed ? named.hands?.[frame]?.[index] : baked ? walk.hands?.[frame]?.[index] : t.hands?.[index];   // the weapon hand on this pose
     if (hand) charHand = [left + hand[0] * z, top + hand[1] * z];
+    const tip = posed && named.tips?.[0]?.[index];     // the muzzle at the shot (frame 0): the flash stays there through the recoil
+    if (tip) charTip = [left + tip[0] * z, top + tip[1] * z];
     if (posed) charAnim = anim[0];
     return true;
   }
@@ -3104,10 +3118,12 @@ const View = (() => {
       a.grabbed > 0 && state.grab ? ["struggle", Math.floor(clock * 10) % 8] :
       swing?.shove ? ["shove", Math.min(7, Math.floor((1 - a.swing / .18) * 8))] :
       searchFrame(state) !== null ? ["search", searchFrame(state)] :
-      swing ? ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2] :
-      pose === "ready" ? ["strike", guns.has(heldId) ? 2 : 0] : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
+      swing ? weaponAnim(heldId, ["strike", {0: 1, 7: 1, 3: 3, 9: 3}[weaponPhase] ?? 2], guns.has(heldId) ? {5: 0, 1: 1}[weaponPhase] ?? 2 :
+        {0: 1, 3: 3}[weaponPhase] ?? 2) :
+      pose === "ready" ? weaponAnim(heldId, ["strike", guns.has(heldId) ? 2 : 0], 0) : pose === "hurt" ? ["hurt", a.flash > .2 ? 0 : 1] :
       pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
     const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide, anim);
+    if (isPlayer) playerMuzzle = chars && charAnim === weaponAnims[heldId] ? charTip : null;
     const imported = chars || alive && a.stats && !isPlayer && drawZombieSprite(a, x, y, scale, direction, stride.phase, clock);
     if (!imported || chars && isPlayer) {
       const palette = isPlayer ? survivorPalette(a) : null;
@@ -3121,7 +3137,7 @@ const View = (() => {
       if (!chars) ctx.drawImage(frame.canvas, frame.left, frame.top, spriteWidth, spriteHeight, left, top,
         Math.round(spriteWidth * scale), Math.round(spriteHeight * scale));
       const grip = chars && charHand ? charHand : frame.grip && [left + Math.round(frame.grip[0] * scale), top + Math.round(frame.grip[1] * scale)];
-      if (isPlayer && grip) {                  // the weapon goes in the sprite's hand, or on the procedural pose's grip point
+      if (isPlayer && grip && !(chars && charAnim === weaponAnims[heldId])) {   // the weapon goes in the sprite's hand, or on the procedural pose's grip point
         const phase = weaponPhase, side = dx < dy ? -1 : 1;
         // The chop: the hand goes up, then down (the baked strike frames already raise the arm).
         const lift = chars && charAnim === "strike" ? null : {7: [-3, -19], 8: [2, -10], 9: [3, 1]}[phase];
@@ -4252,6 +4268,7 @@ const View = (() => {
     const atmosphere = state.visualAtmosphere ?? "off";
     const effects = !menu && atmosphere !== "off", full = atmosphere === "full";
     const motion = effects && !state.reduceFlicker;
+    playerMuzzle = null;                               // set again when the player is drawn with a drawn gun
     const wet = effects && !cave && state.weather === "Rain";
     const night = Sim.isNight(state);
     wetGround.length = 0;
@@ -4581,7 +4598,7 @@ const View = (() => {
       }
       for(const effect of state.effects){
         if (effect.climb || effect.search) continue;                      // drawn as the player (climbingPlayer, searchFrame)                                         // drawn as the player (climbingPlayer)
-        if (effect.shot) { if (fxReady()) drawShot(effect); continue; }
+        if (effect.shot) { if (fxReady()) drawShot(effect, state.reduceFlicker); continue; }
         if (effect.head) { if (fxReady()) drawFlyingHead(effect); continue; }
         if (effect.burst) { drawBurst(effect); if (fxReady()) drawSpray(effect); if (!effect.text) continue; }
         if (effect.boss) {                                               // a boss phase change: large outlined words over it

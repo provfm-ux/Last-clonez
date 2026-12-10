@@ -329,6 +329,23 @@ DRAWN = ("walk", "run", "sneak", "strike", "climb", "death", "struggle", "shove"
 # run (runner) sprints, knocked (armored) falls on its back and gets up, scream (screamer), feed kneels and eats (frames
 # 4-8 loop). The crawler's walk / strike / death are drawn on all fours. Player characters: climb, death (falls on the back),
 # struggle (held by an infected), shove (both hands), search (crouch and rummage).
+# Per-weapon player animations (Pixel Lab, the weapon drawn in the hand; sources/ai/<id>/<name>): `pick` = the 4 of the 8 drawn
+# frames the game shows, `colours` = the weapon's own colours, kept next to the idle palette (they would snap to skin or hair
+# otherwise) and kept out of the recolour masks. A gun also stores `tips` (the muzzle: the weapon pixel furthest along the
+# facing direction) per frame and direction; the game puts the muzzle flash at the tip of the shot frame (0) and leaves it
+# there while the recoil lifts the gun (a flash is instantaneous; the recoil frames' tips are rougher).
+#   strike_bat:  guard (bat on the shoulder), raised, swing (contact), follow-through.
+#   fire_pistol: aim (the shot: the game draws the flash at the tip), recoil, settling, aim. Drawn flash frame skipped.
+WEAPON_ANIMS = {
+    "strike_bat": {"pick": (3, 5, 6, 7),   # the drawn timing differs per view: guard, raised, contact, follow-through picked by eye
+                   "dirs": {"protagonist": {"N": (1, 2, 6, 7), "NE": (1, 2, 6, 7), "E": (2, 5, 6, 7), "SE": (2, 4, 6, 7), "S": (3, 5, 6, 7)},
+                            "survivor_female": {"N": (1, 3, 6, 7), "NE": (1, 2, 4, 5), "E": (2, 5, 6, 7), "SE": (2, 5, 6, 7), "S": (3, 5, 6, 7)}},
+                   "colours": ((0x77, 0x52, 0x39), (0xb1, 0x8a, 0x5a), (0x4f, 0x35, 0x24), (0xd0, 0x8a, 0x48))},
+    "fire_pistol": {"pick": (3, 7, 5, 4), "dirs": {"protagonist": {"S": (3, 5, 4, 3)}},   # protagonist S: smoke over the recoil
+                    "colours": ((0x39, 0x44, 0x46), (0x74, 0x7f, 0x80), (0xa6, 0xb0, 0xad), (0x1e, 0x22, 0x24)),
+                    "tips": True},
+}
+FACING = {"N": (0, -1), "NE": (1, -1), "E": (1, 0), "SE": (1, 1), "S": (0, 1), "SW": (-1, 1), "W": (-1, 0), "NW": (-1, -1)}
 INFECTED_DRAWN = ("walk", "strike", "death", "death_headless", "grab", "hurt", "run", "knocked", "scream", "feed", "climb")
 
 
@@ -386,18 +403,70 @@ def _safe_hand(frame, ax, d):
         return [float(ax), float(frame.shape[0] // 2)]
 
 
-def ai_cycle(cid, name, colours, strike_pick=STRIKE_PICK):
+def _weapon_pixels(a, colours, n_extra):
+    """Opaque pixels whose nearest palette colour is one of the last `n_extra` (the weapon's own colours)."""
+    if not n_extra:
+        return np.zeros(a.shape[:2], bool)
+    uniq, inv = np.unique(a[..., :3].reshape(-1, 3).astype(np.int32), axis=0, return_inverse=True)
+    base, extra = colours[:-n_extra], colours[-n_extra:]
+    to_extra = ((uniq[:, None, :] - extra[None]) ** 2).sum(-1).min(1)
+    to_base = np.concatenate([((uniq[i:i + 256, None, :] - base[None]) ** 2).sum(-1).min(1)   # per distinct colour, in chunks
+                              for i in range(0, len(uniq), 256)])
+    return (a[..., 3] > 0) & (to_extra < to_base)[inv.reshape(-1)].reshape(a.shape[:2])
+
+
+def _gun_pixels(a):
+    """A drawn gun: dark, near-grey pixels at arm height (its greys are in the idle palette too, so colour alone cannot tell)."""
+    op = a[..., 3] > 0
+    ys = np.nonzero(op.any(axis=1))[0]
+    if not len(ys):
+        return op
+    top, h = ys.min(), max(1, ys.max() - ys.min())
+    rgb = a[..., :3].astype(np.int32)
+    grey = (rgb.max(-1) - rgb.min(-1) <= 24) & (rgb.mean(-1) < 95)
+    yy = np.arange(a.shape[0])[:, None]
+    return op & grey & (yy > top + .12 * h) & (yy < top + .42 * h)   # shoulder to chest: not the belt
+
+
+def _keep_body(a):
+    """Only the figure: loose bits (a drawn smoke puff, sparks) off the body are dropped."""
+    from .hands import _label
+    labels, sizes = _label(a[..., 3] > 0)
+    if len(sizes) > 2:
+        a[labels != int(np.argmax(sizes[1:])) + 1] = 0
+    return a
+
+
+def _tip(frame, weapon, hand, d):
+    """Muzzle of a drawn gun: the weapon pixel furthest along the facing direction (the hand when none shows); aimed at the
+    camera (S) the middle of the gun; aimed away (N) the gun shows past the right shoulder."""
+    ys, xs = np.nonzero(weapon)
+    if not len(xs):
+        return [float(hand[0]), float(hand[1])]
+    fx, fy = (1, -1) if d == "N" else FACING[d]
+    if not fx:
+        return [float(xs.mean()), float(ys.mean())]
+    i = int(np.argmax(xs * fx + ys * fy * .5))          # screen: depth is half as tall as width
+    return [float(xs[i]), float(ys[i])]
+
+
+def ai_cycle(cid, name, colours, strike_pick=STRIKE_PICK, n_extra=0):
     """Pixel Lab frames (PixMiniMax, first frame = the clean HD idle cell) -> per direction ([rgba], [code], [hand], (mx, mt)),
     cropped to one box for all directions so the atlas keeps a single cell and anchor. A strike keeps STRIKE_PICK of its 8."""
     base = os.path.join(AI_SRC, cid, name)
+    weapon = WEAPON_ANIMS.get(name)
     pick = [i + 1 for i in strike_pick] if name == "strike" else range(1, F + 1)
     raw = {}
     for d in DIRS:
         src = MIRROR.get(d, d)
+        if weapon:
+            pick = [i + 1 for i in weapon.get("dirs", {}).get(cid, {}).get(src, weapon["pick"])]
         fr = [np.array(Image.open(os.path.join(base, f"{src}_{i}.png")).convert("RGBA")) for i in pick]
         if d in MIRROR:
             fr = [f[:, ::-1].copy() for f in fr]
         raw[d] = [_despeckle(f, colours) for f in fr]
+        if weapon and weapon.get("tips"):
+            raw[d] = [_keep_body(f) for f in raw[d]]
     alpha = np.zeros(raw["S"][0].shape[:2], bool)
     for fr in raw.values():
         for f in fr:
@@ -415,9 +484,14 @@ def ai_cycle(cid, name, colours, strike_pick=STRIKE_PICK):
     out = []
     for d in DIRS:
         frames = [f[y0:y1, x0:x1].copy() for f in raw[d]]
+        gun = WEAPON_ANIMS.get(name, {}).get("tips")
+        weapon = [_gun_pixels(f) if gun else _weapon_pixels(f, colours, n_extra) for f in frames]
         codes_ = [_codes(f) for f in frames]
+        for c, w in zip(codes_, weapon):                # the weapon is never recoloured as skin, hair or jacket
+            c[..., :3][w] = 0
         hands = [_safe_hand(f, ax - x0, d) for f in frames]
-        out.append((frames, codes_, hands, (ax - x0, ay - y0)))
+        tips = [_tip(f, w, h, d) for f, w, h in zip(frames, weapon, hands)] if WEAPON_ANIMS.get(name, {}).get("tips") else None
+        out.append((frames, codes_, hands, (ax - x0, ay - y0), tips))
     return out
 
 
@@ -431,7 +505,7 @@ def _clean(cid):
     return cells
 
 
-def build_character(out_dir, ch, rig):
+def build_character(out_dir, ch, rig, names=None):
     cid = ch["id"]
     cells = _clean(cid)
     hd, hd_t = cells("hd")
@@ -445,7 +519,12 @@ def build_character(out_dir, ch, rig):
         side_arms[d] = (piece, pc) if piece is not None else None
     built = {}
     hd_colours = np.unique(np.concatenate([c[..., :3][c[..., 3] > 0] for c in hd]), axis=0).astype(np.int32)
-    for name in ("walk", "strike", "run", "sneak", "hurt", "climb", "death", "struggle", "shove", "search"):
+    for name in names or ("walk", "strike", "run", "sneak", "hurt", "climb", "death", "struggle", "shove", "search", *WEAPON_ANIMS):
+        if name in WEAPON_ANIMS:
+            if ai_available(cid, name):
+                extra = np.array(WEAPON_ANIMS[name]["colours"], np.int32)
+                built[name] = ai_cycle(cid, name, np.concatenate([hd_colours, extra]), n_extra=len(extra))
+            continue
         if name in DRAWN and ai_available(cid, name):
             built[name] = ai_cycle(cid, name, hd_colours)   # drawn motion beats puppetry
             continue
@@ -470,21 +549,28 @@ def build_character(out_dir, ch, rig):
     for name, per_dir in built.items():
         frames_n = len(per_dir[0][0])
         mx, mt = per_dir[0][3]
-        if name in DRAWN and ai_available(cid, name):
+        drawn = (name in DRAWN or name in WEAPON_ANIMS) and ai_available(cid, name)
+        if drawn:
             mx, mt = mx - anchor[0], mt - anchor[1]          # ai_cycle returns the anchor in the cropped frame
         for tier in TIERS:
             idle, t = cells(tier)
             f = t["scale"] / hd_t["scale"]
             colours = np.unique(np.concatenate([c[..., :3][c[..., 3] > 0] for c in idle]), axis=0).astype(np.int32)
+            if name in WEAPON_ANIMS:
+                colours = np.concatenate([colours, np.array(WEAPON_ANIMS[name]["colours"], np.int32)])
             rows, mrows, hands = [[None] * 8 for _ in range(frames_n)], [[None] * 8 for _ in range(frames_n)], \
                 [[None] * 8 for _ in range(frames_n)]
+            tips = [[None] * 8 for _ in range(frames_n)] if len(per_dir[0]) > 4 and per_dir[0][4] else None
             cell = None
             for d in range(8):
-                frames, cds, hd_hands, _ = per_dir[d]
+                frames, cds, hd_hands = per_dir[d][:3]
                 small, masks, cell = reduce(frames, cds, f, colours)
                 for i in range(frames_n):
                     rows[i][d], mrows[i][d] = small[i], masks[i]
                     hands[i][d] = [round(hd_hands[i][0] * f, 1), round(hd_hands[i][1] * f, 1)]
+                    if tips:
+                        t_ = per_dir[d][4][i]
+                        tips[i][d] = [round(t_[0] * f, 1), round(t_[1] * f, 1)]
             atlas = np.concatenate([np.concatenate(r, axis=1) for r in rows], axis=0)
             matlas = np.concatenate([np.concatenate(r, axis=1) for r in mrows], axis=0)
             fn = f"{cid}_{name}_{tier}.png"
@@ -493,19 +579,19 @@ def build_character(out_dir, ch, rig):
             Image.fromarray(matlas, "L").save(os.path.join(out_dir, mfn))
             ch.setdefault(name, {})[tier] = {
                 "file": fn, "cell": list(cell), "frames": frames_n, "scale": t["scale"],
-                "anchor": [round((anchor[0] + mx) * f), round((anchor[1] + mt) * f)], "hands": hands}
+                "anchor": [round((anchor[0] + mx) * f), round((anchor[1] + mt) * f)], "hands": hands, **({"tips": tips} if tips else {})}
             rc.setdefault(tier, {})[name + "Mask"] = mfn
     return list(built)
 
 
-def build(out_dir, only=None):
+def build(out_dir, only=None, names=None):
     path = os.path.join(out_dir, "index.json")
     index = json.load(open(path))
     rig = load_rig()
     for ch in index["characters"]:
         if ch["id"] not in IDS or (only and ch["id"] not in only):
             continue
-        done = build_character(out_dir, ch, rig)
+        done = build_character(out_dir, ch, rig, names)
         print(ch["id"].ljust(16), ", ".join(done))
     json.dump(index, open(path, "w"), indent=1)
 

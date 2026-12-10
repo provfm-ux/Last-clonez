@@ -839,7 +839,9 @@
       settings.pressure = form.get("pressure");
       if (!Sim.setDifficulty(state, settings)) {
         // A second tap confirms (no browser confirm(): embedded pages answer it with "no").
-        const button = event.target;
+        // event.target is the <form>; only its submit button may change label, never the whole form.
+        const button = event.submitter ?? event.target.querySelector('button[type="submit"]');
+        if (!button) return;
         if (button.dataset.armed !== "yes") {
           button.dataset.armed = "yes"; button.dataset.label ??= button.textContent;
           button.textContent = "Tap again: more damage, faster needs and more hordes for this run";

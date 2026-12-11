@@ -2555,6 +2555,9 @@ const View = (() => {
   let playerMuzzle = null;                           // the player's charTip this frame, where drawShot puts the flash
   let charAnim = null;                               // baked player animation of the sprite drawn last ("strike", "run"...), or null
   let charTier = "mini", charState = 0;              // 0 not started, 1 loading, 2 ready, -1 unavailable
+  // ?debugSprites=1: a line on the canvas says, each frame, whether the survivor's sprite was drawn (diagnosis of missing sprites).
+  const debugSprites = typeof location !== "undefined" && /[?&]debugSprites=1\b/.test(location.search);
+  let playerDebug = null;
   // Sprites must survive a deploy (playtest: they vanished after an update until a reload). The index is revalidated and its
   // fingerprint goes on every sheet URL, so a page never mixes a new index with old cached sheets; a failed index or sheet
   // download is retried with backoff instead of leaving the game without sprites until the page is reloaded.
@@ -3126,6 +3129,7 @@ const View = (() => {
       pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
     const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide, anim);
     if (isPlayer) playerMuzzle = chars && charAnim === weaponAnims[heldId] ? charTip : null;
+    if (isPlayer && debugSprites) playerDebug = {chars: Boolean(chars), anim: anim?.[0] ?? "-", tier: charTier, state: charState, moving, x: Math.round(x), y: Math.round(y)};
     const imported = chars || alive && a.stats && !isPlayer && drawZombieSprite(a, x, y, scale, direction, stride.phase, clock);
     if (!imported || chars && isPlayer) {
       const palette = isPlayer ? survivorPalette(a) : null;
@@ -4258,6 +4262,15 @@ const View = (() => {
   function render(state, clock, dt) {
     renderWorld(state, clock, dt);
     if (veilUntil >= 0) loadingVeil(state);
+    if (debugSprites && playerDebug) {
+      const d = playerDebug, {dpr} = size;
+      mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const dy = Math.round(size.height * .42);
+      mainCtx.fillStyle = "rgba(0,0,0,.75)"; mainCtx.fillRect(4, dy, 250, 36);
+      mainCtx.fillStyle = d.chars ? "#9fe39f" : "#ff8a8a"; mainCtx.font = "11px monospace"; mainCtx.textAlign = "left";
+      mainCtx.fillText(`sprite ${d.chars} anim ${d.anim} tier ${d.tier} state ${d.state}`, 8, dy + 15);
+      mainCtx.fillText(`moving ${d.moving} x ${d.x} y ${d.y} t ${Math.round(performance.now() / 1000)}`, 8, dy + 31);
+    }
   }
   function renderWorld(state, clock, dt) {
     if ((state.look === "dark") !== darkLook) { darkLook = state.look === "dark"; size.width = 0; }   // density depends on the look

@@ -557,7 +557,6 @@ const Sim = (() => {
       if (region === "fortress") placeFortress(world, rules);
       placeOptional(world, region, rules);
       if (town) {
-        placeEvaDiary(world);
         // A small first-aid kit on the first route (external QA): two bandages in the workshop, campaign only.
         const shop = world.buildings.find(b => b.type === "workshop"), kit = shop && world.objects.find(o => o.building === shop.id && o.action === "loot");
         if (kit) add(kit.loot, "bandage", 2);
@@ -964,7 +963,7 @@ const Sim = (() => {
         return s.world.objects.find(o => o.id === "cinema-statue")?.active ? text.take : text.escape;
       }
       case "pineridge.two-nights": return region !== "ridge" ? (closed ? closed + " " + idleIdea(s, day) : text.go) : text.stay.replace("{n}", c.ridge.nights);
-      case "eva.death": return region !== Regions.home && c.eva !== "" ? T.back : c.eva === "gone" ? text.diary : c.eva === "left" ? text.wait : text.follow;
+      case "eva.death": return region !== Regions.home && c.eva !== "" ? T.back : c.eva === "gone" ? text.diary : c.eva === "left" ? (s.flags.rescued ? text.wait : text.absent) : text.follow;
       case "ironworks.barricade": return region !== "ironworks" ? (closed ? closed + " " + idleIdea(s, day) : text.go) : text.cage;
       case "fathill.bosses":
         if (region !== "coast") return (closed ? closed + " " + idleIdea(s, day) : text.go);
@@ -2639,7 +2638,7 @@ const Sim = (() => {
     notify(s, Data.campaignText.grottoDone);
   }
 
-  // eva.death: Eva's diary waits, hidden, in the shelter from the first day; it appears on the morning of day 6.
+  // eva.death: Eva's diary is placed in the shelter on the morning of day 6, only if she reached the shelter.
   function placeEvaDiary(world) {
     const b = world.base, crate = world.objects.find(o => o.storage && o.building === b.id), tiles = [];
     for (let y = b.y + 1; y < b.y + b.h - 1; y++) for (let x = b.x + 1; x < b.x + b.w - 1; x++) tiles.push(World.tileAt(world,x,y));
@@ -2658,14 +2657,20 @@ const Sim = (() => {
       const alive = npcs.some(n => n.mode !== "dead" && n.mode !== "away" && n.hp > 0);
       for (const n of npcs) if (n.mode !== "dead" && n.mode !== "away") Object.assign(n, {mode:"away", hp:0, path:[], moving:false, ridingVehicle:null});
       c.eva = "left";
-      if (alive) notify(s, Data.campaignText.evaLeaves);
+      // Only a rescued Eva (flags.rescued: she reached the shelter) can speak about going out; otherwise she simply vanished.
+      if (alive) notify(s, Data.campaignText[s.flags.rescued ? "evaLeaves" : "evaAbsent"]);
     }
     if (c.eva === "left" && (day > from + 1 || day === from + 1 && hour >= rule.gone)) {
       c.eva = "gone";
+      // Her diary is only in the shelter if she reached it. Otherwise the rumour she was copying goes out on the radio instead.
       const zone = s.world.region === Regions.home ? s.world : s.regionStates[Regions.home];
-      const diary = zone?.objects.find(o => o.id === "eva-diary");
-      if (diary) diary.active = true;
-      notify(s, Data.campaignText.evaGone, true);
+      if (s.flags.rescued && zone) {
+        if (!zone.objects.some(o => o.id === "eva-diary")) placeEvaDiary(zone);
+        const diary = zone.objects.find(o => o.id === "eva-diary");
+        if (diary) { diary.active = true; notify(s, Data.campaignText.evaGone, true); return; }
+      }
+      if (!c.completed.includes("eva.death")) c.completed.push("eva.death");
+      notify(s, Data.campaignText.evaNoShelter, true);
     }
   }
 

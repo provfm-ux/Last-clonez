@@ -2249,10 +2249,9 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
 { // eva.death (HISTORIA.md secções 2 e 16): a Eva sai no dia 5, não volta no dia 6, o diário é dado ao jogador
   const s = fresh("campaign"), npc = () => s.world.npc, seen = [];
   const watch = () => seen.push(...s.messages.map(m => m.text));
-  const diary = s.world.objects.find(o => o.id === "eva-diary");
-  check("eva.death o diário está escondido no abrigo desde o início", diary && !diary.active &&
-    s.world.buildings.find(b => b.id === diary.building) === s.world.base);
-  Object.assign(npc(), {mode: "follow", hp: 100, x: s.player.x + 1, y: s.player.y});
+  let diary = null;
+  check("eva.death sem resgate o diário não está no abrigo", !s.world.objects.some(o => o.id === "eva-diary"));
+  Object.assign(npc(), {mode: "follow", hp: 100, x: s.player.x + 1, y: s.player.y}); s.flags.rescued = true;
   Sim.testJump(s, 5, {}, {anyMode: true}); run(s, 2); watch();
   check("eva.death no dia 5 às 08:00 a Eva ainda está", npc().mode !== "away" && npc().hp > 0 && s.campaign.eva === "", npc().mode);
   Sim.fastForward(s, 70); watch();
@@ -2261,7 +2260,8 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const saved = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(s))));
   check("eva.death a saída fica gravada", saved.campaign.eva === "left" && saved.world.npc.mode === "away");
   Sim.testJump(s, 6, {}, {anyMode: true}); run(s, 2); watch();
-  check("eva.death no dia 6 não volta e o diário aparece no abrigo", npc().mode === "away" && s.campaign.eva === "gone" && diary.active &&
+  diary = s.world.objects.find(o => o.id === "eva-diary");
+  check("eva.death no dia 6 não volta e o diário aparece no abrigo", npc().mode === "away" && s.campaign.eva === "gone" && diary?.active &&
     seen.some(t => /did not come back/.test(t)));
   Object.assign(s.player, {x: diary.x, y: diary.y + .6});
   check("eva.death ler o diário dá-o ao jogador e cumpre o desafio", Sim.readEvaDiary(s, diary) && Sim.quantity(s.player.bag, "evadiary") === 1 &&
@@ -2269,12 +2269,35 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   Sim.readEvaDiary(s, diary);
   check("eva.death reler não duplica o diário", Sim.quantity(s.player.bag, "evadiary") === 1);
   const old = Sim.restore(JSON.parse(require("zlib").gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures", "main-2026-11-campaign.json.gz"))).toString("utf8")));
-  check("eva.death um save de campanha anterior recebe o diário escondido", old.world.objects.some(o => o.id === "eva-diary" && !o.active) && old.campaign.eva === "");
+  check("eva.death um save de campanha anterior carrega sem Eva a sair", old.campaign.eva === "" && !old.campaign.completed.includes("eva.death"));
   const away = fresh("campaign"); Object.assign(away.world.npc, {mode: "refuge", hp: 100}); Sim.testJump(away, 5, {}, {anyMode: true});
   const ex = away.world.objects.find(o => o.id === "exit-ridge"); Object.assign(away.player, {x: ex.x, y: ex.y + (ex.y > away.world.height / 2 ? -1 : 1)});
   const ridge = Sim.travel(away, ex); ridge.world.enemies = []; Sim.fastForward(ridge, 70);
   check("eva.death a Eva sai mesmo com o jogador noutra região", ridge.campaign.eva === "left" &&
     ridge.regionStates.coldvale.npc.mode === "away" && ridge.world.npc.mode === "away");
+}
+
+{ // eva.death sem resgate (HISTORIA.md secção 2): Eva ferida na clínica não fala de saídas, o diário não vai ao abrigo e a rumour sai na rádio
+  const s = fresh("campaign"), seen = [];
+  const watch = () => seen.push(...s.messages.map(m => m.text));
+  Sim.testJump(s, 5, {}, {anyMode: true}); run(s, 2); Sim.fastForward(s, 70); watch();
+  check("eva.death sem resgate: às 09:00 do dia 5 Eva sai sem falar", s.campaign.eva === "left" && seen.some(t => /nobody saw which way/i.test(t)) &&
+    !seen.some(t => /Sunny Puffs/.test(t)), seen.slice(-2).join(" | "));
+  s.campaign.completed.push("coldvale.houses", "cinema.statue", "pineridge.two-nights");
+  check("eva.death sem resgate: a dica pede pistas, não espera no abrigo", /Look for clues/.test(Sim.campaignTip(s) ?? ""), Sim.campaignTip(s));
+  Sim.testJump(s, 6, {}, {anyMode: true}); run(s, 2); watch();
+  check("eva.death sem resgate: no dia 6 não há diário e a rádio dá a rumour", !s.world.objects.some(o => o.id === "eva-diary") &&
+    s.campaign.completed.includes("eva.death") && seen.some(t => /never reached the shelter/.test(t)));
+  check("eva.death sem resgate: o desafio não fica preso no diário", !/Eva's diary/.test(Sim.pinnedGoal(s) ?? ""), Sim.pinnedGoal(s));
+}
+
+{ // eva.death morta antes do dia 5: sem falas nem saída anunciada; o desafio fecha pela rádio
+  const s = fresh("campaign"), seen = [];
+  Object.assign(s.world.npc, {mode: "dead", hp: 0});
+  Sim.testJump(s, 5, {}, {anyMode: true}); run(s, 2); Sim.fastForward(s, 70);
+  Sim.testJump(s, 6, {}, {anyMode: true}); run(s, 2); seen.push(...s.messages.map(m => m.text));
+  check("eva.death morta cedo: nenhuma fala nem saída anunciada", !seen.some(t => /Sunny Puffs|nobody saw which way|Eva:/.test(t)));
+  check("eva.death morta cedo: o desafio fecha sem diário", s.campaign.completed.includes("eva.death") && !s.world.objects.some(o => o.id === "eva-diary"));
 }
 
 { // sys.campaign-graph (skill level-design): sem bloqueios (soft-locks), prazos possíveis e ritmo com descansos

@@ -2555,6 +2555,9 @@ const View = (() => {
   let playerMuzzle = null;                           // the player's charTip this frame, where drawShot puts the flash
   let charAnim = null;                               // baked player animation of the sprite drawn last ("strike", "run"...), or null
   let charTier = "mini", charState = 0;              // 0 not started, 1 loading, 2 ready, -1 unavailable
+  // ?debugSprites=1: a line on the canvas says, each frame, whether the survivor's sprite was drawn (diagnosis of missing sprites).
+  const debugSprites = typeof location !== "undefined" && /[?&]debugSprites=1\b/.test(location.search);
+  let playerDebug = null;
   // Sprites must survive a deploy (playtest: they vanished after an update until a reload). The index is revalidated and its
   // fingerprint goes on every sheet URL, so a page never mixes a new index with old cached sheets; a failed index or sheet
   // download is retried with backoff instead of leaving the game without sprites until the page is reloaded.
@@ -2590,9 +2593,11 @@ const View = (() => {
   // colours: [skin, hair, jacket, beard?]; mask value 128 is the beard (pixelforge beard). Clean-shaven (beard = skin) keeps
   // only a hint of the beard's shading so the jaw reads as skin, not as pale stubble.
   const BEARD_MASK = 128;
+  const recolourRetryAt = new Map();
   function recolouredAtlas(img, maskFile, refs, colours, shaven = false) {
     const key = maskFile + "|" + colours.join("|") + (shaven ? "|shaven" : "");
     if (recoloured.has(key)) return recoloured.get(key);
+    if ((recolourRetryAt.get(key) ?? 0) > Date.now()) return null;
     const mask = charImage(maskFile);
     if (mask.naturalWidth !== img.naturalWidth || mask.naturalHeight !== img.naturalHeight) return undefined;
     let out = null;
@@ -2617,7 +2622,7 @@ const View = (() => {
       c.putImageData(pix, 0, 0);
       out = canvas;
     } catch {}
-    recoloured.set(key, out);
+    if (out) recoloured.set(key, out); else recolourRetryAt.set(key, Date.now() + 3000);   // a failed recolour is tried again, never kept
     return out;
   }
 
@@ -2840,8 +2845,8 @@ const View = (() => {
     if (!img) {
       img = new Image();
       const tries = sheetTries.get(file) ?? 0;
-      // A failed sheet (dropped connection, or a deploy in progress) is asked for again after 2, 4, 8... s, up to 6 times.
-      img.onerror = () => { if (tries < 6) { sheetTries.set(file, tries + 1); setTimeout(() => { if (charImages.get(file) === img) charImages.delete(file); }, 2000 * 2 ** tries); } };
+      // A failed sheet (dropped connection, or a deploy in progress) is asked for again after 2, 4, 8... s, capped at 30 s, for as long as the page runs.
+      img.onerror = () => { sheetTries.set(file, tries + 1); setTimeout(() => { if (charImages.get(file) === img) charImages.delete(file); }, Math.min(30000, 2000 * 2 ** Math.min(tries, 4))); };
       img.src = "assets/characters/" + file + (charVersion ? "?v=" + charVersion + (tries ? "-" + tries : "") : "");
       charImages.set(file, img);
     }
@@ -2920,8 +2925,8 @@ const View = (() => {
     if (charState < 0 || charTier === "off" || typeof Image !== "function" || typeof fetch !== "function") return false;
     if (charState === 0 && Date.now() >= indexRetryAt) {
       charState = 1;
-      // No index (offline, or a deploy in progress): try again after 2, 4, 8... s; only after 8 failures fall back for good.
-      const failed = () => { indexTries++; charState = indexTries >= 8 ? -1 : 0; indexRetryAt = Date.now() + 1000 * 2 ** Math.min(indexTries, 5); };
+      // No index (offline, or a deploy in progress): try again after 2, 4, 8... s, capped at 30 s. Never gives up: the page says so after 3 failures.
+      const failed = () => { indexTries++; charState = 0; indexRetryAt = Date.now() + Math.min(30000, 1000 * 2 ** Math.min(indexTries, 5)); };
       try {
         fetch("assets/characters/index.json", {cache: "no-cache"}).then(r => { if (r.ok === false) throw new Error("index " + r.status); return r.json(); }).then(index => {
           if (!Array.isArray(index?.characters)) throw new Error("bad index");
@@ -3126,6 +3131,8 @@ const View = (() => {
       pose === "sneak" ? ["sneak", moving ? undefined : 0] : pose === "run" ? ["run"] : null;
     const chars = alive && drawCharacter(a, isPlayer, x, y, scale, direction, stride.phase, clock, reachSide, anim);
     if (isPlayer) playerMuzzle = chars && charAnim === weaponAnims[heldId] ? charTip : null;
+    if (isPlayer && debugSprites) playerDebug = {chars: Boolean(chars), anim: anim?.[0] ?? "-", tier: charTier, state: charState, moving, x: Math.round(x), y: Math.round(y)};
+    if (isPlayer && debugSprites) window.__playerDebug = playerDebug;   // read by tests/browser-sprites.js
     const imported = chars || alive && a.stats && !isPlayer && drawZombieSprite(a, x, y, scale, direction, stride.phase, clock);
     if (!imported || chars && isPlayer) {
       const palette = isPlayer ? survivorPalette(a) : null;
@@ -4258,6 +4265,22 @@ const View = (() => {
   function render(state, clock, dt) {
     renderWorld(state, clock, dt);
     if (veilUntil >= 0) loadingVeil(state);
+    if (charState !== 2 && indexTries >= 3 && state.mode === "play" && size.width) {   // sprites keep failing: say so, do not hide it
+      const {width, height, dpr} = size;
+      mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      mainCtx.fillStyle = "rgba(0,0,0,.8)"; mainCtx.fillRect(width / 2 - 170, height * .42, 340, 46);
+      mainCtx.fillStyle = "#f2d28a"; mainCtx.font = "13px sans-serif"; mainCtx.textAlign = "center";
+      mainCtx.fillText("Sprites failed to load. Reload the page.", width / 2, height * .42 + 28);
+    }
+    if (debugSprites && playerDebug) {
+      const d = playerDebug, {dpr} = size;
+      mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const dy = Math.round(size.height * .42);
+      mainCtx.fillStyle = "rgba(0,0,0,.75)"; mainCtx.fillRect(4, dy, 250, 36);
+      mainCtx.fillStyle = d.chars ? "#9fe39f" : "#ff8a8a"; mainCtx.font = "11px monospace"; mainCtx.textAlign = "left";
+      mainCtx.fillText(`sprite ${d.chars} anim ${d.anim} tier ${d.tier} state ${d.state}`, 8, dy + 15);
+      mainCtx.fillText(`moving ${d.moving} x ${d.x} y ${d.y} t ${Math.round(performance.now() / 1000)}`, 8, dy + 31);
+    }
   }
   function renderWorld(state, clock, dt) {
     if ((state.look === "dark") !== darkLook) { darkLook = state.look === "dark"; size.width = 0; }   // density depends on the look

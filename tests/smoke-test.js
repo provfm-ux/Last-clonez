@@ -45,6 +45,16 @@ const fresh = mode => Sim.createControl(mode, "carer", "shelter");
   const diaryText = Data.campaignText.diaryRead;
   check("diário de Vic: Pip é o primeiro infetado, não Vic", /Pip was the first infected/.test(diaryText) && !/He was the first one/.test(diaryText));
   check("cânone: Eddie é o segundo infetado, depois de Pip", /Eddie, the depot driver, was the second/.test(diaryText));
+  // Greywater (amigo1) closes after day 20 for players who never went in; once entered it stays open, and the marker survives saves.
+  check("Greywater: fechada depois do dia 20 para quem nunca entrou", Campaign.closedReason("amigo1", 22, 12) !== "" && Campaign.closedReason("amigo1", 22, 12, false) !== "");
+  check("Greywater: aberta depois do dia 20 para quem já entrou", Campaign.closedReason("amigo1", 22, 12, true) === "");
+  const reachedSave = Sim.createControl("campaign", "carer", "shelter", undefined, {seed:7});
+  reachedSave.campaign.reached.push("amigo1");
+  const reachedBack = Sim.restore(JSON.parse(JSON.stringify(Sim.snapshot(reachedSave))));
+  check("Greywater: marca de entrada sobrevive ao save", reachedBack.campaign.reached.includes("amigo1"));
+  const oldSave = JSON.parse(JSON.stringify(Sim.snapshot(reachedSave)));
+  delete oldSave.campaign.reached;
+  check("Greywater: save antigo sem marca carrega com lista vazia", Sim.restore(oldSave).campaign.reached.length === 0);
   check("personalização do sobrevivente persiste da criação ao carregamento",
     Object.entries(profile).every(([field,value]) => loaded.player[field] === value));
   for (const key of Object.keys(Data.survivorStyle)) delete saved.player[key];

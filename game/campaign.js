@@ -72,11 +72,11 @@ const Campaign = (() => {
   const lowTide = d => d % tideDays === 0;
 
   // "" when the area can be visited on day d (and hour, if given), otherwise a short English reason for the player.
-  function closedReason(id, d, hour) {
+  function closedReason(id, d, hour, kept = false) {
     const area = areas[id];
     if (!area) return "Unknown area.";
     if (d < area.from) return (area.why ? area.why + " " + area.name + " opens on day " : area.name + " opens on day ") + area.from + ".";   // a common-sense reason first
-    if (area.to !== undefined && d > area.to) return area.name + " is past. It closed after day " + area.to + ".";
+    if (area.to !== undefined && d > area.to && !kept) return area.name + " is past. It closed after day " + area.to + ".";
     if (area.weekdays && !isWeekday(d)) return area.closed?.weekend ?? area.name + " is closed at the weekend. It reopens on Monday.";
     if (area.tide && !lowTide(d)) return "High tide covers the road to " + area.name + ". Low tide tomorrow.";
     if (area.hours && hour !== undefined && (hour < area.hours[0] || hour >= area.hours[1]))

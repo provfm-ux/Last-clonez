@@ -948,7 +948,7 @@ const Sim = (() => {
     if (!goal && c.completed.includes("fortress.last-boss")) return T.goals["fortress.last-boss"].done + extra;
     if (!goal) return T.idle + extra;
     if (goal.opens) return T.waiting.replace("{day}", goal.opens) + " " + idleIdea(s, day) + extra;
-    const area = Data.campaignGoals.find(g => g.id === goal.id).area, closed = Campaign.closedReason(area, day, hour);
+    const area = Data.campaignGoals.find(g => g.id === goal.id).area, closed = Campaign.closedReason(area, day, hour, keptOpen(s, area));
     const at = {coldvale:Regions.home, cinema:"cinema", pineridge:"ridge", ironworks:"ironworks", fathill:"coast", westfields:"fields", cindergrotto:Regions.cavern, viragem:"reservoir", amigo1:"reservoir", fortress:"fortress"}[area];
     const text = T.goals[goal.id], f = c.fathill, pages = s.world.objects.filter(o => o.action === "campaign-page" && o.read).length;
     switch (goal.id) {
@@ -1768,7 +1768,7 @@ const Sim = (() => {
   }
 
   // Campaign state (HISTORIA.md section 16): clues found, challenge ids completed, hint progress.
-  const newCampaign = () => ({clues:0, completed:[], hints:CampaignHints.empty(), buffUntil:0, ridge:{nights:0, night:null}, eva:"", grotto:"", fields:{alerts:0, at:-1e9}, fathill:{fear:0, coat:false, vest:false}, chat:{used:0, until:0, done:false, log:[]}, opt:[], tide:{day:0, warned:0, boat:0}, epilogue:""});
+  const newCampaign = () => ({reached:[], clues:0, completed:[], hints:CampaignHints.empty(), buffUntil:0, ridge:{nights:0, night:null}, eva:"", grotto:"", fields:{alerts:0, at:-1e9}, fathill:{fear:0, coat:false, vest:false}, chat:{used:0, until:0, done:false, log:[]}, opt:[], tide:{day:0, warned:0, boat:0}, epilogue:"", reached:[]});
   // cinema.buff: after the cinema escape, sleep at night is safer and panic rises slower for a few nights.
   const isCampaign = s => s.difficulty === "campaign";
   const cinemaBuff = s => Boolean(s.campaign && s.campaign.buffUntil > s.minutes);
@@ -1797,7 +1797,9 @@ const Sim = (() => {
     if (!Number.isInteger(chat.used) || chat.used < 0 || chat.used > Data.aiChat.prompts || !Number.isFinite(chat.until) || chat.until < 0 || typeof chat.done !== "boolean" ||
         !Array.isArray(chat.log) || chat.log.length > Data.aiChat.maxLog || chat.log.some(l => !l || !["you","ai"].includes(l.who) || typeof l.text !== "string" || l.text.length > 400)) throw new Error("Invalid campaign progress.");
     if (!Number.isInteger(fields.alerts) || fields.alerts < 0 || fields.alerts > 999 || !Number.isFinite(fields.at)) throw new Error("Invalid campaign progress.");
-    return {clues:raw.clues, completed:[...raw.completed], hints:CampaignHints.restore(raw.hints), buffUntil:raw.buffUntil ?? 0, eva:raw.eva ?? "", grotto:raw.grotto ?? "", fields:{alerts:fields.alerts, at:fields.at}, fathill:{fear:fathill.fear, coat:fathill.coat, vest:fathill.vest}, chat:{used:chat.used, until:chat.until, done:chat.done, log:chat.log.map(l => ({who:l.who, text:l.text}))}, opt:[...opt], tide:{day:tide.day, warned:tide.warned, boat:tide.boat ?? 0}, epilogue:raw.epilogue ?? "",
+    const reached = raw.reached ?? [];
+    if (!Array.isArray(reached) || reached.length > 16 || reached.some((id,i) => typeof id !== "string" || !Object.hasOwn(Campaign.areas, id) || reached.indexOf(id) !== i)) throw new Error("Invalid campaign progress.");
+    return {clues:raw.clues, completed:[...raw.completed], hints:CampaignHints.restore(raw.hints), buffUntil:raw.buffUntil ?? 0, eva:raw.eva ?? "", grotto:raw.grotto ?? "", fields:{alerts:fields.alerts, at:fields.at}, fathill:{fear:fathill.fear, coat:fathill.coat, vest:fathill.vest}, chat:{used:chat.used, until:chat.until, done:chat.done, log:chat.log.map(l => ({who:l.who, text:l.text}))}, opt:[...opt], tide:{day:tide.day, warned:tide.warned, boat:tide.boat ?? 0}, epilogue:raw.epilogue ?? "", reached:[...reached],
       ridge:{nights:ridge.nights, night:night && {start:night.start, fail:night.fail, built:night.built}}};
   }
   // coldvale.houses: one torn page in each of three family homes, picked by a hash of the seed (no shared rng).
@@ -2700,13 +2702,18 @@ const Sim = (() => {
     return true;
   }
 
+  // A region entered while it was open stays open (Greywater after day 20, Vic's diary after day 18).
+  function keptOpen(s, area) {
+    const r = s.campaign?.reached ?? [];
+    return r.includes(area) || area === "viragem" && r.includes("amigo1");
+  }
   // "" when the calendar lets the player into region `to` now, otherwise the reason shown to the player.
   function campaignProblem(s, to) {
     const area = isCampaign(s) && Campaign.regions[to];
     if (!area) return "";
     const bag = s.player.bag, items = [...new Set(bag.map(item => item.id))];
     if (bag.some(item => item.id === "flashlight" && item.charge > 0)) items.push("battery");
-    return Campaign.closedReason(area, runDay(s.minutes), Math.floor(s.minutes % 1440 / 60)) ||
+    return Campaign.closedReason(area, runDay(s.minutes), Math.floor(s.minutes % 1440 / 60), keptOpen(s, area)) ||
       Campaign.missing(area, {items, clues:s.campaign.clues});
   }
 
@@ -2822,6 +2829,7 @@ const Sim = (() => {
         notify(next,"You made it back. Check the road before carrying supplies through town.");
       }
       explore(next);
+      if (next.campaign && Campaign.regions[to] && !next.campaign.reached.includes(Campaign.regions[to])) next.campaign.reached.push(Campaign.regions[to]);   // entered while open: stays open
       if (from === Regions.cavern && to === "ridge") finishGrotto(next);
       notify(next, "Entered " + Regions.definitions[to].name + ". " + (to === Regions.home ? "The other routes are on your map." : Regions.definitions[to].detail));
       recordDaily(next,"crossings");
@@ -5766,7 +5774,7 @@ const Sim = (() => {
         drops:(s.waves.drops ?? []).map(d => ({x:d.x, y:d.y, kind:d.kind, life:d.life})), ...(s.waves.snored ? {snored:true} : {}), ...(s.waves.aided ? {aided:true} : {}),
         from:s.waves.from ? {...s.waves.from} : undefined, summary:s.waves.summary ? {...s.waves.summary} : undefined} : undefined,   // an arcade run picks up where it left off, with the wave summary
       campaign:s.campaign ? {clues:s.campaign.clues, completed:[...s.campaign.completed], hints:{...s.campaign.hints}, buffUntil:s.campaign.buffUntil,
-        ridge:{nights:s.campaign.ridge.nights, night:s.campaign.ridge.night && {...s.campaign.ridge.night}}, eva:s.campaign.eva, grotto:s.campaign.grotto, fields:{...s.campaign.fields}, fathill:{...s.campaign.fathill}, chat:{...s.campaign.chat, log:s.campaign.chat.log.map(l => ({...l}))}, opt:[...s.campaign.opt], tide:{...s.campaign.tide}, epilogue:s.campaign.epilogue} : undefined,
+        ridge:{nights:s.campaign.ridge.nights, night:s.campaign.ridge.night && {...s.campaign.ridge.night}}, eva:s.campaign.eva, grotto:s.campaign.grotto, fields:{...s.campaign.fields}, fathill:{...s.campaign.fathill}, chat:{...s.campaign.chat, log:s.campaign.chat.log.map(l => ({...l}))}, opt:[...s.campaign.opt], tide:{...s.campaign.tide}, epilogue:s.campaign.epilogue, reached:[...(s.campaign.reached ?? [])]} : undefined,
       difficultyOptions:s.difficultyOptions, difficultyChanges:s.difficultyChanges,
       recoveryUsed:s.recoveryUsed, shelterIdleSince:s.shelterIdleSince,
       nextEvent: s.nextEvent, deathCause: s.deathCause, afterlifePending:s.afterlifePending ?? false, flags: {...s.flags}, messages: s.messages, clues: [...s.clues], supplyRun: s.supplyRun,

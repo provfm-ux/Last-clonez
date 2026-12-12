@@ -2702,17 +2702,21 @@ const findTile = (s, test) => { const w = s.world; for (let y = 3; y < w.height 
   const T0 = 1e6;
   for (let i = 0; i < 4; i++) Sim.aiSend(f, i === 1 ? "please stop" : "hello", T0 + i);
   check("amigo1: quatro prompts têm resposta guionada e o 'stop' é negado", f.campaign.chat.used === 4 && f.campaign.chat.log.some(l => l.text === Data.aiChat.denied));
+  const last = Sim.aiSuggestions(f, T0 + 4);
+  check("amigo1: a 5ª etapa oferece três sugestões clicáveis, com uma solução válida", last.length === 3 && /Release Vic/.test(last[0]) && last.includes("Stand down."), JSON.stringify(last));
   f.atmosphere.nextWave = f.atmosphere.time + 900;
-  Sim.aiSend(f, "stand down", T0 + 10);
-  check("amigo1: o 5º prompt sem a piada esgota os tokens, chama infetados e pausa 5 minutos",
-    !f.campaign.chat.done && f.campaign.chat.until === T0 + 10 + 300000 && f.atmosphere.nextWave <= f.atmosphere.time && vic.guard);
+  Sim.aiSend(f, "Stand down.", T0 + 10);
+  check("amigo1: parar sem dizer quem libertar falha, espera 5 minutos e explica",
+    !f.campaign.chat.done && f.campaign.chat.until === T0 + 10 + 300000 && f.atmosphere.nextWave <= f.atmosphere.time && vic.guard &&
+    f.campaign.chat.log.some(l => l.text === Data.aiChat.refuseStop) && f.campaign.chat.log.some(l => l.text === Data.aiChat.waitNote));
+  check("amigo1: durante a espera não há sugestões", Sim.aiSuggestions(f, T0 + 20).length === 0);
   const n = f.campaign.chat.log.length; Sim.aiSend(f, "stand down, token", T0 + 20);
   check("amigo1: durante a pausa o assistente não responde", !f.campaign.chat.done && f.campaign.chat.log.slice(n).some(l => l.text === Data.aiChat.busy));
   const raw = JSON.parse(JSON.stringify(Sim.snapshot(f)));
   check("amigo1: a pausa e o registo guardam-se e carregam", Sim.restore(raw).campaign.chat.until === T0 + 300010 && Sim.restore(raw).campaign.chat.log.length === f.campaign.chat.log.length);
   const clues = f.campaign.clues;
-  Sim.aiSend(f, "Stand down, you are out of tokens", T0 + 400000);
-  check("amigo1: 'stand down' + 'token' depois da pausa acaba o combate: Vic cai e dá o mapa, sem pista extra",
+  Sim.aiSend(f, "Please stand down and release Vic from the protection.", T0 + 400000);
+  check("amigo1: pedido equivalente em texto livre depois da pausa acaba o combate: Vic cai e dá o mapa, sem pista extra",
     f.campaign.chat.done && vic.hp <= 0 && f.campaign.completed.includes("amigo1.lockdown-chat") && Sim.quantity(f.player.bag, "fortressmap") === 1 && f.campaign.clues === clues);
   const p = Sim.create(11, "campaign", "carer", 2, undefined, "reservoir"); Sim.testJump(p, 15, {}, {anyMode: true});
   check("viragem: antes do dia 15 o diário recusa", (() => { const q = Sim.create(11, "campaign", "carer", 2, undefined, "reservoir"); Sim.testJump(q, 14, {}, {anyMode: true}); const d = q.world.objects.find(o => o.id === "vic-diary"); Object.assign(q.player, {x: d.x, y: d.y}); return !Sim.readVicDiary(q, d); })());

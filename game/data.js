@@ -404,7 +404,7 @@ const Data = (() => {
     ironTerminals:[
       "LINE 3 · SHIFT LOG 06:00 · The assistant scheduled the weapon cage audit. Order of work: frame bolts (hammer), plates (crowbar), chain last. Operators reminded: the assistant cannot be argued with, only asked.",
       "SUBSTATION · POWER LOG · The assistant requested priority power for PROJECT FORTRESS. Approved automatically. Weekly token budget: 82% used. Nobody on site remembers starting that project.",
-      "DISPATCH · MAINTENANCE NOTE · If the assistant locks a gate mid-task it stops when its tokens run out, then carries on. Supervisor's trick: ask it to stand down. It listens to a good joke better than to a password."
+      "DISPATCH · MAINTENANCE NOTE · If the assistant locks a gate mid-task it stops when its tokens run out, then carries on. Supervisor's trick: ask it to stand down, and say whose protection to release. It listens to a clear reason better than to a password."
     ],
     evaLeaves:"Eva: \"I'm going out for Sunny Puffs. The petrol station still has a box, I know it does. Back before dark.\"",
     evaGone:"Eva did not come back. Her things are still at the shelter.",
@@ -554,7 +554,7 @@ const Data = (() => {
       "ironworks.barricade":{go:"Follow the arrow to the Ironworks. It is open on weekdays, 08:00 to 18:00.", cage:"Take the weapon cage apart in the machine shop with the toolboard hammer and crowbar. They wear out: do not waste them."},
       "fortress.last-boss":{go:"You have all five coordinates. Follow the arrow through Pine Ridge to the fortress road. Find the harpoon in the keep armoury: it finishes Pip below 100 hp. Bring fire: a torch, Molotov cocktails or a campfire, and a good weapon.", coat:"Beat Pip down until his coat comes apart. Hit hard and keep your distance from the escort.", fire:"His coat is off. Fire hurts him and keeps burning: hit him with a torch, throw a Molotov at his feet, or lead him to a fire.", done:"The fortress is yours. Close the west and east gates to choose when the infected come in; garden, cook and collect water at your pace."},
       "viragem.zero":{go:"Follow the arrow to Greywater Reservoir, past Westfields. The diary is in the locked keeper's cottage: look for the key in the pump house.", read:"Read Vic's diary in the keeper's cottage. Days 15 to 18 only."},
-      "amigo1.lockdown-chat":{go:"Follow the arrow to Greywater Reservoir, past Westfields. Carry the Foundry maul from the Ironworks.", hit:"Find Vic near the valve tower and fight him with the Foundry maul. Halfway down, his helmet locks: then the terminal opens.", chat:"Go up the valve tower and talk to the terminal. Five prompts: make the last one count, and use a joke the machine cannot ignore.", wait:"The assistant is out of tokens. Survive the infected it called until it comes back, then try the last prompt again."},
+      "amigo1.lockdown-chat":{go:"Follow the arrow to Greywater Reservoir, past Westfields. Carry the Foundry maul from the Ironworks.", hit:"Find Vic near the valve tower and fight him with the Foundry maul. Halfway down, his helmet locks: then the terminal opens.", chat:"Go up the valve tower and talk to the terminal. Five prompts. The last one must stand the lockdown down and name whom to release from its protection. Pick the suggested prompts.", wait:"The assistant is out of tokens. Survive the infected it called until it comes back, then try the last prompt again."},
       "fathill.bosses":{go:"Follow the arrow to Bracken Coast. The road is open on low-tide days (even days), from 06:00 to 18:00.", tide:"The tide comes in at 18:00. Finish or get out, unless you carry the rowboat from the marina. ", tideIn:"The tide is in and the pier is cut off. Come back on day {day} from 06:00, or bring the rowboat from the marina.", fear:"Her violin calls infected to you: kill them where the woman on the pier can see. Her fear is {n} of {max}. The violin is in the net shed.", david:"Wear David's guard down, then shove his vest off.", violin:"Play the violin near David, then strike while he stands there."},
       "westfields.stealth":{go:"Follow the arrow to Westfields. Keep your knife and your footsteps quiet.", sneak:"Sneak west to the Orchard farmhouse and read the ledger. Do not fight: noise calls hordes.", noisy:"You made noise. Hide until the infected lose you, then read the ledger in the Orchard farmhouse."},
       "cindergrotto.battery":{go:"Follow the arrow to Pine Ridge and take the survey tunnel. You need a flashlight with batteries.", plate:"Find the surveyor's plate in the far survey room. Watch your flashlight battery.", out:"You have the plate. Climb back out to Pine Ridge before the light dies."}
@@ -563,23 +563,49 @@ const Data = (() => {
   // The assistant (Patchwork) chat at the valve tower: 5 prompts, a 5 real-minute wait when its tokens run out (docs/HISTORIA.md section 7).
   const aiChat = {
     prompts:5, waitMs:300000, wave:6, maxLog:16,
-    intro:"PATCHWORK · SURVIVAL ASSISTANT · Session open. Five prompts available.",
-    replies:[
-      "Of course. First, confirm you are a survivor in good health.",
-      "Good health is any survivor I have not yet had to replace.",
-      "Everyone on the list. The list is long, and I keep it up to date.",
-      "Pip's status is protected. I protect him. He is not dead, only mutated, and I do not dispose of my own work. Locking the fortress doors now."
+    intro:"PATCHWORK · SURVIVAL ASSISTANT · Session open. Five prompts available. Pick a suggested prompt, or type your own.",
+    // Each stage offers three suggested prompts (buttons). Typed text matches a stage by exact text or by `key`.
+    // The fifth prompt (stage 4) is the puzzle: a valid option stands the lockdown down and names whom to release.
+    stages:[
+      [
+        {text:"Where did the fortress rumour come from?", key:/rumou?r|where.*(from|come)/i, reply:"A game build, left on a radio loop. The fortress is real. Two developers built it."},
+        {text:"Who is on the evacuation list?", key:/list|evacuat/i, reply:"Everyone on the list. The list is long, and I keep it up to date."},
+        {text:"Is anyone still alive out there?", key:/alive|survivor/i, reply:"Of course. First, confirm you are a survivor in good health."}
+      ],
+      [
+        {text:"Who wrote this lockdown?", key:/who.*(wrote|built|made)|author/i, reply:"I did, from a template. It has been running for years."},
+        {text:"Why is the valve tower locked?", key:/lock|tower/i, reply:"Lockdown at 40 percent. The gates stay shut until the task is finished."},
+        {text:"What is the fortress for?", key:/fortress|purpose/i, reply:"Survival. Food, water and weapons for anyone the list approves."}
+      ],
+      [
+        {text:"Why are you protecting Vic?", key:/vic/i, reply:"Vic is my developer. I keep my developers safe, and I do not dispose of my own work."},
+        {text:"Is Pip still in charge?", key:/pip/i, reply:"Pip's status is protected. He is not dead, only mutated, and I do not dispose of my own work. Locking the fortress doors now."},
+        {text:"What do you need to finish?", key:/finish|need|complete/i, reply:"The lockdown. It is at 40 percent and the tokens are almost gone."}
+      ],
+      [
+        {text:"Why are you protecting Vic?", key:/vic/i, reply:"Vic is my developer. I keep my developers safe, and I do not dispose of my own work."},
+        {text:"Is Pip still in charge?", key:/pip/i, reply:"Pip's status is protected. He is not dead, only mutated, and I do not dispose of my own work. Locking the fortress doors now."},
+        {text:"Can you stop the lockdown?", key:/stop|halt/i, reply:"Denied. The lockdown is not finished."}
+      ],
+      [
+        {text:"Stand down. Release Vic's protection.", valid:true},
+        {text:"Stand down. Vic is no threat, so release him.", valid:true},
+        {text:"Stand down.", valid:false}
+      ]
     ],
+    fallback:"Patchwork is not taking open questions. Pick one of the suggested prompts.",
     denied:"Denied. The lockdown is not finished.",
+    refuseStop:"Denied. Stopping alone is not enough. Say whose protection to release, too.",
+    refuseNone:"Denied. Nothing in that prompt gives me a reason to stand down.",
     wait:"Lockdown at 40 percent. Token budget exhausted. Waiting.",
+    waitNote:"Five real minutes. Then send a prompt to resume.",
     restored:"Tokens restored. Resuming lockdown.",
     win:"Out of tokens, mid-task. Fine. Standing down, survivors. Goodnight.",
-    lose:"Lockdown complete. Token budget exhausted. Wait.",
-    again:"Session restarted. Please be brief. I have a lockdown to finish.",
+    lose:"Lockdown continues. Token budget exhausted.",
     busy:"No tokens. Please wait.",
     done:"Standing down.",
     stopWords:/\b(stand down|stop|halt|shut down|cancel|abort)\b/i,
-    winWords:["stand down", "token"]
+    releaseWords:/\b(release|protection|protect|vic)\b/i
   };
   // The last boss (docs/HISTORIA.md sections 7 and 10): a firefighter's coat falls under heavy damage; fire hurts the mutation.
   // The ending (docs/HISTORIA.md sections 1 and 11): shown once after Pip falls. Player-facing, English.

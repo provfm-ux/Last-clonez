@@ -444,7 +444,7 @@ const Data = (() => {
     {id:"amigo1.lockdown-chat", area:"amigo1", text:"Bring Vic down, then stop the assistant", detail:"Days 14 to 20. Greywater Reservoir, past Westfields. Carry the Foundry maul: nothing lighter hurts him. Halfway through the fight his helmet locks and the valve tower terminal wakes up.",
       chat:"Talk the assistant into standing down", chatDetail:"Vic's helmet has locked and no blow gets through. The valve tower terminal is listening: five prompts.",
       wait:"Survive until the assistant has tokens again", waitDetail:"The assistant is out of tokens and will resume in a few minutes. Survive the infected it called."},
-    {id:"viragem.zero", area:"viragem", text:"Find out what happened to the first friend", detail:"Days 15 to 18. Greywater Reservoir, past Westfields. Vic kept a diary in the locked keeper's cottage; the key is in the pump house."},
+    {id:"viragem.zero", area:"viragem", text:"Find out what happened to the first friend", detail:"From day 15. Greywater Reservoir, past Westfields. Vic kept a diary in the locked keeper's cottage; the key is in the pump house."},
     {id:"fortress.last-boss", area:"fortress", text:"Reach the fortress and end it with Pip", detail:"From day 25, with all five coordinates. Beyond Pine Ridge. Pip wears a scorched firefighter's coat; the mutation burns, so fight him near a campfire.",
       coat:"Lead Pip to a fire", coatDetail:"His coat is off. Fight him beside a stone fire ring or a campfire you built: fire hurts him more and keeps burning.",
       done:"The fortress is yours", doneDetail:"Stay as long as you like. Garden, cook, collect water and hold the gates."}

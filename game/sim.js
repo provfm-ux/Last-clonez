@@ -2519,7 +2519,17 @@ const Sim = (() => {
 
   const chatLog = (chat, who, text) => { chat.log.push({who, text}); while (chat.log.length > Data.aiChat.maxLog) chat.log.shift(); };
 
+  // The suggested prompts for the current stage (texts only). Empty while the terminal is closed or paused.
+  const aiStage = used => Data.aiChat.stages[Math.min(used, Data.aiChat.stages.length - 1)];
+  function aiSuggestions(s, now = Date.now()) {
+    const chat = s.campaign?.chat;
+    if (!chat || chat.done || chat.until > now || s.campaign.completed.includes("amigo1.lockdown-chat")) return [];
+    return aiStage(chat.used).map(o => o.text);
+  }
+
   // One prompt to the assistant. Pure state machine: `now` (ms) is injected so tests control the five-minute pause.
+  // Stages 1-4 answer the suggested prompts (or a typed prompt that means the same). The fifth prompt wins only
+  // when it stands the lockdown down AND names whom to release (typed or suggested); a failed prompt waits five real minutes.
   function aiSend(s, raw, now = Date.now()) {
     const c = s.campaign, A = Data.aiChat, chat = c?.chat;
     if (!chat || s.mode !== "play" || s.world.region !== "reservoir" || chat.done || c.completed.includes("amigo1.lockdown-chat")) return false;
@@ -2529,13 +2539,16 @@ const Sim = (() => {
     chatLog(chat, "you", text);
     if (chat.until > now) { chatLog(chat, "ai", A.busy); return true; }
     if (chat.until) { chat.until = 0; chatLog(chat, "ai", A.restored); }
-    const lower = text.toLowerCase();
+    const stage = aiStage(chat.used), same = o => o.text.toLowerCase() === text.toLowerCase();
     if (chat.used < A.prompts - 1) {
-      chatLog(chat, "ai", A.stopWords.test(lower) ? A.denied : A.replies[chat.used]);
+      const hit = stage.find(same) ?? stage.find(o => o.key?.test(text));
+      chatLog(chat, "ai", hit ? hit.reply : A.stopWords.test(text) ? A.denied : A.fallback);
       chat.used++;
       return true;
     }
-    if (A.winWords.every(w => lower.includes(w))) {
+    const option = stage.find(same);
+    const valid = option ? option.valid : A.stopWords.test(text) && A.releaseWords.test(text);
+    if (valid) {
       chat.done = true;
       chatLog(chat, "ai", A.win);
       const vic = s.world.enemies.find(z => z.kind === "vic" && z.hp > 0);
@@ -2544,7 +2557,8 @@ const Sim = (() => {
       else vicFinale(s);
       return true;
     }
-    chatLog(chat, "ai", A.lose); chatLog(chat, "ai", A.wait);
+    chatLog(chat, "ai", A.stopWords.test(text) && !A.releaseWords.test(text) ? A.refuseStop : A.refuseNone);
+    chatLog(chat, "ai", A.lose); chatLog(chat, "ai", A.wait); chatLog(chat, "ai", A.waitNote);
     chat.until = now + A.waitMs;
     s.atmosphere.nextWave = Math.min(s.atmosphere.nextWave, s.atmosphere.time);
     return true;
@@ -6194,7 +6208,7 @@ const Sim = (() => {
     return s;
   }
 
-  return {evaRoomShown, startWave, buyWave, waveKill, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
+  return {aiSuggestions, evaRoomShown, startWave, buyWave, waveKill, critical, arenaHouse, arenaBed, openBox, upgradeWeapon, waveCount, waveHealth, collectDrop, landmarkUse, landmarkText, locksOn, tuning, assistLevel, askHint, skipOpening, giveFirstLead, pageLead, beginSleep, sleepStep, wake, sleepReady, beginWait, waitStep, endWait, waitProblem, autoPauseDue, isRestSpot, watchReading, startOpening, openingHint, create, isCampaign, campaignGoals, campaignGoal, campaignTip, noise, unreadNote, readCinemaNote, cinemaBuff, hurt, readEvaDiary, dismantleCage, readTerminal, readGrottoPlate, readFieldsLedger, radioNeeds, radioChecklist, climbThrough, isSeat, restOnSeat, aiSend, useAiTerminal, readVicDiary, seeEpilogue, campaignProblem, readCampaignPage, takeStatue, carriedSupply, testJump, fastForward, createControl, createRecommended, longHaulGoals, longHaulHint, difficultyOptions, setDifficulty, dangerRating, pinnedGoal, tick, weight, capacity, roomFor, quantity, available, nearby, reachableObject, containers, unreadClueAt, nearbyClues, readClue, collect, collectAll, use, drop,
     canStore, isStash, stash, isSupplyCache, nearbySupplyCache, canCarryCache, collectSupplyCache, canCarryBundle, isSpoiled, freshMinutes, healTime,
     canBelt, beltItem, setBelt, useBelt, activeLight, replaceBattery, sight, canSee,
     craft, recipeProblem, repairAmount, canMend, wornItem, place, contextual, door, canUnlock, canUnlatch, breach, breachProblem, barricade, unboard, isBarrier, removeBarrier, recruit, target, walkTo, approach, shove, attack,

@@ -61,7 +61,7 @@ for(let i=0;i<30&&!vic.guard;i++){vic=s.world.enemies.find(z=>z.kind==='vic');Ob
 ok('vic helmet locks at half',vic.guard&&vic.hp===75,vic.hp);save();vic=s.world.enemies.find(z=>z.kind==='vic');
 ok('vic still locked after save/load',vic.guard&&vic.hp===75);
 o=s.world.objects.find(x=>x.id==='ai-terminal');at(o);ok('terminal opens',Sim.useAiTerminal(s,o));
-for(const t of ['a','b','c','d'])Sim.aiSend(s,t,1000);Sim.aiSend(s,'stand down and save your tokens',2000);
+for(const t of ['a','b','c','d'])Sim.aiSend(s,t,1000);Sim.aiSend(s,'Stand down. Release Vic\'s protection.',2000);
 ok('amigo1 done, map, clues still 5',done('amigo1.lockdown-chat')&&Sim.quantity(s.player.bag,'fortressmap')===1&&s.campaign.clues===5);save();
 e=route('fields','coldvale');ok('home from reservoir',!e,e);
 // revisit fields (regionStates) and reservoir after

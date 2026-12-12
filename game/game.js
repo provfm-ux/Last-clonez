@@ -943,8 +943,10 @@
     const chat = state.campaign.chat, A = Data.aiChat, waiting = chat.until > Date.now();
     const lines = chat.log.map(l => '<p class="item-meta"><strong>' + (l.who === "you" ? "You" : "Patchwork") + ':</strong> ' + esc(l.text) + '</p>').join("");
     const left = Math.max(0, A.prompts - chat.used);
+    const suggestions = Sim.aiSuggestions(state, Date.now()).map((text, i) => '<button type="button" class="small-button" data-action="ai-suggest" data-index="' + i + '"' + (waiting ? " disabled" : "") + '>' + esc(text) + '</button>').join("");
     show("Assistant terminal", lines + (chat.done ? '<p>The terminal is quiet.</p>' + button("Back", "resume") :
-      '<p>' + (waiting ? "Out of tokens. Try again in " + Math.ceil((chat.until - Date.now()) / 60000) + " min." : "Prompts left: " + left) + '</p>' +
+      '<p>' + (waiting ? "Out of tokens. Try again in " + Math.ceil((chat.until - Date.now()) / 60000) + " min, then send a prompt to resume." : "Prompts left: " + left) + '</p>' +
+      '<div class="ai-suggest">' + suggestions + '</div>' +
       '<form id="ai-form" class="ai-form"><input id="ai-input" maxlength="200" autocomplete="off" aria-label="Prompt" placeholder="Type a prompt"><button class="small-button primary" type="submit"' + (waiting ? " disabled" : "") + '>Send</button></form>' + button("Back away", "resume")), "ai-chat");
     $("ai-input")?.focus();
   }
@@ -2866,6 +2868,11 @@
       return;
     }
     const action = event.target.closest("[data-action]")?.dataset.action;
+    if (action === "ai-suggest") {
+      const text = Sim.aiSuggestions(state, Date.now())[Number(event.target.closest("[data-action]").dataset.index)];
+      if (text && Sim.aiSend(state, text)) { save(); aiChat(); }
+      return;
+    }
     if (!action || navigation === "discover" && mapAction.test(action)) return;
     if (action === "opening-discover" || action === "opening-locations") {
       setNavigation(action.slice(8));
